@@ -1,7 +1,7 @@
 'use strict';
 // Questions à Max pendant le vol : chaque question courante trouve la bonne réponse, avec les données du vol.
 const assert = require('assert');
-const { answer } = require('../renderer/askmax');
+const { answer, fromSpeech: AskMax_fromSpeech } = require('../renderer/askmax');
 const now = Date.parse('2026-11-21T12:00:00Z');
 const plan = { origin: { icao: 'LFPG', rwy: '27L', name: 'Paris Charles de Gaulle' }, destination: { icao: 'LFMN', rwy: '04R', name: 'Nice Cote d Azur' }, alternate: { icao: 'LFML', name: 'Marseille', rwy: '31R' }, metarAltn: 'LFML 211130Z 31012KT 9999 14/06 Q1020',
   cruiseAlt: 35000, sid: 'OPAL5A', star: 'MERLU1A', transAlt: 5000, transLevel: 5000, steps: [{ alt: 37100, ident: 'BAXOD' }], pax: 162, zfwKg: 61200, towKg: 67900,
@@ -10,8 +10,8 @@ const plan = { origin: { icao: 'LFPG', rwy: '27L', name: 'Paris Charles de Gaull
   tafArr: 'TAF LFMN 211100Z 2112/2218 05008KT CAVOK', fuel: { ramp: 7100, taxi: 200, trip: 4300, contingency: 215, alternate: 900, reserve: 1100, extra: 385, landing: 2600 },
   route_points: [{ ident: 'LFPG' }, { ident: 'OPALE', alt: 9000 }, { ident: 'MTL', alt: 35000, fuelKg: 5600, windDir: 268, windKt: 45, oat: -52, eltSec: 2700, name: 'MONTELIMAR', via: 'UT225' }, { ident: 'BAXOD', alt: 37100, fuelKg: 4900, eltSec: 3600 }, { ident: 'LFMN' }] };
 const route = { pts: [{ ident: 'MTL', cum: 400 }, { ident: 'BAXOD', cum: 460 }] };
-const c = { route, t: { alt: 34980, vs: 0, ias: 275, gs: 460, fuelKg: 6100 }, plan, ops: { remaining: 212, eta: now + 28 * 60000, next: { ident: 'MTL', cum: 400 }, along: 360, fuelPlan: 6400 },
-  tod: { distNm: 95, minutes: 12 }, phase: 4, phaseName: 'Croisière', ck: { title: 'Croisière', items: [{ text: 'Niveau de croisière atteint', done: true }, { text: 'Arrivée préparée (ATIS, STAR, piste)', done: false }] }, now };
+const c = { route, t: { alt: 34980, vs: 0, ias: 275, gs: 460, fuelKg: 6100, hdg: 147.4, lat: 46.2, lon: 4.8, windDir: 270, windKt: 42 }, plan, ops: { remaining: 212, eta: now + 28 * 60000, next: { ident: 'MTL', cum: 400 }, along: 360, fuelPlan: 6400 },
+  tod: { distNm: 95, minutes: 12 }, phase: 4, phaseName: 'Croisière', now };
 const A = (q) => answer(q, c);
 const t = (q, id, re) => { const r = A(q); assert.strictEqual(r.id, id, q + ' → ' + r.id); if (re) assert.ok(re.test(r.text), q + ' : ' + r.text); };
 t('Combien de temps reste-t-il ?', 'temps', /28 minutes/);
@@ -32,7 +32,11 @@ t('les paliers', 'palier', /FL370 à BAXOD/);
 t('à quelle altitude on est', 'altitude', /niveau 350.*FL350/);
 t('vitesse', 'vitesse', /275.*460/);
 t('vent à l arrivée', 'vent', /050, 6 nœuds/);
-t('qu est-ce qui reste dans la check-list', 'check', /il reste : arrivée préparée/);
+t('combien me reste t il avant le tod', 'tod', /TOD dans 95 nautiques.*12 minutes.*vers \d\dh\d\d UTC/);
+t('quel est notre cap', 'cap', /Cap 147/);
+t('quel taux de montée', 'vario', /palier|pieds par minute/);
+t('le vent actuel', 'ventici', /Vent actuel/);
+t('où est-on', 'position', /On est à/);
 t('on en est où ?', 'phase', /croisière/);
 t('aide', 'aide', /temps restant/);
 t('merci Max', 'merci');
@@ -61,7 +65,13 @@ assert.ok(answer('carburant', { plan: { origin: { icao: 'LFPG' }, destination: {
 // « avant le TOD » : la réponse parle du TOD, pas de l'arrivée ; « dans » n'est pas pris pour un aéroport
 {
   const c = { ops: { eta: Date.now() + 59 * 60000, remaining: 420 }, tod: { distNm: 210, minutes: 27 }, phase: 4, plan: { origin: { icao: 'LFPG' }, destination: { icao: 'LEBL' } } };
-  for (const q of ['combien de temps il me reste avant mon tod', 'dans combien de temps je descends', 'temps restant avant le début de descente']) assert.ok(/^TOD dans 210/.test(answer(q, c).text), q);
+  for (const q of ['combien de temps il me reste avant mon tod', 'dans combien de temps je descends', 'temps restant avant le début de descente', 'combien me reste t il avant le tod', 'c est quand le TOD', 'dans combien de temps on descend']) assert.ok(/^TOD dans 210/.test(answer(q, c).text), q);
   assert.ok(/Il reste environ 59 minutes/.test(answer('combien de temps il me reste', c).text));
 }
 console.log('QUESTIONS À MAX : TOUS LES TESTS PASSENT');
+
+// au TOD et sans plan
+assert.ok(/commence la descente/.test(answer('tod', { tod: { distNm: 1, minutes: 0 }, phase: 4 }).text));
+assert.ok(/plan SimBrief/.test(answer('tod', { phase: 4 }).text));
+assert.strictEqual(answer(AskMax_fromSpeech('combien de temps avant le taude'), { tod: { distNm: 50, minutes: 7 }, phase: 4 }).id, 'tod');
+console.log('askmax TOD ok');

@@ -1,31 +1,29 @@
 'use strict';
 /* global afv, Micro */
-// Panneau de Max, par-dessus le simulateur : message en cours, derniers messages et check-list de la phase.
+// Panneau de Max, par-dessus le simulateur : message en cours, derniers messages, TOD et questions.
 // Tout vient du tracker principal (qui garde la voix et les données du vol) ; les clics lui sont renvoyés.
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let mini = false;
+const SVG = (p) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + '</svg>';
+const SPK = SVG('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>');
+const MUTED = SVG('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/>');
 afv.on('max:data', (d) => {
   $('rt').textContent = d.route || 'Prêt quand tu l’es';
   $('ph').hidden = !d.phaseName; $('ph').textContent = (d.phaseName || '').toUpperCase();
   if (d.msg) $('msg').textContent = d.msg;
   $('say').classList.toggle('talk', !!d.talking);
-  $('hist').innerHTML = (d.hist || []).map((h) => '<div>' + esc(h.time) + ' · ' + esc(h.text) + '</div>').join('');
-  $('mute').setAttribute('aria-pressed', String(!!d.muted)); $('mute').textContent = d.muted ? '🔇' : '🔈';
+  $('hist').innerHTML = (d.hist || []).map((h) => '<div' + (/^Toi : /.test(h.text) ? ' class="me"' : '') + '>' + esc(h.time) + ' · ' + esc(h.text) + '</div>').join('');
+  $('mute').setAttribute('aria-pressed', String(!!d.muted));
+  $('mute').innerHTML = d.muted ? MUTED : SPK;
   const pr = d.prompt;
   $('pr').hidden = !pr;
   if (pr) { $('prT').textContent = pr.text; $('prY').textContent = pr.yes; $('prN').textContent = pr.no; }
-  const ck = d.ck;
-  if (ck) {
-    const n = ck.items.filter((i) => i.done).length;
-    $('ckT').textContent = 'CHECK-LIST · ' + ck.title.toUpperCase();
-    $('ckN').textContent = n + ' / ' + ck.items.length;
-    $('ck').innerHTML = ck.items.map((i) => '<li><button class="' + (i.done ? 'on' : '') + '" data-id="' + esc(i.id) + '" aria-pressed="' + i.done + '"><span class="box"></span><span title="' + esc(i.help || '') + '"><span class="tx">' + esc(i.text) + '</span>' + (i.help && !i.done ? '<span class="hp">' + esc(i.help) + '</span>' : '') +
-      (i.done && i.by === 'sim' ? '<span class="sim">vu dans le simu</span>' : i.done && i.by === 'ann' ? '<span class="sim">annonce passée</span>' : '') + '</span></button></li>').join('');
-    $('ckDone').hidden = !ck.complete;
-  }
+  // distance et temps avant le TOD, mis à jour en continu
+  const tod = d.tod;
+  $('tod').hidden = !tod;
+  if (tod) { $('tod').classList.toggle('now', !!tod.now); $('todV').textContent = tod.text; }
 });
-$('ck').addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (b) afv.maxAction({ type: 'check', id: b.dataset.id }); });
 $('ask').addEventListener('submit', (e) => { e.preventDefault(); const q = $('askIn').value.trim(); if (q) { afv.maxAction({ type: 'ask', q: q.slice(0, 160) }); $('askIn').value = ''; } });
 $('prY').addEventListener('click', () => afv.maxAction({ type: 'prompt', answer: 'yes' }));
 $('prN').addEventListener('click', () => afv.maxAction({ type: 'prompt', answer: 'no' }));
@@ -72,4 +70,5 @@ $('mic').addEventListener('click', async () => {
   try { micUi('rec', 'Je t’écoute… (clique encore quand tu as fini)'); mic = await Micro.listen(heard); }
   catch (e) { mic = null; micUi('', 'Micro introuvable ou bloqué : vérifie le micro dans les paramètres de confidentialité de Windows.'); setTimeout(() => micUi(''), 7000); }
 });
+document.querySelectorAll('#sugg button').forEach((b) => b.addEventListener('click', () => afv.maxAction({ type: 'ask', q: b.dataset.q })));
 afv.maxAction({ type: 'ready' });

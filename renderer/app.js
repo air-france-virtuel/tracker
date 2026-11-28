@@ -36,17 +36,6 @@ function playFile(file) {
 }
 const queue = [];
 let playing = false;
-// Annonce passée (par le tracker ou par Universal Announcer) : la case correspondante de la check-list se coche toute seule
-const ANN_CHECK = { boarding_welcome: [0, 'pax'], descent_start: [5, 'pax'] };
-function annDone(key) {
-  const m = ANN_CHECK[key];
-  if (!m || !S.ck || S.ck.phase !== m[0]) return;
-  const it = S.ck.items.find((i) => i.id === m[1]);
-  if (!it || it.done) return;
-  it.done = true; it.by = 'ann';
-  S.ck.complete = S.ck.items.every((i) => i.done);
-  if (S.ck.complete && !S.ckDoneSaid) { S.ckDoneSaid = true; maxSays('Check-list ' + S.ck.say + ' terminée.'); } else pushMax();
-}
 async function runQueue() {
   if (playing) return;
   playing = true;
@@ -64,7 +53,6 @@ async function runQueue() {
         if (f) await playFile(f); // son du dossier Universal Announcer (LAT, sinon Default) ; sinon texte seulement
       }
       $('annNow').textContent = 'Dernière annonce : ' + item.title;
-      annDone(item.key);
     }
   }
   playing = false;
@@ -75,8 +63,8 @@ function maxSays(text) {
   maxSpeak(text);
   pushMax();
 }
-// ---------------- Max par-dessus le simulateur : check-list de chaque phase et infos du vol ----------------
-S.maxWin = false; S.ck = null;
+// ---------------- Max par-dessus le simulateur : questions, TOD et infos du vol ----------------
+S.maxWin = false;
 function pushMax() {
   if (!S.maxWin) return;
   const pl = S.plan;
@@ -85,30 +73,23 @@ function pushMax() {
     phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '',
     msg: $('maxSay').textContent, hist: (S.maxHist || []).slice(0, -1).reverse(), muted: !!S.maxMuted,
     prompt: S.maxPrompt ? { text: S.maxPrompt.text, yes: S.maxPrompt.yes, no: S.maxPrompt.no } : null,
-    ck: S.ck ? { title: S.ck.title, complete: S.ck.complete, items: S.ck.items.map((i) => ({ id: i.id, text: i.text, help: i.help, done: i.done, by: i.by })) } : null
+    tod: todLine()
   });
 }
-function ckContext(t) { return { t, plan: S.plan, fuelPlanKg: S.plan && S.plan.fuelPlanKg }; }
-function startChecklist(phase) {
-  S.ck = Checklists.create(phase);
-  if (S.lastT) Checklists.update(S.ck, ckContext(S.lastT));
-  S.ckDoneSaid = S.ck.complete;
-  // Max lit la check-list juste après son conseil de phase
-  // pendant la course au décollage et le freinage, un copilote ne lit pas de check-list : il fait les annonces
-  if (phase !== 2 && phase !== 7) setTimeout(() => { if (S.flight && S.ck && S.ck.phase === phase && !S.ck.complete) { const a = Checklists.announce(S.ck); $('maxSay').textContent = a; S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text: a }]).slice(-4); maxSpeak(a); pushMax(); } }, 2500);
-  pushMax();
+// Ligne « avant le TOD » du panneau de Max : distance, temps et heure, ou « TOD atteint »
+function todLine() {
+  if (!S.flight || S.phase == null || S.phase < 3 || S.phase > 4 || !S.lastTod || S.lastTod.distNm == null) return null;
+  const d = S.lastTod;
+  if (d.distNm <= 3) return { text: 'TOD atteint : commence la descente', now: true };
+  const m = d.minutes;
+  const at = m != null ? new Date(Date.now() + m * 60000).toISOString().slice(11, 16).replace(':', 'h') + ' UTC' : '';
+  return { text: fmt(d.distNm) + ' NM' + (m != null ? ' · ' + (m >= 60 ? Math.floor(m / 60) + ' h ' + String(Math.round(m % 60)).padStart(2, '0') : Math.round(m) + ' min') + ' · vers ' + at : '') };
 }
 // Annonces de copilote (cent nœuds, vario positif, transition, mille pieds avant le niveau, 2 500 / 1 000 / 500 / minimums…) :
 // elles passent avant tout le reste, comme dans un vrai cockpit.
 function tickCallouts(t) {
   if (!S.co) return;
   for (const c of Callouts.update(S.co, t, S.phase, S.plan)) { maxStop(); maxSays(c); }
-}
-function tickChecklist(t) {
-  if (!S.ck) return;
-  const newly = Checklists.update(S.ck, ckContext(t));
-  if (S.ck.complete && !S.ckDoneSaid) { S.ckDoneSaid = true; maxSays('Check-list ' + S.ck.say + ' terminée.'); return; }
-  if (newly.length) pushMax();
 }
 // Infos de Max pendant le vol (en plus du TOD, des paliers et des alertes)
 function flightInfos(t, d) {
@@ -132,7 +113,7 @@ async function openMax() { await afv.maxOpen(); }
 // Question posée à Max (panneau par-dessus le simu ou tracker) : réponse à voix haute avec les données du vol
 function askMax(q) {
   q = String(q || '').slice(0, 160);
-  const r = AskMax.answer(q, { pistes: S.pistes, t: S.lastT, plan: S.plan, route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', ck: S.ck, now: Date.now() });
+  const r = AskMax.answer(q, { pistes: S.pistes, t: S.lastT, plan: S.plan, route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
   S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text: 'Toi : ' + q }]).slice(-4);
   maxStop(); maxSays(r.text);
 }
@@ -140,7 +121,6 @@ $('maxAskForm').addEventListener('submit', (e) => { e.preventDefault(); const q 
 afv.on('max:state', (on) => { S.maxWin = !!on; $('btnMaxOverlay').textContent = on ? 'Fermer Max par-dessus le simu' : 'Max par-dessus le simu'; if (on) pushMax(); });
 afv.on('max:action', (a) => {
   if (a.type === 'ready') pushMax();
-  else if (a.type === 'check' && S.ck) { Checklists.toggle(S.ck, a.id); if (S.ck.complete && !S.ckDoneSaid) { S.ckDoneSaid = true; maxSays('Check-list ' + S.ck.say + ' terminée.'); } else pushMax(); }
   else if (a.type === 'mute') $('btnMaxMute').click();
   else if (a.type === 'prompt') answerPrompt(a.answer === 'yes');
   else if (a.type === 'listen') maxStop();
@@ -247,7 +227,7 @@ function adviceFor(p) {
     case 2: return 'Décollage ' + rwy('origin') + (pl.sid ? ', SID ' + pl.sid : '') + '. Montée initiale vers ' + fl + '.';
     case 3: return 'Montée vers ' + fl + '.' + (pl.climbProfile ? ' Profil de montée : ' + sayProfile(pl.climbProfile) + '.' : '') +
       (pl.transAlt ? ' Altitude de transition à ' + dep + ' : ' + ft(pl.transAlt) + ', passe en standard.' : '') + steps;
-    case 4: return 'Croisière à ' + fl + (pl.cruiseProfile ? ', ' + pl.cruiseProfile.replace(/^CI\s*/i, 'cost index ') : '') + '.' + (pl.tod ? ' Je te préviens 10 minutes avant le TOD.' : '');
+    case 4: return 'Croisière à ' + fl + (pl.cruiseProfile ? ', ' + pl.cruiseProfile.replace(/^CI\s*/i, 'cost index ') : '') + '.' + ' Je te préviens 10 minutes avant le TOD, puis au TOD.';
     case 5: return 'Descente vers ' + arr + (pl.star ? ', STAR ' + pl.star : '') + ', ' + rwy('destination') + (wArr ? ', ' + wArr : '') + '.' +
       (pl.descentProfile ? ' Profil de descente : ' + sayProfile(pl.descentProfile) + '.' : '') + (pl.transLevel ? ' Niveau de transition à ' + arr + ' : ' + ft(pl.transLevel) + ', passe au QNH.' : '');
     case 6: return 'Approche ' + rwy('destination') + ' à ' + arr + '.' + (pl.alternate && pl.alternate.icao ? ' Dégagement prévu : ' + pl.alternate.icao + '.' : '');
@@ -440,7 +420,7 @@ document.addEventListener('click', (e) => {
 })();
 function renderTod(tod, phase) {
   const el = $('todText');
-  if (!S.plan || !S.plan.tod) { el.textContent = 'Charge un plan SimBrief pour que Max calcule le TOD.'; return; }
+  if (!S.plan || !S.plan.destination) { el.textContent = 'Charge un plan SimBrief pour que Max calcule le TOD.'; return; }
   if (phase != null && phase >= 5) { el.textContent = 'TOD passé : descente en cours.'; return; }
   if (!tod) { el.textContent = 'Le calcul commence après le décollage.'; return; }
   el.textContent = 'TOD dans ' + fmt(tod.distNm) + ' NM' + (tod.minutes != null ? ' (environ ' + fmt(tod.minutes) + ' min)' : '') + '.';
@@ -545,7 +525,7 @@ async function startFlight(mode) {
   S.posCheck = mode !== 'demo';
   if (S.store && S.store.settings.maxOverlay !== false) await openMax();
   maxSays(adviceFor(0));
-  startChecklist(0);
+  pushMax();
   playPhaseAnnouncements(0);
   if (mode !== 'demo' && S.plan) refreshPistes(true, false).then((P) => { if (P && P.dep && P.dep.say) setTimeout(() => maxSays(P.dep.say), 12000); });
 }
@@ -566,7 +546,7 @@ async function resumeFlight(fl) {
   $('maxPhase').textContent = 'Phase : ' + PHASES[fl.phase];
   S.maxHist = []; S.co = Callouts.create();
   if (S.store && S.store.settings.maxOverlay !== false) await openMax();
-  startChecklist(fl.phase);
+  pushMax();
   S.resumeSay = Date.now();
   maxSays('Je reprends le vol' + (S.plan ? ' ' + S.plan.origin.icao + ' vers ' + S.plan.destination.icao : '') + ' là où on en était : phase ' + PHASES[fl.phase].toLowerCase() + '.' + (S.simOk ? '' : ' J’attends que le simulateur soit reconnecté.'));
 }
@@ -574,7 +554,7 @@ async function resumeFlight(fl) {
 function resumeWhere() {
   if (!S.resumeSay || !S.ops) return;
   S.resumeSay = 0;
-  const ctx = { t: S.lastT, plan: S.plan, route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: PHASES[S.phase], ck: S.ck, now: Date.now() };
+  const ctx = { t: S.lastT, plan: S.plan, route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: PHASES[S.phase], now: Date.now() };
   const parts = [AskMax.answer('distance', ctx).text];
   if (S.ops.next) parts.push(AskMax.answer('prochain point', ctx).text);
   if (S.phase != null && S.phase < 5 && S.lastTod && S.lastTod.distNm != null) parts.push(AskMax.answer('tod', ctx).text);
@@ -587,7 +567,7 @@ $('btnStop').addEventListener('click', async () => {
   if (curAudio) curAudio.pause();
   maxStop();
   queue.length = 0;
-  S.flight = null; S.phase = null; S.ck = null;
+  S.flight = null; S.phase = null;
   afv.maxClose();
   $('prep').hidden = false; $('live').hidden = true; $('btnStop').hidden = true;
   $('flightSub').textContent = 'Prépare ton vol pour commencer';
@@ -634,7 +614,7 @@ afv.on('flight:tick', (d) => {
   S.lastTod = d.tod;
   opsTick(t, d);
   tickCallouts(t);
-  tickChecklist(t);
+  if (S.maxWin && Date.now() - (S.todPushAt || 0) > 5000) { S.todPushAt = Date.now(); pushMax(); }
   flightInfos(t, d);
   if (S.resumeSay) resumeWhere();
   // au début du vol : l'avion est-il bien à l'aéroport de départ du plan chargé ?
@@ -652,7 +632,7 @@ afv.on('flight:event', (e) => {
     renderPhases(e.phase);
     $('maxPhase').textContent = 'Phase : ' + e.name;
     maxSays(adviceFor(e.phase));
-    startChecklist(e.phase);
+    pushMax();
     if (e.phase === 4 && S.plan && !S.plan.demo) refreshPistes(true, false).then((P) => { if (P && P.arr && P.arr.say) setTimeout(() => maxSays(P.arr.say), 9000); });
     if (e.phase === 7) setTimeout(() => playPhaseAnnouncements(7), 12000); else playPhaseAnnouncements(e.phase);
   } else if (e.type === 'joined') {
@@ -2451,7 +2431,7 @@ function renderAchievements() {
   const cats = ['tous', ...new Set(L.map((a) => a.cat))];
   $('achCats').innerHTML = cats.map((c) => '<button class="tag' + (S.ach.cat === c ? ' on' : '') + '" data-achcat="' + esc(c) + '" aria-pressed="' + (S.ach.cat === c) + '">' + (c === 'tous' ? 'Tous' : esc(c)) + ' · ' + (c === 'tous' ? done.length + '/' + L.length : L.filter((a) => a.cat === c && a.done).length + '/' + L.filter((a) => a.cat === c).length) + '</button>').join('');
   const show = L.filter((a) => S.ach.cat === 'tous' || a.cat === S.ach.cat).sort((a, b) => (b.done - a.done) || (b.value / b.target - a.value / a.target));
-  $('achGrid').innerHTML = show.map((a) => '<div class="ach' + (a.done ? ' done' : '') + '"><div class="i" aria-hidden="true">' + a.icon + '</div><div style="flex:1;min-width:0"><div class="t">' + esc(a.title) + '</div><div class="d">' + esc(a.desc) + '</div>' +
+  $('achGrid').innerHTML = show.map((a) => '<div class="ach' + (a.done ? ' done' : '') + '"><div class="i" aria-hidden="true">' + AchIcons.get(a.id, a.icon) + '</div><div style="flex:1;min-width:0"><div class="t">' + esc(a.title) + '</div><div class="d">' + esc(a.desc) + '</div>' +
     '<div class="p"><i style="width:' + Math.round(a.value / a.target * 100) + '%"></i></div><div class="v">' + (a.done ? '✔ Débloqué' + (a.doneAt ? ' le ' + new Date(a.doneAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '') : fmt(a.value) + ' / ' + fmt(a.target)) + '</div></div></div>').join('');
 }
 document.addEventListener('click', (e) => {
@@ -2464,7 +2444,7 @@ document.querySelector('[data-tab=succes]').addEventListener('click', loadAchiev
 const achQueue = [];
 function achShowNext() {
   const a = achQueue.shift(); if (!a) return;
-  $('achToast').innerHTML = '<div class="i" aria-hidden="true">' + a.icon + '</div><div><b>Succès débloqué</b><div class="t">' + esc(a.title) + '</div><div class="d">' + esc(a.desc) + '</div><button class="btn small ghost" data-achgo style="margin-top:8px;color:#fff;border-color:#5F76AD">Voir mes succès</button></div><button data-achclose aria-label="Fermer">×</button>';
+  $('achToast').innerHTML = '<div class="i" aria-hidden="true">' + AchIcons.get(a.id, a.icon) + '</div><div><b>Succès débloqué</b><div class="t">' + esc(a.title) + '</div><div class="d">' + esc(a.desc) + '</div><button class="btn small ghost" data-achgo style="margin-top:8px;color:#fff;border-color:#5F76AD">Voir mes succès</button></div><button data-achclose aria-label="Fermer">×</button>';
   $('achToast').hidden = false;
   try { maxSays('Bravo ! Nouveau succès débloqué : ' + a.title + '.'); } catch (e) { /* Max indisponible */ }
   setTimeout(() => { $('achToast').hidden = true; achShowNext(); }, 9000);

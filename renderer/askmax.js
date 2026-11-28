@@ -1,6 +1,6 @@
 'use strict';
 // Questions à Max pendant le vol : il répond avec les données du vol en cours et du plan SimBrief.
-// c = { t (télémétrie), plan, ops ({ remaining, eta, next, fuelPlan }), tod ({ distNm, minutes }), phase, phaseName, ck (check-list), now }
+// c = { t (télémétrie), plan, ops ({ remaining, eta, next, fuelPlan }), tod ({ distNm, minutes }), phase, phaseName, now }
 (function (root) {
   const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, ' ');
   const fmt = (n, d = 0) => Number(n).toLocaleString('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -22,6 +22,7 @@
     return 'Météo à ' + icao + ' : ' + (parts.length ? parts.join(', ') : metar) + '.';
   }
 
+  const gc = (a, b) => { const R = 3440.1, r = Math.PI / 180, dl = (b.lat - a.lat) * r, dn = (b.lon - a.lon) * r; const h = Math.sin(dl / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
   const tonnes = (kg) => fmt(kg / 1000, 1) + ' t';
   // point de la route cité dans la question (« carburant à BAXOD », « on passe MTL quand ? »)
   const COMMON = new Set(['LES', 'DES', 'UNE', 'QUE', 'QUI', 'EST', 'POUR', 'AVEC', 'DANS', 'SUR', 'TOC', 'TOD', 'SID', 'STAR', 'QNH', 'TAF', 'ETA', 'ETE', 'FUEL', 'MAX', 'VENT', 'PISTE', 'METEO', 'PLAN', 'ROUTE', 'BLOC', 'TEMPS', 'NIVEAU', 'QUAND', 'COMBIEN', 'QUEL', 'QUELLE', 'RESTE', 'PREVU', 'ALTITUDE', 'VITESSE', 'POINT', 'ARRIVEE', 'DEPART', 'CARBURANT']);
@@ -50,7 +51,7 @@
   // Chaque sujet : mots-clés reconnus et réponse (les sujets précis d'abord : « météo à l'arrivée » est une question météo)
   const TOPICS = [
     { id: 'pointroute', k: { test: () => false }, a: () => '' }, // remplacé par la recherche d'un point de la route (voir answer)
-    { id: 'aide', k: /\b(aide|help|que (peux|sais)|quoi demander|questions?)\b/, a: () => 'Tu peux me demander : temps restant, distance, heure d’arrivée, altitude, vitesse, carburant (et le détail prévu : bloc, réserve, extra), TOD, route, pistes, météo et TAF, QNH, vent, SID, STAR, dégagement, cost index, temps de vol prévu, prochain point, paliers, transition, phase ou check-list. Tu peux aussi citer un point de la route, par exemple « carburant à BAXOD ».' },
+    { id: 'aide', k: /\b(aide|help|que (peux|sais)|quoi demander|questions?)\b/, a: () => 'Tu peux me demander : temps restant, distance, heure d’arrivée, altitude, vitesse, carburant (et le détail prévu : bloc, réserve, extra), TOD (distance, temps et heure), route, position, cap, vario, pistes, météo et TAF, QNH, vent (à l’arrivée ou actuel), SID, STAR, dégagement, cost index, temps de vol prévu, prochain point, paliers, transition, passagers, masses ou phase. Tu peux aussi citer un point de la route, par exemple « carburant à BAXOD ».' },
     { id: 'fuelplan', k: /\b(carburant|fuel|kerosene)\b.*\b(prevu|bloc|block|plan|depart|decollage|atterrissage|arrivee|reserve|extra|contingence|delestage|trip|detail)|\b(reserve finale|carburant de reserve|bloc carburant|block fuel|contingence|extra fuel|trip fuel)\b/, a: (c) => {
       const F = c.plan && c.plan.fuel; if (!F) return 'Je n’ai pas le détail du carburant dans le plan.';
       const parts = [['au bloc', F.ramp], ['roulage', F.taxi], ['délestage du vol', F.trip], ['contingence', F.contingency], ['dégagement', F.alternate], ['réserve finale', F.reserve], ['extra', F.extra], ['prévu à l’atterrissage', F.landing]].filter((x) => x[1] != null && x[1] > 0);
@@ -66,8 +67,17 @@
       let s = 'Il reste ' + fmt(c.t.fuelKg / 1000, 1) + ' tonnes à bord.';
       if (c.ops && c.ops.fuelPlan != null) { const d = c.t.fuelKg - c.ops.fuelPlan; s += ' Le plan prévoyait ' + fmt(c.ops.fuelPlan / 1000, 1) + ' tonnes ici : ' + (Math.abs(d) < 150 ? 'c’est conforme.' : (d > 0 ? fmt(d) + ' kilos de plus' : fmt(-d) + ' kilos de moins') + ' que prévu.'); }
       return s; } },
+    { id: 'vario', k: /\b(vario|vertical|taux de (montee|descente)|vs|ft ?\/ ?min|pieds par minute)\b/, a: (c) => c.t ? (Math.abs(c.t.vs) < 200 ? 'On est en palier.' : (c.t.vs > 0 ? 'On monte à ' : 'On descend à ') + fmt(Math.abs(Math.round(c.t.vs / 50) * 50)) + ' pieds par minute.') : 'Je n’ai pas encore les données de l’avion.' },
     { id: 'altitude', k: /\b(altitude|niveau|hauteur|fl\d*\b|a quelle hauteur)/, a: (c) => c.t ? 'On est à ' + alt(c.t.alt) + (c.t.vs > 300 ? ', en montée' : c.t.vs < -300 ? ', en descente' : '') + '.' + (c.plan && c.plan.cruiseAlt ? ' Niveau de croisière prévu : ' + fl(c.plan.cruiseAlt) + '.' : '') : 'Je n’ai pas encore les données de l’avion.' },
     { id: 'vitesse', k: /\b(vitesse|speed|noeuds|kt|mach|vite)/, a: (c) => c.t ? 'Vitesse indiquée ' + Math.round(c.t.ias) + ' nœuds, vitesse sol ' + Math.round(c.t.gs) + ' nœuds.' : 'Je n’ai pas encore les données de l’avion.' },
+    { id: 'cap', k: /\b(cap|heading|hdg|direction|on va ou)\b/, a: (c) => c.t ? 'Cap ' + String(Math.round(((c.t.hdg % 360) + 360) % 360)).padStart(3, '0') + '.' : 'Je n’ai pas encore les données de l’avion.' },
+    { id: 'ventici', k: /\bvent\b.*\b(ici|actuel|maintenant|en ce moment|dehors|exterieur|a notre niveau)|\b(vent actuel|vent qu on a)\b/, a: (c) => c.t && c.t.windKt != null ? 'Vent actuel : ' + String(Math.round(c.t.windDir || 0)).padStart(3, '0') + ' degrés, ' + Math.round(c.t.windKt) + ' nœuds.' : 'Je n’ai pas le vent actuel.' },
+    { id: 'position', k: /\b(ou est.on|ou on est|ou sommes|position|on est ou|survol)/, a: (c) => {
+      if (!c.t) return 'Je n’ai pas encore les données de l’avion.';
+      const bits = [];
+      if (c.plan && c.plan.origin && c.plan.origin.lat != null) bits.push(fmt(gc(c.t, c.plan.origin)) + ' nautiques de ' + c.plan.origin.icao);
+      if (c.ops && c.ops.remaining != null && c.plan) bits.push(fmt(c.ops.remaining) + ' nautiques avant ' + c.plan.destination.icao);
+      return (bits.length ? 'On est à ' + bits.join(', et ') : 'Position ' + c.t.lat.toFixed(2) + ', ' + c.t.lon.toFixed(2)) + ', ' + alt(c.t.alt) + '.'; } },
     { id: 'vent', k: /\b(vent|wind)\b/, a: (c) => { const m = c.plan && (c.side === 'dep' ? c.plan.metarDep : c.plan.metarArr); const w = wind(m); return w ? (c.side === 'dep' ? 'Au départ : ' : 'À l’arrivée : ') + w + '.' : 'Je n’ai pas le vent dans le plan.'; } },
     { id: 'qnh', k: /\b(qnh|calage|altimetre|pression)/, a: (c) => { const m = c.plan && (c.side === 'dep' ? c.plan.metarDep : c.plan.metarArr); const q = qnh(m); return q ? (c.side === 'dep' ? 'Au départ : ' : 'À ' + (c.plan.destination.icao) + ' : ') + q + '.' + (c.plan.transLevel && c.side !== 'dep' ? ' Niveau de transition ' + fl(c.plan.transLevel) + '.' : '') : 'Je n’ai pas le QNH dans le plan.'; } },
     { id: 'meteo', k: /\b(meteo|metar|quel temps|temps qu il fait|ciel|temperature|pluie|nuage|orage)/, a: (c) => !c.plan ? 'Pas de météo sans plan SimBrief.' : c.side === 'dep' ? meteo(c.plan.metarDep, c.plan.origin.icao) : c.side === 'altn' ? meteo(c.plan.metarAltn, c.plan.alternate && c.plan.alternate.icao) : meteo(c.plan.metarArr, c.plan.destination.icao) },
@@ -78,8 +88,15 @@
     { id: 'point', k: /\b(prochain point|waypoint|prochain fix|point suivant|balise)/, a: (c) => c.ops && c.ops.next ? 'Prochain point : ' + c.ops.next.ident + (c.ops.next.cum != null && c.ops.along != null ? ', dans ' + fmt(Math.max(0, c.ops.next.cum - c.ops.along)) + ' nautiques' : '') + '.' : 'Je n’ai pas le prochain point sans plan SimBrief.' },
     { id: 'palier', k: /\b(palier|step)/, a: (c) => c.plan && c.plan.steps && c.plan.steps.length ? 'Paliers prévus : ' + c.plan.steps.map((s) => fl(s.alt) + ' à ' + s.ident).join(', ') + '.' : 'Pas de palier prévu dans le plan.' },
     { id: 'transition', k: /\btransition\b/, a: (c) => !c.plan ? 'Pas de plan SimBrief.' : [c.plan.transAlt ? 'altitude de transition au départ ' + fmt(c.plan.transAlt) + ' pieds' : '', c.plan.transLevel ? 'niveau de transition à l’arrivée ' + fl(c.plan.transLevel) : ''].filter(Boolean).join(', ').replace(/^./, (x) => x.toUpperCase()) + '.' || 'Pas d’info de transition dans le plan.' },
-    { id: 'check', k: /\b(check|checklist|check-list|liste|reste a faire|oublie)/, a: (c) => { if (!c.ck) return 'Pas de check-list en cours.'; const todo = c.ck.items.filter((i) => !i.done).map((i) => i.text.charAt(0).toLowerCase() + i.text.slice(1)); return todo.length ? 'Check-list ' + c.ck.title.toLowerCase() + ', il reste : ' + todo.join(', ') + '.' : 'Check-list ' + c.ck.title.toLowerCase() + ' terminée.'; } },
-    { id: 'tod', k: /\b(tod|t o d|top of descent|debut de (la )?descente|descen(d|te))/, a: (c) => c.phase >= 5 ? 'Le TOD est passé, on est en descente.' : c.tod && c.tod.distNm != null ? 'TOD dans ' + fmt(c.tod.distNm) + ' nautiques' + (c.tod.minutes != null ? ', environ ' + dur(c.tod.minutes) : '') + '.' : c.plan && c.plan.tod ? 'Je calcule le TOD après le décollage.' : 'Pas de TOD sans plan SimBrief.' },
+    { id: 'tod', k: /\b(tod|t o d|top of descent|top de descente|debut de (la )?descente|descen(d|te)|on descend quand)/, a: (c) => {
+      if (c.phase != null && c.phase >= 5) return 'Le TOD est passé, on est en descente.';
+      if (c.tod && c.tod.distNm != null) {
+        if (c.tod.distNm <= 3) return 'On est au TOD : commence la descente maintenant.';
+        const m = c.tod.minutes;
+        return 'TOD dans ' + fmt(c.tod.distNm) + ' nautiques' + (m != null ? ', soit environ ' + dur(m) + ', vers ' + hhmm(c.now + m * 60000) : '') + '. Je te préviens 10 minutes avant, puis au TOD.';
+      }
+      if (c.phase != null && c.phase < 3) return 'Je calcule le TOD dès qu’on est en montée.';
+      return c.plan ? 'Je calcule le TOD une fois en vol.' : 'Pour le TOD, il me faut un plan SimBrief chargé (je dois connaître l’arrivée).'; } },
     { id: 'eta', k: /\b(arrive|arrivee prevue|eta|heure d arrivee|quand.*(arriv|atterri|pose))/, a: (c) => c.ops && c.ops.eta ? 'Arrivée prévue vers ' + hhmm(c.ops.eta) + ', dans ' + dur((c.ops.eta - c.now) / 60000) + '.' : 'Je calcule l’heure d’arrivée une fois en vol avec un plan SimBrief.' },
     { id: 'temps', k: /\b(combien de temps|temps restant|reste.*(temps|minutes|heure)|encore long|duree)/, a: (c) => c.ops && c.ops.eta ? 'Il reste environ ' + dur((c.ops.eta - c.now) / 60000) + ' de vol, arrivée vers ' + hhmm(c.ops.eta) + '.' : 'Je n’ai pas encore le temps restant : il faut un plan SimBrief et être en vol.' },
     { id: 'distance', k: /\b(distance|combien de (miles|nautiques|nm|km)|loin|nautique)/, a: (c) => c.ops && c.ops.remaining != null ? 'Il reste ' + fmt(c.ops.remaining) + ' nautiques jusqu’à ' + (c.plan ? c.plan.destination.icao : 'l’arrivée') + '.' : 'Je n’ai pas la distance restante sans plan SimBrief.' },
@@ -124,7 +141,7 @@
     for (const t of TOPICS) {
       if (t.k.test(q)) { let text; try { text = t.a(c); } catch (e) { text = 'Je n’ai pas cette information pour le moment.'; } return { id: t.id, text }; }
     }
-    return { id: 'inconnu', text: 'Je n’ai pas compris. Demande-moi par exemple : temps restant, carburant, TOD, météo à l’arrivée, piste, prochain point ou check-list.' };
+    return { id: 'inconnu', text: 'Je n’ai pas compris. Demande-moi par exemple : temps avant le TOD, temps restant, carburant, météo à l’arrivée, piste ou prochain point. Dis « aide » pour tout voir.' };
   }
   // Phrase dictée au micro → texte que Max comprend : alphabet aéronautique (Lima Fox Papa Golf → LFPG),
   // mots mal entendus, et phrases que la reconnaissance invente parfois sur un silence.
@@ -137,7 +154,7 @@
     // mots d'aviation souvent mal entendus par la reconnaissance vocale
     s = s.replace(/\b(?:co[sz]{1,2}t?e?s?|coast|costa|code|cause|caus|kost|cos)\s*(?:-\s*)?(?:in\s*)?(?:dex|index|indexe|indice|standard|d[ée]x)\b/gi, 'cost index')
       .replace(/\bcostindex\b/gi, 'cost index')
-      .replace(/\b(?:t\.?\s?o\.?\s?d\.?|todd|taud|t[ôo]d)\b/gi, 'TOD')
+      .replace(/\b(?:t\.?\s?o\.?\s?d\.?|todd|taud|taude|toad|tode|t[ôo]de?|t[ée]\s?o\s?d[ée])\b/gi, 'TOD')
       .replace(/\b(?:q\.?\s?n\.?\s?h\.?|cu[ée]\s?n\s?ache|k[uy]\s?n\s?ache)\b/gi, 'QNH')
       .replace(/\bm[ée]tar(?:d|re)?\b/gi, 'METAR')
       .replace(/\b(?:e\.?\s?t\.?\s?a\.?)\b/gi, 'ETA');

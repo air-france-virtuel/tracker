@@ -137,13 +137,22 @@ class FlightEngine {
     if (cur === P.APPROACH && air && t.agl < 1000 && t.agl > 100 && !t.gearDown) this.warnOnce(ev, 'gear', now, 'Attention : train d’atterrissage non sorti !', 20);
     if (cur === P.APPROACH && air && t.agl < 1000 && t.agl > 200 && t.vs < -1200) this.warnOnce(ev, 'unstab', now, 'Approche non stabilisée : taux de descente de ' + Math.round(-t.vs) + ' ft/min. Remets les gaz si besoin.', 30);
 
-    // --- TOD et paliers (nécessite un plan SimBrief)
+    // --- TOD et paliers (nécessite un plan SimBrief ; sans point TOD dans le plan, règle des 3 pour 1)
     const plan = this.plan;
-    if (plan && plan.tod && air && (cur === P.CLIMB || cur === P.CRUISE)) {
-      const dist = distanceNm(t.lat, t.lon, plan.tod.lat, plan.tod.lon);
-      const toDest = distanceNm(t.lat, t.lon, plan.destination.lat, plan.destination.lon);
-      const todToDest = distanceNm(plan.tod.lat, plan.tod.lon, plan.destination.lat, plan.destination.lon);
-      const before = toDest > todToDest - 2; // pas encore dépassé
+    const dst = plan && plan.destination;
+    if (plan && dst && dst.lat != null && air && (cur === P.CLIMB || cur === P.CRUISE)) {
+      const toDest = distanceNm(t.lat, t.lon, dst.lat, dst.lon);
+      let dist, before;
+      if (plan.tod && plan.tod.lat != null) {
+        dist = distanceNm(t.lat, t.lon, plan.tod.lat, plan.tod.lon);
+        const todToDest = distanceNm(plan.tod.lat, plan.tod.lon, dst.lat, dst.lon);
+        before = toDest > todToDest - 2; // pas encore dépassé
+      } else {
+        const top = Math.max(plan.cruiseAlt || 0, t.alt || 0);
+        const todToDest = Math.max(0, top - (dst.elev || 0)) / 1000 * 3;
+        dist = Math.max(0, toDest - todToDest);
+        before = dist > 0;
+      }
       const mins = t.gs > 50 ? (dist / t.gs) * 60 : null;
       this.todInfo = before ? { distNm: dist, minutes: mins } : { distNm: 0, minutes: 0 };
       if (before && mins != null && mins <= 10 && !this.flags.tod10) {

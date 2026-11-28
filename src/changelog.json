@@ -3,12 +3,11 @@
     "version": "1.1.0-beta",
     "date": "2026-11-27",
     "added": [
+      "Les annonces de copilote passent avant tout le reste. Max t’informe aussi à mi-parcours, si le carburant est sous le plan SimBrief et à 50 NM de l’arrivée",
       "Version bêta : toutes ces nouveautés sont à tester, signale tout souci dans « Donner mon avis »",
       "Max par-dessus le simulateur : une petite fenêtre toujours au premier plan s’ouvre au début du vol (déplaçable, réductible, voix coupable). Réglages › « Afficher Max par-dessus le simulateur » pour la désactiver",
-      "Check-list à chaque phase du vol (avant départ, roulage, décollage, montée, croisière, descente, approche, après atterrissage, parking) : Max la lit à voix haute et coche tout seul ce qu’il voit dans le simulateur (frein de parking, volets, train, phares, strobes, anticollision, pilote auto, altimètre, spoilers, moteurs). Le reste se coche d’un clic",
       "Max suit ton plan SimBrief : piste et SID au départ, profil de montée et de descente (ex. 250 kt, puis 300 kt, puis Mach 0,84), paliers, cost index, STAR, altitude et niveau de transition, carburant prévu et dégagement. Plus de consignes générales qui ne viennent pas de SimBrief",
       "Max fait les annonces d’un vrai copilote, une seule fois et au bon moment : « Cent nœuds », « Vario positif », « Train rentré », altitude de transition (calage standard), « Niveau cent », « Mille pieds avant le niveau », niveau de transition (calage QNH), « Deux mille cinq cents », « Mille, stabilisé » (ou « non stabilisé »), « Cinq cents », « Cent au-dessus », « Minimums », « Spoilers sortis », « Soixante-dix nœuds », remise des gaz",
-      "Les annonces passent avant tout le reste, et Max ne lit pas de check-list pendant la course au décollage ni pendant le freinage. Il t’informe aussi à mi-parcours, si le carburant est sous le plan SimBrief et à 50 NM de l’arrivée",
       "Nouvelle rubrique « Pilotes en vol » : carte et liste des pilotes des Ailes Tricolores en vol en ce moment (nom de pilote, indicatif, départ → arrivée, avion, altitude, vitesse, phase du vol), mise à jour en direct",
       "Ta position est partagée pendant les vols suivis par le tracker (pas en démo) et disparaît dès la fin du vol ; Réglages › « Me montrer aux autres pilotes quand je vole » pour ne pas apparaître",
       "Pastille dans le menu : nombre de pilotes en vol",
@@ -22,13 +21,10 @@
       "Infos du jour : petite carte « Pilotes en vol » avec les pilotes de la compagnie en l’air en ce moment ; un clic l’ouvre en grand",
       "Pilotes en vol : bouton « Copier dans SimBrief » sous chaque pilote, qui ouvre SimBrief avec le même départ, la même arrivée et le même avion (indicatif LAT)",
       "Tracker de vol : en haut de la préparation, le vol pris dans le Planning du jour (ex. « LAT5719 LFPG → LICJ avec F-HLAT ») avec un bouton SimBrief, et une vérification que le plan chargé est bien celui de ce vol",
-      "Pose tes questions à Max pendant le vol (sur son panneau par-dessus le simu ou dans le tracker) : temps restant, heure d’arrivée, distance, carburant par rapport au plan, TOD, altitude, vitesse, météo, vent et QNH au départ ou à l’arrivée, pistes, SID, STAR, dégagement, prochain point, paliers, transition, check-list. Il répond à voix haute avec les données du vol",
       "Max lit tout ton plan SimBrief : route complète, détail du carburant (bloc, roulage, délestage, contingence, dégagement, réserve finale, extra, à l’atterrissage), TAF, temps de vol prévu, cost index, vent moyen, avion et immatriculation. Cite un point de la route (« carburant à BAXOD », « on passe MTL quand ? ») et il te donne l’altitude, le carburant, le vent et la température prévus à ce point",
-      "Check-lists plus claires : les points techniques ont une petite explication sous leur nom (ex. « Météo (ATIS) et autorisation de départ (clairance) » : quoi écouter et quoi demander au contrôleur)",
-      "Check-lists : « Annonce d’embarquement » et « Annonce de descente » se cochent toutes seules quand l’annonce passe (jouée par le tracker ou par Universal Announcer)",
       "Parle à Max au micro : clique sur le bouton micro de son panneau, pose ta question à voix haute, il te répond. La reconnaissance vocale fonctionne sur ton PC, sans Internet (téléchargement unique d’environ 640 Mo au premier usage). Il comprend l’alphabet aéronautique : « Lima Fox Papa Golf » devient LFPG",
       "Arrivé à la gate après le vol pris dans le Planning du jour, Max te propose les vols suivants au départ de ta destination. Tu peux répondre avec les boutons ou au micro (« oui », « plus tard »)",
-      "Tracker fermé en plein vol ? À la réouverture, le vol reprend là où il en était : phase, check-list, statistiques et carte. Max te dit où tu en es (distance restante, prochain point, TOD)",
+      "Tracker fermé en plein vol ? À la réouverture, le vol reprend là où il en était : phase, statistiques et carte. Max te dit où tu en es (distance restante, prochain point, TOD)",
       "Pistes en service comme dans la vraie vie : le tracker regarde les avions réels en approche et au décollage autour de l’aéroport (données ADS-B publiques), écarte les pistes fermées par les NOTAM de ton dossier SimBrief et, sans trafic, prend la piste la plus face au vent. Si ton plan SimBrief prévoit une piste fermée ou dans l’autre sens, Max te prévient. Il annonce la piste de départ au début du vol et celle d’arrivée en croisière, et répond à « quelle piste ? »",
       "« Démarrer un vol » en un clic : le tracker charge ton dernier plan SimBrief puis démarre le suivi tout seul (même chose avec « Démarrer le suivi »). Si ton avion n’est pas à l’aéroport de départ du plan, Max te prévient",
       "« Démarrer un vol » avant d’être dans le simu : le tracker charge le plan puis attend, et démarre le suivi tout seul dès que ton avion est posé à l’aéroport de départ dans MSFS (bouton « Annuler » pour arrêter l’attente)",
@@ -55,7 +51,12 @@
       "Livrées : « Ajouter une livrée de mon PC » (fichier .zip ou dossier) : le tracker l’installe dans MSFS, lit son nom et sa photo d’aperçu et l’ajoute à ta liste avec l’étiquette « Perso ». Tu choisis pour quel avion elle est, tu peux la désinstaller ou la retirer de ta liste. Rien n’est envoyé en ligne",
       "Livrées partagées par la direction : la direction peut envoyer une livrée perso à tous les pilotes (« Partager avec les pilotes »). Elle apparaît dans la rubrique Livrées de chacun avec l’étiquette « Partagée par … », s’installe en un clic, et peut être mise sur un avion de la flotte. « Retirer pour tous » l’enlève de la liste",
       "Nouvelle livrée « Oiseau » pour le 777-300ER F-HLAU, comme l’A320 : fuselage blanc, logo et titre « Les Ailes Tricolores », rubans bleu et rouge en vague, dérive tricolore, vagues sur les moteurs. Elle s’installe à côté de la livrée Ruban (les deux restent disponibles dans MSFS) ; la direction peut la mettre sur F-HLAU depuis le Hangar",
-      "Livrées : bouton « 🗑 Supprimer » sur chaque livrée, réservé à la direction : elle est désinstallée de MSFS (si le tracker l’avait installée) et retirée de ta liste. Au choix : « Supprimer » (« Les réafficher », en bas de la liste, la fait revenir) ou « Supprimer définitivement » (elle ne revient plus). Une livrée installée à la main n’est jamais effacée de ton dossier Community. La direction peut remettre une livrée supprimée définitivement, une par une, depuis le bas de la liste"
+      "Livrées : bouton « 🗑 Supprimer » sur chaque livrée, réservé à la direction : elle est désinstallée de MSFS (si le tracker l’avait installée) et retirée de ta liste. Au choix : « Supprimer » (« Les réafficher », en bas de la liste, la fait revenir) ou « Supprimer définitivement » (elle ne revient plus). Une livrée installée à la main n’est jamais effacée de ton dossier Community. La direction peut remettre une livrée supprimée définitivement, une par une, depuis le bas de la liste",
+      "Max, ton copilote : pose-lui n’importe quelle question sur le vol (TOD, temps restant, carburant, météo, piste, cap, vario, position, vent actuel…), au clavier, au micro ou avec les boutons de questions rapides.",
+      "Max calcule le temps avant le TOD (distance, minutes et heure UTC) et te prévient 10 minutes avant puis au TOD, même si le plan SimBrief n’a pas de point TOD.",
+      "Encart « Avant le TOD » mis à jour en continu sur le panneau de Max pendant la montée et la croisière.",
+      "Panneau de Max aux couleurs du tracker, avec de nouvelles icônes.",
+      "Nouvelles icônes dessinées pour tous les succès."
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",
@@ -64,7 +65,8 @@
       "Vols réels et programme Air France, actualité Air France",
       "Page séparée « Pilotes en vol » (tout est maintenant dans Infos du jour)",
       "Les vols fictifs : le Planning du jour et la rubrique « Vols de la compagnie » n’affichent plus d’avions de la compagnie « en vol » d’après le programme. Seuls les pilotes qui volent vraiment avec le tracker apparaissent, sur la carte « Pilotes en vol » des Infos du jour",
-      "Rubrique « Vols de la compagnie » (programme fixe) et « Ma journée » : remplacées par le générateur du Planning du jour"
+      "Rubrique « Vols de la compagnie » (programme fixe) et « Ma journée » : remplacées par le générateur du Planning du jour",
+      "Check-lists de Max (avant départ, roulage, montée…) : Max sert maintenant à répondre à tes questions et à t’alerter au TOD."
     ],
     "fixed": [
       "Altitude : le tracker affiche maintenant la même altitude que l’écran de vol de l’avion (niveau de vol standard au-dessus de 18 000 ft, altitude au calage du pilote en dessous). Avant, il montrait l’altitude géométrique, qui pouvait différer de plus de 1 000 ft (ex. FL298 au lieu de FL310)",

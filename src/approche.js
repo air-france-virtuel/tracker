@@ -15,7 +15,8 @@ function autobrakeAdvice(o) {
   return why.length ? { level: 'MED', why: why.join(', ') } : { level: 'LO', why: 'piste longue et sèche' };
 }
 
-// Copilote d'approche de Max sur le Fenix A320 (réglage « Max copilote d'approche ») : comme le pilote qui ne vole pas,
+// Copilote de Max sur le Fenix A320 (réglage « Max copilote d'approche ») : au départ il rentre les volets en montée ;
+// à l'arrivée, comme le pilote qui ne vole pas,
 // il allume les phares d'atterrissage et arme l'autobrake sous le FL100, puis à l'approche sort les volets
 // cran par cran aux bonnes vitesses, sort le train et arme les spoilers. Le pilote reste aux commandes :
 // il arme l'approche (APPR), surveille et atterrit. Max ne rentre jamais rien et s'arrête à la remise des gaz.
@@ -25,6 +26,9 @@ const { EventEmitter } = require('events');
 // vitesses maximales volets sortis de l'A320 (VFE) moins une marge, et vitesse maxi train sorti
 const FLAP_SPEED = { 1: 215, 2: 190, 3: 176, 4: 168 };
 const GEAR_SPEED = 240;
+// rentrée des volets après le décollage : volets 1 au-dessus de la vitesse F, volets 0 au-dessus de la vitesse S
+// (marges prises pour un A320 lourd, toujours sous les vitesses maxi volets sortis : 185 kt en 3, 200 en 2, 215 en 1+F)
+const RETRACT = { to1: 175, to0: 210 };
 const GAP_MS = 6000; // au moins 6 s entre deux actions, comme un vrai copilote
 const CHECK_MS = 3000; // une action doit se voir dans le cockpit dans ce délai
 const FLAP_NAME = { 1: 'volets 1', 2: 'volets 2', 3: 'volets 3', 4: 'volets FULL' };
@@ -48,6 +52,15 @@ class Approche extends EventEmitter {
   setAdvice(a) { this.advice = a && (a.level === 'MED' || a.level === 'LO') ? { level: a.level, why: String(a.why || '').slice(0, 120) } : null; }
   reset() { this.last = 0; this.pending = null; this.failed = new Set(); this.stopped = false; this.said = new Set(); }
   say(text, level) { this.emit('say', { text, level: level || '' }); }
+
+  // Après le décollage : volets rentrés comme un vrai copilote, en montée au-dessus de 1 000 ft sol,
+  // d'abord volets 1 (au-dessus de la vitesse F), puis volets 0 (au-dessus de la vitesse S). Jamais l'inverse.
+  nextDep(f) {
+    if (f.agl < 1000 || f.vs < 300 || !f.flaps) return null;
+    if (f.flaps >= 2 && f.ias >= RETRACT.to1 && !this.failed.has('up1')) return { key: 'up1', text: 'Volets 1.', act: () => this.sim.set('S_FC_FLAPS', 1), done: (g) => g.flaps <= 1 };
+    if (f.flaps === 1 && f.ias >= RETRACT.to0 && !this.failed.has('up0')) return { key: 'up0', text: 'Volets rentrés.', act: () => this.sim.set('S_FC_FLAPS', 0), done: (g) => g.flaps === 0 };
+    return null;
+  }
 
   // Ce qu'il faut faire maintenant (une seule action), d'après l'état de l'avion
   next(f, ctx) {
@@ -77,10 +90,11 @@ class Approche extends EventEmitter {
     now = now || Date.now();
     if (!this.on_ || this.stopped) return;
     const f = this.sim.fenix();
-    if (!f || f.onGround || !ctx || ctx.phase == null || ctx.phase < 5) return;
+    if (!f || f.onGround || !ctx || ctx.phase == null || ctx.phase < 2) return;
+    const dep = ctx.phase <= 3; // décollage et montée : rentrée des volets
     const c = Object.assign({}, ctx, { distNm: ctx.dest && ctx.dest.lat != null ? distNm(f, ctx.dest) : null });
-    // remise des gaz : on ne touche plus à rien
-    if (f.flaps >= 2 && f.vs > 800 && f.agl > 100) {
+    // remise des gaz (à l'approche seulement) : on ne touche plus à rien
+    if (!dep && f.flaps >= 2 && f.vs > 800 && f.agl > 100) {
       this.stopped = true;
       this.say('Remise des gaz : je ne touche plus aux volets ni au train, c’est à toi.', 'red');
       return;
@@ -96,11 +110,11 @@ class Approche extends EventEmitter {
       return;
     }
     if (now - this.last < this.opts.gap) return;
-    const a = this.next(f, c);
+    const a = dep ? this.nextDep(f) : this.next(f, c);
     if (!a) return;
     a.act();
     this.pending = Object.assign(a, { at: now });
   }
 }
 
-module.exports = { Approche, FLAP_SPEED, distNm, autobrakeAdvice };
+module.exports = { Approche, FLAP_SPEED, RETRACT, distNm, autobrakeAdvice };

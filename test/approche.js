@@ -73,4 +73,17 @@ const am = fake({ alt: 9000, agl: 8500, landingLights: true }); const aa = new A
 aa.setAdvice(autobrakeAdvice({ metar: 'X 27012KT 4000 -RA BKN010 08/06 Q1018', lengthM: 4200, rwyHdg: 270 }));
 const said2 = []; aa.on('say', (m) => said2.push(m.text)); aa.tick({ phase: 5, dest }, 1000); aa.tick({ phase: 5, dest }, 2000);
 assert.deepStrictEqual(am.st.acts, ['press S_MIP_AUTOBRAKE_MED']); assert.strictEqual(said2[0], 'Autobrake MEDIUM armé.');
+// départ : volets rentrés en montée, aux bonnes vitesses, jamais près du sol
+const td = fake({ alt: 500, agl: 400, ias: 160, vs: 2000, flaps: 2, gearDown: false, landingLights: true });
+const rd = run(td, [
+  { phase: 2, ticks: 4 },                                 // trop bas : rien
+  { phase: 3, set: { alt: 1600, agl: 1500, ias: 165 }, ticks: 4 }, // trop lent : rien
+  { phase: 3, set: { ias: 180 }, ticks: 6 },              // volets 1
+  { phase: 3, set: { ias: 200 }, ticks: 4 },              // pas encore la vitesse S
+  { phase: 3, set: { ias: 215, alt: 3000, agl: 2900 }, ticks: 6 } // volets rentrés
+]);
+assert.deepStrictEqual(rd.said, ['Volets 1.', 'Volets rentrés.'], rd.said.join(' | '));
+assert.deepStrictEqual(td.st.acts, ['S_FC_FLAPS=1', 'S_FC_FLAPS=0']);
+const tv = fake({ alt: 2000, agl: 1900, ias: 190, vs: -200, flaps: 2 }); run(tv, [{ phase: 3, ticks: 6 }]);
+assert.strictEqual(tv.st.acts.length, 0, 'pas en descente');
 console.log('COPILOTE D’APPROCHE : TOUS LES TESTS PASSENT');

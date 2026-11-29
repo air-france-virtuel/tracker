@@ -120,7 +120,8 @@ async function askMax(q) {
   }
   let vol = null; try { const nx = nextDayLeg(); vol = nx && nx.f; } catch (e) { vol = null; }
   if (/(ferme|clsd|closed|notam|travaux)/.test(AskMax.norm(q)) && S.plan) { try { await loadClosed(S.plan); } catch (e) { /* rien */ } }
-  const r = AskMax.answer(q, { vol, arrChoice: arrChoice(), closed: S.closed && S.plan && S.closed.key === planKey(S.plan) ? S.closed : null, pistes: S.pistes, t: S.lastT, plan: S.plan, route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
+  if (S.plan && /(qnh|calage|altimetre|pression|meteo|metar|vent|temperature|pluie|nuage|orage|temps qu|ciel|piste)/.test(AskMax.norm(q))) { try { await Promise.race([refreshBriefWx(S.plan, false), new Promise((r2) => setTimeout(r2, 6000))]); } catch (e) { /* météo du dossier */ } }
+  const r = AskMax.answer(q, { vol, arrChoice: arrChoice(), closed: S.closed && S.plan && S.closed.key === planKey(S.plan) ? S.closed : null, pistes: S.pistes, t: S.lastT, plan: livePlan(), route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
   S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text: 'Toi : ' + q }]).slice(-4);
   maxStop();
   if (r.action === 'taxi') {
@@ -229,7 +230,7 @@ async function refreshAutobrake() {
   try { S.abAdvice = await afv.autobrakeAdvice({ metar: W || '', lengthM: e && e.lengthFt ? e.lengthFt * 0.3048 : null, rwyHdg: e ? e.hdg : (/^(\d{2})/.test(r) ? +r.slice(0, 2) * 10 : null) }); } catch (err) { S.abAdvice = null; }
   return S.abAdvice;
 }
-setInterval(() => { if (S.flight && S.plan && !S.plan.demo) { refreshBriefWx(S.plan, false); refreshAutobrake(); } }, 30000);
+setInterval(() => { if (S.plan && !S.plan.demo) { refreshBriefWx(S.plan, false); if (S.flight) refreshAutobrake(); } }, 30000);
 // Piste d'arrivée choisie par le pilote (entre celle en service et celle du plan SimBrief)
 S.arrChoice = null;
 function arrChoice() { return S.arrChoice && S.plan && S.arrChoice.key === planKey(S.plan) ? S.arrChoice.rwy : ''; }
@@ -281,8 +282,9 @@ function adviceFor(p) {
   const arr = pl ? pl.destination.icao : 'l’arrivée';
   const fl = pl && pl.cruiseAlt ? 'FL' + Math.round(pl.cruiseAlt / 100) : 'ton niveau de croisière';
   const steps = pl && pl.steps && pl.steps.length ? ' Paliers prévus : ' + pl.steps.map((s) => 'FL' + Math.round(s.alt / 1000) * 10 + ' à ' + s.ident).join(', ') + '.' : '';
-  const wDep = pl ? windOf(pl.metarDep) : '';
-  const wArr = pl ? windOf(pl.metarArr) : '';
+  const LP = livePlan(pl);
+  const wDep = pl ? windOf(LP.metarDep) : '';
+  const wArr = pl ? windOf(LP.metarArr) : '';
   const ft = (n) => n >= 10000 ? 'FL' + Math.round(n / 100) : fmt(n) + ' pieds';
   if (!pl) {
     return ['Embarquement. Sans plan SimBrief, je ne peux pas te donner les infos du vol.', 'Roulage.', 'Décollage.', 'Montée.', 'Croisière.', 'Descente.', 'Approche.', 'Atterrissage.', 'Au parking : ton rapport de vol est enregistré.'][p] || 'Prêt quand tu l’es.';
@@ -533,7 +535,7 @@ async function refreshPistes(force, announce) {
   const p = S.plan; if (!p || p.demo) return null;
   const key = planKey(p);
   let r = null;
-  try { r = await afv.getPistes(p, force); } catch (e) { r = null; }
+  try { r = await afv.getPistes(livePlan(p), force); } catch (e) { r = null; }
   if (!r || planKey(S.plan) !== key) return null;
   S.pistes = Object.assign({ for: key, at: Date.now() }, r);
   const box = $('pistesBox'); if (box) box.innerHTML = pistesHtml();
@@ -1410,7 +1412,7 @@ function renderStrip(o) {
   let fSub = '', fCls = 'mut';
   if (t && o.fuelPlan != null) { const df = (t.fuelKg - o.fuelPlan) / 1000; fSub = (df >= 0 ? '+' : '−') + fmt(Math.abs(df), 1) + ' t / plan'; fCls = df < -0.3 ? 'warn' : ''; }
   h += cell('Carburant', t ? fmt(t.fuelKg / 1000, 1) + ' t' : '—', fSub, fCls);
-  h += cell('Arrivée prévue', pl && pl.destination.rwy ? 'Piste ' + esc(pl.destination.rwy) : (pl ? esc(pl.destination.icao) : '—'), pl ? esc(windOf(pl.metarArr)) : '', 'mut');
+  h += cell('Arrivée prévue', pl && pl.destination.rwy ? 'Piste ' + esc(pl.destination.rwy) : (pl ? esc(pl.destination.icao) : '—'), pl ? esc(windOf(livePlan(pl).metarArr)) : '', 'mut');
   $('strip').innerHTML = h;
 }
 function renderNavlog() {
@@ -1807,6 +1809,14 @@ function windOnRunway(met, rwy) {
   const diff = (met.windDir - (+n[1] * 10)) * Math.PI / 180;
   const head = Math.round(met.windKt * Math.cos(diff)), cross = Math.abs(Math.round(met.windKt * Math.sin(diff)));
   return (head >= 0 ? 'face ' + head : 'arrière ' + (-head)) + ' kt · travers ' + cross + ' kt';
+}
+// Plan avec la météo réelle actuelle (METAR en direct, toutes les 10 minutes) à la place de celle du dossier SimBrief,
+// figée au moment où le plan a été généré. Sans connexion : on garde celle de SimBrief.
+function livePlan(pl) {
+  pl = pl || S.plan; if (!pl) return pl;
+  const W = S.briefWx && S.briefWx.key === planKey(pl) ? S.briefWx : null;
+  if (!W) return pl;
+  return Object.assign({}, pl, { metarDep: (W.dep && W.dep.raw) || pl.metarDep, metarArr: (W.arr && W.arr.raw) || pl.metarArr, metarAltn: (W.alt && W.alt.raw) || pl.metarAltn });
 }
 // Briefing en direct : METAR actuels (aviationweather.gov, toutes les 10 min), pistes en service
 // et, pendant le vol, la situation de l'avion. Sans connexion, on garde la météo du dossier SimBrief.

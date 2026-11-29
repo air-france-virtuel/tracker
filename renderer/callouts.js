@@ -24,8 +24,7 @@
     // (« Train rentré » retiré à la demande de la direction)
 
     // ----- montée -----
-    const ta = plan && plan.transAlt;
-    if (ta && phase <= P.CRUISE && t.vs > 0 && crossUp(ta, prev.alt, t.alt)) once('ta', 'Altitude de transition, calage standard.');
+    // (« Altitude de transition, calage standard » retiré à la demande de la direction)
     if (phase <= P.CLIMB && crossUp(10000, prev.alt, t.alt) && t.vs > 0) once('fl100up', 'Niveau cent.');
     const crz = plan && plan.cruiseAlt;
     if (crz && t.vs > 300 && crossUp(crz - 1000, prev.alt, t.alt)) once('1000togo', 'Mille pieds avant le niveau.');

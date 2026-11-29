@@ -677,8 +677,13 @@ afv.on('flight:event', (e) => {
     const txt = 'TOD atteint : commence la descente maintenant.';
     addAlert('TOD atteint', txt, 'red');
     maxSays(txt);
+  } else if (e.type === 'stepSoon') {
+    const m = e.minutes != null ? Math.max(1, Math.round(e.minutes)) : null;
+    const txt = 'Palier de montée ' + (m ? 'dans environ ' + m + ' minute' + (m > 1 ? 's' : '') : 'bientôt') + ' : à ' + e.ident + ', on monte au FL' + Math.round(e.alt / 1000) * 10 + '. Prépare la montée' + (S.batc ? ' et demande-la au contrôle' : '') + '.';
+    addAlert('Palier de montée', txt);
+    maxSays(txt);
   } else if (e.type === 'step') {
-    const txt = 'Palier : monte au FL' + Math.round(e.alt / 1000) * 10 + ' à ' + e.ident + '.';
+    const txt = 'Palier : ' + e.ident + ', monte au FL' + Math.round(e.alt / 1000) * 10 + ' maintenant.';
     addAlert('Palier de montée', txt);
     maxSays(txt);
   } else if (e.type === 'landing') {

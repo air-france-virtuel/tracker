@@ -165,12 +165,22 @@ class FlightEngine {
         ev.push({ type: 'todNow', distNm: dist });
       }
     }
-    if (plan && plan.steps && plan.steps.length && air && cur === P.CRUISE) {
+    // Paliers de montée (SimBrief) : préparation environ 5 minutes avant, puis « monte maintenant » au point.
+    // Si la route passe à côté du point, l'annonce part quand on commence à s'en éloigner.
+    if (plan && plan.steps && plan.steps.length && air && (cur === P.CLIMB || cur === P.CRUISE)) {
+      this.stepMin = this.stepMin || {};
       for (const st of plan.steps) {
         const k = 'step-' + st.ident;
-        if (this.flags[k]) continue;
+        if (this.flags[k] || st.lat == null) continue;
+        if (t.alt >= st.alt - 300) { this.flags[k] = true; continue; } // déjà au niveau du palier
         const d = distanceNm(t.lat, t.lon, st.lat, st.lon);
-        if (d <= 10) {
+        const min = Math.min(this.stepMin[k] ?? Infinity, d); this.stepMin[k] = min;
+        const soon = Math.max(20, t.gs > 100 ? t.gs * 5 / 60 : 0);
+        if (!this.flags['stepSoon-' + st.ident] && d <= soon && d > 6) {
+          this.flags['stepSoon-' + st.ident] = true;
+          ev.push({ type: 'stepSoon', ident: st.ident, alt: st.alt, distNm: d, minutes: t.gs > 100 ? (d / t.gs) * 60 : null });
+        }
+        if (d <= 4 || (min < 25 && d > min + 2)) {
           this.flags[k] = true;
           ev.push({ type: 'step', ident: st.ident, alt: st.alt, distNm: d });
         }

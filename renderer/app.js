@@ -977,7 +977,7 @@ function renderSettings() {
   const s = S.store.settings;
   $('sPilot').value = s.pilot; $('sSimbrief').value = s.simbrief; $('sAnn').checked = s.announcements;
   $('sVol').value = s.volume; $('sHard1').value = s.hard1; $('sHard2').value = s.hard2;
-  $('sMaxVoice').checked = s.maxVoice !== false; $('sDiscord').checked = s.discord !== false; $('sChat').checked = s.chat !== false; $('sMaxOverlay').checked = s.maxOverlay !== false; $('sLive').checked = s.liveShare !== false; $('sBatc').checked = s.batcSync !== false; $('sAutoFcu').checked = s.autoFcu === true; $('sTray').checked = s.closeToTray !== false; $('sMaxVol').value = s.maxVolume != null ? s.maxVolume : 0.9;
+  $('sMaxVoice').checked = s.maxVoice !== false; $('sDiscord').checked = s.discord !== false; $('sChat').checked = s.chat !== false; $('sMaxOverlay').checked = s.maxOverlay !== false; $('sLive').checked = s.liveShare !== false; $('sBatc').checked = s.batcSync !== false; $('sAutoFcu').checked = s.autoFcu === true; $('sAutoApproach').checked = s.autoApproach === true; $('sAutobrake').value = s.autobrake === 'MED' ? 'MED' : 'LO'; $('sTray').checked = s.closeToTray !== false; $('sMaxVol').value = s.maxVolume != null ? s.maxVolume : 0.9;
 }
 
 // ---------------- voix de Max (réglages) ----------------
@@ -1003,7 +1003,7 @@ afv.on('voice:status', (v) => { S.voice = v; renderVoice(); renderMaxVoiceHint()
 $('btnSaveSettings').addEventListener('click', async () => {
   const h1 = Math.max(200, +$('sHard1').value || 600);
   const h2 = Math.max(h1 + 50, +$('sHard2').value || 900);
-  S.store.settings = await afv.setSettings({ pilot: $('sPilot').value.trim(), simbrief: $('sSimbrief').value.trim(), announcements: $('sAnn').checked, volume: +$('sVol').value, hard1: h1, hard2: h2, maxVoice: $('sMaxVoice').checked, maxVolume: +$('sMaxVol').value, discord: $('sDiscord').checked, chat: $('sChat').checked, maxOverlay: $('sMaxOverlay').checked, liveShare: $('sLive').checked, batcSync: $('sBatc').checked, autoFcu: $('sAutoFcu').checked, closeToTray: $('sTray').checked });
+  S.store.settings = await afv.setSettings({ pilot: $('sPilot').value.trim(), simbrief: $('sSimbrief').value.trim(), announcements: $('sAnn').checked, volume: +$('sVol').value, hard1: h1, hard2: h2, maxVoice: $('sMaxVoice').checked, maxVolume: +$('sMaxVol').value, discord: $('sDiscord').checked, chat: $('sChat').checked, maxOverlay: $('sMaxOverlay').checked, liveShare: $('sLive').checked, batcSync: $('sBatc').checked, autoFcu: $('sAutoFcu').checked, autoApproach: $('sAutoApproach').checked, autobrake: $('sAutobrake').value, closeToTray: $('sTray').checked });
   $('setMsg').textContent = 'Réglages enregistrés.';
   if (!S.store.settings.maxVoice) maxStop();
   renderSettings(); renderFleet(); renderMaxVoiceHint();
@@ -2744,7 +2744,7 @@ $('btnAutoTest').addEventListener('click', async () => {
   const r = await afv.autoTest(), el = $('autoTestMsg');
   if (!r.connected) el.textContent = 'Lance MSFS avec le Fenix A320, puis réessaie.';
   else if (!r.fenix) el.textContent = 'Je ne lis pas le FCU (avion : ' + (r.title || 'inconnu') + '). Il faut le Fenix A320, avion chargé.';
-  else el.textContent = '✓ FCU lu : altitude ' + r.fenix.fcuAlt.toLocaleString('fr-FR') + ' ft · pilote automatique ' + (r.fenix.ap ? 'engagé' : 'coupé') + ' · avion à ' + r.fenix.alt.toLocaleString('fr-FR') + ' ft. Tourne le bouton d’altitude du FCU puis reteste : la valeur doit suivre.';
+  else el.textContent = '✓ FCU lu : altitude ' + r.fenix.fcuAlt.toLocaleString('fr-FR') + ' ft · pilote automatique ' + (r.fenix.ap ? 'engagé' : 'coupé') + ' · avion à ' + r.fenix.alt.toLocaleString('fr-FR') + ' ft · volets ' + (['0', '1', '2', '3', 'FULL'][r.fenix.flaps] || r.fenix.flaps) + ' · train ' + (r.fenix.gearDown ? 'sorti' : 'rentré') + ' · spoilers ' + (r.fenix.spoilersArmed ? 'armés' : 'non armés') + ' · phares ' + (r.fenix.landingLights ? 'allumés' : 'éteints') + ' · autobrake ' + (r.fenix.autobrake || 'non armé') + '. Change une de ces commandes dans le cockpit puis reteste : la valeur doit suivre.';
 });
 // Synchro BeyondATC : le contrôle vient de donner le roulage → Max ouvre la carte avec ce chemin
 S.batc = null;

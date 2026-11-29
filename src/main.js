@@ -41,6 +41,9 @@ const sim = new SimLink();
 // Max aux commandes du FCU du Fenix A320 (réglage « Max fait les paliers et la descente »)
 const { AutoFcu } = require('./autofcu'); // altitudes du plan SimBrief uniquement (pas celles de BeyondATC)
 const auto = new AutoFcu(sim);
+// Copilote d'approche (Fenix A320) : phares, autobrake, volets, train, spoilers
+const { Approche } = require('./approche');
+const approche = new Approche(sim);
 
 // ---------- sauvegarde locale (dossier de l'utilisateur) ----------
 const dataDir = () => app.getPath('userData');
@@ -118,6 +121,10 @@ function handleTelemetry(t) {
     }
     send('flight:event', e);
     if (e.type === 'phase' && e.phase === PHASES.length - 1) finishFlight();
+  }
+  if (flight.mode !== 'demo' && /fenix/i.test(t.title || sim.title || '')) {
+    const d = flight.plan && flight.plan.destination;
+    try { approche.tick({ phase: flight.engine.phase, dest: d && d.lat != null ? { lat: +d.lat, lon: +d.lon } : null }); } catch (err) { console.error('copilote d’approche :', err); }
   }
   saveFlightState(evs.some((e) => e.type === 'phase'));
   if (live && !flight.demo && flight.mode !== 'demo') {
@@ -234,7 +241,7 @@ function finishFlight() {
 }
 
 function stopFlight(keep) {
-  auto.reset();
+  auto.reset(); approche.reset();
   if (flight && flight.timer) clearInterval(flight.timer);
   if (keep) saveFlightState(true); else clearFlightState();
   if (live) live.update(null);
@@ -786,11 +793,12 @@ app.whenReady().then(() => {
   const batcApply = () => { if (store.settings.batcSync === false) batc.stop(); else batc.start(); };
   batc.on('taxi', (t) => send('batc:taxi', t));
   // Max aux commandes du FCU : réglage, messages, essai de la liaison avec le Fenix (lecture seule)
-  const autoApply = () => auto.setEnabled(store.settings.autoFcu === true);
+  const autoApply = () => { auto.setEnabled(store.settings.autoFcu === true); approche.setEnabled(store.settings.autoApproach === true); approche.opts.autobrake = store.settings.autobrake === 'MED' ? 'MED' : 'LO'; };
+  approche.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'approche', text: m.text }); });
   auto.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'auto', text: m.text }); });
   ipcMain.handle('auto:test', () => {
     const f = sim.fenix();
-    return { connected: sim.connected, title: sim.title || '', fenix: f ? { fcuAlt: Math.round(f.fcuAlt), ap: f.ap, managed: f.managed, alt: Math.round(f.alt), counters: [f.eAlt, f.sAlt] } : null, on: store.settings.autoFcu === true };
+    return { connected: sim.connected, title: sim.title || '', fenix: f ? { fcuAlt: Math.round(f.fcuAlt), ap: f.ap, managed: f.managed, alt: Math.round(f.alt), counters: [f.eAlt, f.sAlt], flaps: f.flaps, gearDown: f.gearDown, spoilersArmed: f.spoilersArmed, landingLights: f.landingLights, autobrake: f.autobrake } : null, on: store.settings.autoFcu === true };
   });
   autoApply();
   ipcMain.handle('batc:status', () => ({ on: store.settings.batcSync !== false, found: batc.exists(), last: batc.last }));

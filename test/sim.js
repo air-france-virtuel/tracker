@@ -40,7 +40,7 @@ function buf(n, bytes) {
   assert.strictEqual(got[got.length - 1].alt, 31000); assert.strictEqual(got[got.length - 1].altTrue, 29800);
   // Fenix : FCU lu (variables L:) et boutons tournés à partir de la dernière valeur lue
   assert.ok(defs.some((d) => d[1] === 'L:N_FCU_ALTITUDE'), 'lecture du FCU demandée avec le Fenix');
-  const fx = [35000, 0, 12, 3, 1, 0]; let k = 0;
+  const fx = [35000, 0, 12, 3, 1, 0, 0, 0, 1, 1, 1, 0, 0]; let k = 0;
   handle.emit('simObjectData', { requestID: 3, data: { readFloat64: () => fx[k++] } });
   const f = s.fenix(); assert.strictEqual(f.fcuAlt, 35000); assert.strictEqual(f.ap, true);
   assert.ok(s.step('E_FCU_ALTITUDE', 20)); assert.ok(s.step('E_FCU_ALTITUDE', 5)); assert.ok(s.step('S_FCU_ALTITUDE', 1));

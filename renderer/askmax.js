@@ -105,6 +105,7 @@
         else if (d.planRwy) t += ' C’est aussi celle de ton plan SimBrief.';
         return t;
       }
+      if (d && d.say) return d.say;
       if (!c.plan) return 'Charge d’abord ton plan SimBrief : je te dirai ensuite quelle piste prendre.';
       return ap && ap.rwy ? 'Ton plan SimBrief prévoit la ' + ap.rwy + ' ' + verb + ap.icao + '. Je n’ai pas pu vérifier la piste en service (NOTAM, trafic), confirme avec l’ATIS.' : 'Le plan SimBrief ne donne pas de piste ' + (side === 'dep' ? 'de départ' : 'd’arrivée') + ' pour ' + (ap ? ap.icao : 'cet aéroport') + '.';
     } },

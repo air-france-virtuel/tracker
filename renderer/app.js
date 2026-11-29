@@ -648,12 +648,31 @@ $('btnStop').addEventListener('click', async () => {
   if (curAudio) curAudio.pause();
   maxStop();
   queue.length = 0;
-  S.flight = null; S.phase = null;
+  S.flight = null; S.phase = null; S.paused = false;
+  if (S.maxPrompt && /Simulateur fermé/.test(S.maxPrompt.text)) setPrompt(null);
   try { renderPlanning(); loadInfosNext(); } catch (e) { /* planning pas encore prêt */ }
   afv.maxClose();
   $('prep').hidden = false; $('live').hidden = true; $('btnStop').hidden = true;
   $('flightSub').textContent = 'Prépare ton vol pour commencer';
   renderPlan(); renderAircraftSelect();
+});
+// Simulateur fermé ou revenu au menu pendant le vol : vol en pause, Max demande s'il faut l'arrêter
+S.paused = false;
+afv.on('flight:paused', (d) => {
+  if (!S.flight || S.flight.mode === 'demo') return;
+  S.paused = !!(d && d.paused);
+  const sub = $('flightSub');
+  if (S.paused) { if (!/en pause/.test(sub.textContent)) sub.dataset.txt = sub.textContent; sub.textContent = 'Vol en pause : simulateur fermé ou au menu'; }
+  else if (sub.dataset.txt) sub.textContent = sub.dataset.txt;
+  loadInfosNext();
+  if (S.paused) {
+    const text = 'Je ne reçois plus rien du simulateur : ton vol est en pause. Tu as terminé ? Sinon, relance MSFS et le vol reprendra tout seul.';
+    maxSays(text);
+    setPrompt({ text: 'Simulateur fermé : arrêter le vol ?', yes: 'Arrêter le vol', no: 'Je vais reprendre', onYes: () => $('btnStop').click(), onNo: () => maxSays('D’accord, je garde ton vol en pause. Relance le simulateur au même endroit.') });
+  } else {
+    if (S.maxPrompt && /Simulateur fermé/.test(S.maxPrompt.text)) setPrompt(null);
+    maxSays('Simulateur de retour : le vol reprend.');
+  }
 });
 $('btnMute').addEventListener('click', () => {
   S.muted = !S.muted;
@@ -1499,7 +1518,7 @@ async function loadInfosNext() {
   // vol en cours (suivi par le tracker, hors démo) : « Ton vol en cours » au lieu de « Ton prochain vol »
   const flying = S.flight && S.flight.mode !== 'demo';
   const cur = flying && g && !g.doneAt && pl && samePlan(pl, g) ? g : null;
-  $('infoNextT').textContent = flying ? 'Ton vol en cours' : 'Ton prochain vol';
+  $('infoNextT').textContent = flying ? (S.paused ? 'Ton vol en pause' : 'Ton vol en cours') : 'Ton prochain vol';
   $('infoNextBtn').textContent = flying ? 'Voir le vol' : 'Planning du jour';
   $('infoNextBtn').dataset.gotab = flying ? 'vol' : 'planning';
   if (flying) {
@@ -1507,7 +1526,7 @@ async function loadInfosNext() {
     const route = pl && pl.origin ? pl.origin.icao + ' → ' + pl.destination.icao : '';
     const names = cur ? (cur.fromName || '') + ' – ' + (cur.toName || '') : '';
     const bits = [S.phase != null ? PHASES[S.phase] : '', o && o.remaining != null ? fmt(o.remaining) + ' NM restants' : '', o && o.eta ? 'arrivée vers ' + hhZ(o.eta) : '', cur ? 'arrivée prévue ' + hhZ(cur.arrEst) : ''].filter(Boolean);
-    $('infoNext').innerHTML = '<div class="gen-big"><b>' + esc(num) + '</b> ' + esc(route) + (names.trim() !== '–' ? ' <span class="muted">' + esc(names) + '</span>' : '') + ' <span class="pst en-vol">En vol</span></div>' +
+    $('infoNext').innerHTML = '<div class="gen-big"><b>' + esc(num) + '</b> ' + esc(route) + (names.trim() !== '–' ? ' <span class="muted">' + esc(names) + '</span>' : '') + (S.paused ? ' <span class="pst">En pause · simulateur fermé</span></div>' : ' <span class="pst en-vol">En vol</span></div>') +
       '<div class="muted small">' + esc([S.flight.aircraft || (cur && cur.reg) || '', cur ? cur.model || cur.type : ''].filter(Boolean).join(' · ')) + (bits.length ? ' · ' + esc(bits.join(' · ')) : '') + '</div>';
     return;
   }

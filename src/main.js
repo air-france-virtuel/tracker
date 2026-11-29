@@ -105,7 +105,24 @@ let lastSent = 0;
 
 const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
 
+// Vol en pause : le simulateur est fermé ou revenu au menu (plus de données depuis 20 s). Le vol est gardé
+// (on peut le reprendre), mais le pilote n'apparaît plus « en vol » chez les autres.
+let lastTelemetry = 0, flightPaused = false;
+function setPaused(p) {
+  if (flightPaused === p) return;
+  flightPaused = p;
+  if (p && live) live.update(null);
+  if (flight) flight.log.push({ time: new Date().toISOString(), type: 'pause', text: p ? 'Simulateur fermé ou au menu : vol en pause' : 'Simulateur de retour : vol repris' });
+  send('flight:paused', { paused: p });
+}
+setInterval(() => {
+  if (!flight || flight.mode === 'demo' || flight.finished) { flightPaused = false; return; }
+  if ((!sim.connected || Date.now() - lastTelemetry > 20000) && lastTelemetry) setPaused(true);
+}, 5000);
+
 function handleTelemetry(t) {
+  lastTelemetry = Date.now();
+  if (flightPaused) setPaused(false);
   if (!flight) {
     const now = Date.now();
     if (now - lastSent > 500) { lastSent = now; send('flight:tick', { t, phase: null }); }
@@ -241,6 +258,7 @@ function finishFlight() {
 }
 
 function stopFlight(keep) {
+  flightPaused = false;
   auto.reset(); approche.reset();
   if (flight && flight.timer) clearInterval(flight.timer);
   if (keep) saveFlightState(true); else clearFlightState();

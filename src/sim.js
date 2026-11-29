@@ -60,15 +60,15 @@ class SimLink extends EventEmitter {
     this.facReq = 5000;
   }
 
-  // SID d'un aéroport, lues dans le simulateur (gardées 1 h)
-  async departures(icao) {
+  // SID, STAR et approches d'un aéroport, lues dans le simulateur (gardées 1 h)
+  async procedures(icao) {
     icao = String(icao || '').toUpperCase();
     const c = this.depCache.get(icao);
     if (c && Date.now() - c.at < 3600000) return c.list;
     if (!this.handle) throw new Error('simulateur non connecté');
     if (!this.facDefined) { procs.defineFacility(this.handle); this.facDefined = true; }
-    const list = await procs.readDepartures(this.handle, icao, ++this.facReq, 8000);
-    if (list.length) this.depCache.set(icao, { at: Date.now(), list });
+    const list = await procs.readProcedures(this.handle, icao, ++this.facReq, 8000);
+    if (list.deps.length || list.arrs.length || list.apps.length) this.depCache.set(icao, { at: Date.now(), list });
     return list;
   }
 

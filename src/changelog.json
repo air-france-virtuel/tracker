@@ -57,7 +57,7 @@
       "Encart « Avant le TOD » mis à jour en continu sur le panneau de Max pendant la montée et la croisière.",
       "Panneau de Max aux couleurs du tracker, avec de nouvelles icônes.",
       "Nouvelles icônes dessinées pour tous les succès.",
-      "Max donne aussi la SID de la piste en service : si la piste en service n'est pas celle de ton plan SimBrief (par exemple 26R au lieu de 27L), il cherche dans la base de navigation du simulateur la SID qui part de cette piste et rejoint ta route au même point. Elle s'affiche aussi dans « Pistes en service »"
+      "Max donne les procédures de la piste en service : au départ la SID, à l'arrivée la STAR et l'approche (ILS de préférence). Si la piste en service n'est pas celle de ton plan SimBrief (par exemple 26R au lieu de 27L), il cherche dans la base de navigation du simulateur la procédure de cette piste qui rejoint ta route au même point. Elles s'affichent aussi dans « Pistes en service »"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

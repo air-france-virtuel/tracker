@@ -47,6 +47,7 @@ contextBridge.exposeInMainWorld('afv', {
   voicePreload: () => ipcRenderer.invoke('voice:preload'),
   getPistes: (plan, force) => ipcRenderer.invoke('pistes:get', plan, !!force),
   sidFor: (plan, rwy) => ipcRenderer.invoke('sid:for', plan, rwy),
+  starFor: (plan, rwy) => ipcRenderer.invoke('star:for', plan, rwy),
   ecouteStatus: () => ipcRenderer.invoke('ecoute:status'),
   ecouteDownload: () => ipcRenderer.invoke('ecoute:download'),
   ecouteRemove: () => ipcRenderer.invoke('ecoute:remove'),

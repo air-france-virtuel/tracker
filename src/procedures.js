@@ -16,6 +16,49 @@ function exitFixOf(plan) {
   return i >= 0 && tok[i + 1] && /^[A-Z]{2,5}$/.test(tok[i + 1]) ? tok[i + 1] : '';
 }
 
+// Point d'entrée de la STAR prévue : le point juste avant le premier point atteint « via » la STAR.
+function entryFixOf(plan) {
+  if (!plan || !plan.star) return '';
+  const pts = plan.route_points || [];
+  const i = pts.findIndex((p) => p.via === plan.star);
+  if (i > 0 && pts[i - 1].ident) return pts[i - 1].ident.toUpperCase();
+  const tok = String(plan.route || '').toUpperCase().split(/\s+/);
+  const j = tok.indexOf(plan.star.toUpperCase());
+  return j > 0 && /^[A-Z]{2,5}$/.test(tok[j - 1]) ? tok[j - 1] : '';
+}
+
+// STAR pour la piste d'arrivée en service : même point d'entrée que la STAR du plan
+function pickStar(arrs, rwy, plannedStar, entryFix) {
+  rwy = normRwy(rwy); const planned = String(plannedStar || '').toUpperCase(); entryFix = String(entryFix || '').toUpperCase();
+  if (!rwy || !Array.isArray(arrs) || !arrs.length) return null;
+  const ok = arrs.filter((d) => !d.runways.length || d.runways.includes(rwy) || d.runways.includes(rwy.replace(/[LRC]$/, '')));
+  if (!ok.length) return null;
+  const same = ok.find((d) => d.name.toUpperCase() === planned);
+  if (same) return { name: same.name, same: true, entryFix };
+  const pre = planned.replace(/\d.*$/, '');
+  const scored = ok.map((d) => {
+    const n = d.name.toUpperCase(); let s = 0;
+    const fx = (d.fixes || []).map((x) => String(x).toUpperCase());
+    if (entryFix && (fx[0] === entryFix || fx.includes(entryFix) || (d.enroute || []).map((x) => String(x).toUpperCase()).includes(entryFix))) s += 3;
+    if (pre && n.replace(/\d.*$/, '') === pre) s += 2;
+    if (entryFix && n.startsWith(entryFix.slice(0, 4))) s += 1;
+    return { d, s };
+  }).filter((x) => x.s >= 2).sort((a, b) => b.s - a.s);
+  return scored.length ? { name: scored[0].d.name, same: false, entryFix } : null;
+}
+
+// Approche de la piste : ILS de préférence, puis RNAV, LOC, VOR…
+const APP_TYPE = { 1: 'GPS', 2: 'VOR', 3: 'NDB', 4: 'ILS', 5: 'LOC', 6: 'SDF', 7: 'LDA', 8: 'VOR DME', 9: 'NDB DME', 10: 'RNAV', 11: 'LOC BC' };
+const APP_RANK = { 4: 0, 10: 1, 1: 1, 5: 2, 7: 3, 8: 4, 2: 4, 9: 5, 3: 5 };
+function pickApproach(apps, rwy) {
+  rwy = normRwy(rwy);
+  const ok = (apps || []).filter((a) => a.rwy === rwy && APP_TYPE[a.type]);
+  if (!ok.length) return null;
+  ok.sort((a, b) => (APP_RANK[a.type] ?? 9) - (APP_RANK[b.type] ?? 9) || String(a.suffix).localeCompare(String(b.suffix)));
+  const a = ok[0];
+  return { name: APP_TYPE[a.type] + (a.suffix ? ' ' + a.suffix : '') + ' ' + rwy, type: APP_TYPE[a.type] };
+}
+
 // deps : [{ name, runways: ['26R', …] (vide = toutes), fixes: [...], rwyFixes: { '26R': [...] }, enroute: [...] }]
 function pickSid(deps, rwy, plannedSid, exitFix) {
   rwy = normRwy(rwy); const planned = String(plannedSid || '').toUpperCase(); exitFix = String(exitFix || '').toUpperCase();
@@ -50,19 +93,26 @@ function defineFacility(h) {
   f('OPEN ENROUTE_TRANSITION'); f('NAME'); f('CLOSE ENROUTE_TRANSITION');
   f('OPEN APPROACH_LEG'); f('FIX_ICAO'); f('CLOSE APPROACH_LEG');
   f('CLOSE DEPARTURE');
+  f('OPEN ARRIVAL'); f('NAME');
+  f('OPEN RUNWAY_TRANSITION'); f('RUNWAY_NUMBER'); f('RUNWAY_DESIGNATOR'); f('CLOSE RUNWAY_TRANSITION');
+  f('OPEN ENROUTE_TRANSITION'); f('NAME'); f('CLOSE ENROUTE_TRANSITION');
+  f('OPEN APPROACH_LEG'); f('FIX_ICAO'); f('CLOSE APPROACH_LEG');
+  f('CLOSE ARRIVAL');
+  f('OPEN APPROACH'); f('TYPE'); f('SUFFIX'); f('RUNWAY_NUMBER'); f('RUNWAY_DESIGNATOR'); f('CLOSE APPROACH');
   f('CLOSE AIRPORT');
 }
 // Types de « facility data » (enum FacilityDataType de node-simconnect)
-const T = { AIRPORT: 0, APPROACH_LEG: 7, DEPARTURE: 10, RUNWAY_TRANSITION: 12, ENROUTE_TRANSITION: 13 };
-function readDepartures(h, icao, reqId, timeoutMs) {
+const T = { AIRPORT: 0, APPROACH: 5, APPROACH_LEG: 7, DEPARTURE: 10, ARRIVAL: 11, RUNWAY_TRANSITION: 12, ENROUTE_TRANSITION: 13 };
+function readProcedures(h, icao, reqId, timeoutMs) {
   return new Promise((resolve, reject) => {
-    const byId = new Map(); const deps = [];
-    const done = (err) => { h.removeListener('facilityData', onData); h.removeListener('facilityDataEnd', onEnd); clearTimeout(timer); if (err) reject(err); else resolve(deps); };
+    const byId = new Map(); const deps = [], arrs = [], apps = [];
+    const done = (err) => { h.removeListener('facilityData', onData); h.removeListener('facilityDataEnd', onEnd); clearTimeout(timer); if (err) reject(err); else resolve({ deps, arrs, apps }); };
     const onData = (r) => {
       if (r.userRequestId !== reqId) return;
       try {
         const d = r.data;
-        if (r.type === T.DEPARTURE) { const o = { name: d.readString8().trim(), runways: [], fixes: [], rwyFixes: {}, enroute: [] }; deps.push(o); byId.set(r.uniqueRequestId, { kind: 'dep', o }); }
+        if (r.type === T.DEPARTURE || r.type === T.ARRIVAL) { const o = { name: d.readString8().trim(), runways: [], fixes: [], rwyFixes: {}, enroute: [] }; (r.type === T.DEPARTURE ? deps : arrs).push(o); byId.set(r.uniqueRequestId, { kind: 'dep', o }); }
+        else if (r.type === T.APPROACH) { const type = d.readInt32(), sfx = d.readInt32(), n = d.readInt32(), ds = d.readInt32(); apps.push({ type, suffix: sfx > 32 && sfx < 127 ? String.fromCharCode(sfx) : '', rwy: rwyName(n, ds) }); }
         else if (r.type === T.RUNWAY_TRANSITION) { const p = byId.get(r.parentUniqueRequestId); const name = rwyName(d.readInt32(), d.readInt32()); if (p && name) { p.o.runways.push(name); p.o.rwyFixes[name] = []; byId.set(r.uniqueRequestId, { kind: 'rwy', o: p.o, rwy: name }); } }
         else if (r.type === T.ENROUTE_TRANSITION) { const p = byId.get(r.parentUniqueRequestId); const name = d.readString8().trim(); if (p) p.o.enroute.push(name); }
         else if (r.type === T.APPROACH_LEG) {
@@ -78,4 +128,4 @@ function readDepartures(h, icao, reqId, timeoutMs) {
   });
 }
 
-module.exports = { pickSid, exitFixOf, normRwy, rwyName, defineFacility, readDepartures, FAC_DEF };
+module.exports = { pickSid, pickStar, pickApproach, exitFixOf, entryFixOf, normRwy, rwyName, defineFacility, readProcedures, FAC_DEF };

@@ -103,7 +103,7 @@
         else if (d.reversed) t += ' Ton plan SimBrief prévoit la ' + d.planRwy + ', dans l’autre sens : refais le plan ou change la piste dans le FMS.';
         else if (d.differs) t += ' Ton plan prévoit la ' + d.planRwy + ', parallèle : vérifie avec l’ATIS.';
         else if (d.planRwy) t += ' C’est aussi celle de ton plan SimBrief.';
-        if (side === 'dep') t += ' ' + sidLine(d, c.plan);
+        t += ' ' + (side === 'dep' ? sidLine(d, c.plan) : starLine(d, c.plan));
         return t;
       }
       if (d && d.say) return d.say;
@@ -111,7 +111,8 @@
       return ap && ap.rwy ? 'Ton plan SimBrief prévoit la ' + ap.rwy + ' ' + verb + ap.icao + '. Je n’ai pas pu vérifier la piste en service (NOTAM, trafic), confirme avec l’ATIS.' : 'Le plan SimBrief ne donne pas de piste ' + (side === 'dep' ? 'de départ' : 'd’arrivée') + ' pour ' + (ap ? ap.icao : 'cet aéroport') + '.';
     } },
     { id: 'sid', k: /\b(sid|procedure de depart|depart standard)\b/, a: (c) => { const d = c.pistes && c.pistes.dep; if (d && d.rwy) return sidLine(d, c.plan) || ('Piste en service ' + d.rwy + ', pas de SID trouvée.'); return c.plan && c.plan.sid ? 'SID prévue : ' + c.plan.sid + ', ' + rwy(c.plan.origin) + '.' : 'Pas de SID dans le plan.'; } },
-    { id: 'star', k: /\bstar\b|arrivee standard/, a: (c) => c.plan && c.plan.star ? 'STAR prévue : ' + c.plan.star + ', ' + rwy(c.plan.destination) + '.' : 'Pas de STAR dans le plan.' },
+    { id: 'star', k: /\bstar\b|arrivee standard|procedure d arrivee/, a: (c) => { const d = c.pistes && c.pistes.arr; if (d && d.rwy) return starLine(d, c.plan) || ('Piste en service ' + d.rwy + ', pas de STAR trouvée.'); return c.plan && c.plan.star ? 'STAR prévue : ' + c.plan.star + ', ' + rwy(c.plan.destination) + '.' : 'Pas de STAR dans le plan.'; } },
+    { id: 'approche', k: /\b(approche|ils|rnav|loc)\b/, a: (c) => { const d = c.pistes && c.pistes.arr; if (d && d.rwy && d.star && d.star.approach) return 'Approche ' + d.star.approach + ' à ' + (d.icao || c.plan.destination.icao) + ', piste en service ' + d.rwy + '.'; if (d && d.rwy) return 'Piste en service ' + d.rwy + ' à ' + (d.icao || '') + '. Je n’ai pas l’approche : lance le simulateur pour que je la lise dans sa base.'; return c.plan ? 'Arrivée prévue ' + rwy(c.plan.destination) + ' à ' + c.plan.destination.icao + '.' : 'Pas de plan SimBrief.'; } },
     { id: 'degagement', k: /\b(degagement|alternate|altn|deroutement)/, a: (c) => c.plan && c.plan.alternate && c.plan.alternate.icao ? 'Dégagement prévu : ' + c.plan.alternate.icao + (c.plan.alternate.name ? ', ' + c.plan.alternate.name : '') + (c.plan.alternate.rwy ? ', piste ' + c.plan.alternate.rwy : '') + '.' : 'Pas de dégagement dans le plan.' },
     { id: 'point', k: /\b(prochain point|waypoint|prochain fix|point suivant|balise)/, a: (c) => c.ops && c.ops.next ? 'Prochain point : ' + c.ops.next.ident + (c.ops.next.cum != null && c.ops.along != null ? ', dans ' + fmt(Math.max(0, c.ops.next.cum - c.ops.along)) + ' nautiques' : '') + '.' : 'Je n’ai pas le prochain point sans plan SimBrief.' },
     { id: 'palier', k: /\b(palier|step)/, a: (c) => c.plan && c.plan.steps && c.plan.steps.length ? 'Paliers prévus : ' + c.plan.steps.map((s) => fl(s.alt) + ' à ' + s.ident).join(', ') + '.' : 'Pas de palier prévu dans le plan.' },
@@ -148,6 +149,15 @@
     if (s && s.ok) return s.same ? 'SID : ' + s.name + ', celle de ton plan, elle part bien de la ' + d.rwy + '.' : 'SID pour la ' + d.rwy + ' : ' + s.name + (s.exitFix ? ', elle rejoint ta route à ' + s.exitFix : '') + (s.planned ? ' (ton plan prévoyait la ' + s.planned + ')' : '') + '. Mets-la dans le FMS.';
     if (d && d.rwy && d.planRwy && d.rwy !== d.planRwy) return 'Je n’ai pas pu trouver la SID de la ' + d.rwy + (s && s.error && /simulateur|connect/.test(s.error) ? ' : lance le simulateur pour que je la lise dans sa base de navigation' : '') + '. Vérifie-la dans le FMS ou avec l’ATIS.';
     return plan && plan.sid ? 'SID : ' + plan.sid + '.' : '';
+  }
+  // STAR et approche pour la piste d'arrivée en service
+  function starLine(d, plan) {
+    const s = d && d.star; let t = '';
+    if (s && s.ok) t = s.same ? 'STAR : ' + s.name + ', celle de ton plan, elle mène bien à la ' + d.rwy + '.' : 'STAR pour la ' + d.rwy + ' : ' + s.name + (s.entryFix ? ', depuis ' + s.entryFix : '') + (s.planned ? ' (ton plan prévoyait la ' + s.planned + ')' : '') + '. Mets-la dans le FMS.';
+    else if (d && d.rwy && d.planRwy && d.rwy !== d.planRwy) t = 'Je n’ai pas pu trouver la STAR de la ' + d.rwy + (s && s.error && /simulateur|connect/.test(s.error) ? ' : lance le simulateur pour que je la lise dans sa base de navigation' : '') + '. Vérifie-la dans le FMS ou avec l’ATIS.';
+    else if (plan && plan.star) t = 'STAR : ' + plan.star + '.';
+    if (s && s.approach) t += (t ? ' ' : '') + 'Approche : ' + s.approach + '.';
+    return t;
   }
   function sideOf(q, plan, phase) {
     if (plan) {

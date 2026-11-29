@@ -657,10 +657,23 @@ app.whenReady().then(() => {
     if (!plan || !plan.origin || !rwy) return { ok: false, error: 'plan' };
     const exitFix = procs.exitFixOf(plan);
     try {
-      const deps = await sim.departures(plan.origin.icao);
+      const deps = (await sim.procedures(plan.origin.icao)).deps;
       if (!deps.length) return { ok: false, error: 'aucune SID pour ' + plan.origin.icao + ' dans le simulateur' };
       const pick = procs.pickSid(deps, rwy, plan.sid, exitFix);
       return pick ? Object.assign({ ok: true, rwy: procs.normRwy(rwy), planned: plan.sid || '' }, pick) : { ok: false, error: 'aucune SID de la ' + rwy + ' vers ' + (exitFix || 'ta route'), exitFix };
+    } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  });
+  // STAR et approche pour la piste d'arrivée en service
+  ipcMain.handle('star:for', async (_e, plan, rwy) => {
+    const procs = require('./procedures');
+    if (!plan || !plan.destination || !rwy) return { ok: false, error: 'plan' };
+    const entryFix = procs.entryFixOf(plan);
+    try {
+      const P = await sim.procedures(plan.destination.icao);
+      const star = procs.pickStar(P.arrs, rwy, plan.star, entryFix);
+      const app = procs.pickApproach(P.apps, rwy);
+      if (!star && !app) return { ok: false, error: P.arrs.length || P.apps.length ? 'aucune STAR de ' + (entryFix || 'ta route') + ' vers la ' + rwy : 'aucune procédure pour ' + plan.destination.icao + ' dans le simulateur', entryFix };
+      return Object.assign({ ok: !!star, rwy: procs.normRwy(rwy), planned: plan.star || '', approach: app ? app.name : '' }, star || { name: '', entryFix });
     } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
   });
   ipcMain.handle('pistes:get', async (_e, plan, force) => {

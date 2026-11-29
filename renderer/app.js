@@ -455,12 +455,20 @@ function pisteLine(d, label) {
   const warn = d.planClosed ? 'la piste ' + d.planRwy + ' du plan est fermée (NOTAM)' : d.reversed ? 'ton plan SimBrief prévoit la ' + d.planRwy + ', dans l’autre sens' : d.differs ? 'plan : ' + d.planRwy + ' (parallèle)' : '';
   const shut = (d.closed || []).map((c) => c.rwy + (c.partial ? ' (partiellement)' : '')).filter((x, i, a) => a.indexOf(x) === i);
   return '<div class="pl' + (d.planClosed || d.reversed ? ' bad' : d.differs ? ' warn' : ' ok') + '"><b>' + label + ' ' + esc(d.icao) + ' : ' + esc(d.rwy) + '</b> <span class="muted small">' + esc(SRC[d.source] || '') + (d.source === 'trafic' && d.detail ? ' : ' + esc(d.detail) : d.source === 'vent' && d.detail ? ' (' + esc(d.detail) + ')' : '') + '</span>' +
+    (d.kind === 'dep' && d.sid && d.sid.ok ? '<div class="small">SID : <b>' + esc(d.sid.name) + '</b>' + (d.sid.same ? ' (celle du plan)' : d.sid.planned ? ' (plan : ' + esc(d.sid.planned) + ')' : '') + '</div>' : '') +
     (warn ? '<div class="small">⚠ ' + esc(warn) + '</div>' : '') + (shut.length ? '<div class="small muted">Fermée par NOTAM : ' + esc(shut.join(', ')) + '</div>' : '') + '</div>';
 }
 function pistesHtml() {
   const P = S.pistes;
   if (!P) return '<div class="muted small">Recherche des pistes en service…</div>';
   return pisteLine(P.dep, 'Départ') + pisteLine(P.arr, 'Arrivée') + '<div class="small muted">Mis à jour à ' + hLocal(P.at) + ' · <button class="linkbtn" data-pistes-refresh>Actualiser</button></div>';
+}
+// SID pour la piste de départ en service (lue dans le simulateur) : Max la donne avec la piste
+async function refreshSid() {
+  const P = S.pistes, p = S.plan;
+  if (!P || !P.dep || !P.dep.rwy || !p) return;
+  let r = null; try { r = await afv.sidFor(p, P.dep.rwy); } catch (e) { r = null; }
+  if (S.pistes === P) P.dep.sid = r || { ok: false, error: 'simulateur' };
 }
 async function refreshPistes(force, announce) {
   const p = S.plan; if (!p || p.demo) return null;
@@ -469,6 +477,7 @@ async function refreshPistes(force, announce) {
   try { r = await afv.getPistes(p, force); } catch (e) { r = null; }
   if (!r || planKey(S.plan) !== key) return null;
   S.pistes = Object.assign({ for: key, at: Date.now() }, r);
+  await refreshSid();
   const box = $('pistesBox'); if (box) box.innerHTML = pistesHtml();
   if (announce) {
     const warn = [r.dep, r.arr].filter((d) => d && d.rwy && (d.planClosed || d.reversed));
@@ -605,7 +614,11 @@ function renderMaxVoiceHint() {
 }
 
 // ---------------- événements du tracker ----------------
-afv.on('sim:status', (s) => setSim(s.connected, s.simulator));
+afv.on('sim:status', (s) => {
+  setSim(s.connected, s.simulator);
+  // simulateur lancé après le plan : on va chercher la SID de la piste en service
+  if (s.connected && S.pistes && S.pistes.dep && S.pistes.dep.rwy && !(S.pistes.dep.sid && S.pistes.dep.sid.ok)) setTimeout(() => refreshSid().then(() => { const b = $('pistesBox'); if (b) b.innerHTML = pistesHtml(); }), 4000);
+});
 function setSim(ok, name) {
   S.simOk = ok;
   $('simState').classList.toggle('ok', ok);

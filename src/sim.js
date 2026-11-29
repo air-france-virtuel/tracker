@@ -4,6 +4,7 @@
 
 const { EventEmitter } = require('events');
 const { open, Protocol, SimConnectDataType, SimConnectPeriod, SimConnectConstants } = require('node-simconnect');
+const procs = require('./procedures');
 
 const DEF = 1;
 const REQ = 1;
@@ -54,6 +55,21 @@ class SimLink extends EventEmitter {
     this.stopped = false;
     this.title = '';
     this.timer = null;
+    this.depCache = new Map();   // SID par aéroport (base de navigation du simulateur)
+    this.facDefined = false;
+    this.facReq = 5000;
+  }
+
+  // SID d'un aéroport, lues dans le simulateur (gardées 1 h)
+  async departures(icao) {
+    icao = String(icao || '').toUpperCase();
+    const c = this.depCache.get(icao);
+    if (c && Date.now() - c.at < 3600000) return c.list;
+    if (!this.handle) throw new Error('simulateur non connecté');
+    if (!this.facDefined) { procs.defineFacility(this.handle); this.facDefined = true; }
+    const list = await procs.readDepartures(this.handle, icao, ++this.facReq, 8000);
+    if (list.length) this.depCache.set(icao, { at: Date.now(), list });
+    return list;
   }
 
   start() {
@@ -86,6 +102,7 @@ class SimLink extends EventEmitter {
     try {
       const { recvOpen, handle } = await open('Les Ailes Tricolores Tracker', Protocol.KittyHawk);
       this.handle = handle;
+      this.facDefined = false;
       this.setConnected(true, recvOpen.applicationName);
       VARS.forEach(([name, unit]) => handle.addToDataDefinition(DEF, name, unit, SimConnectDataType.FLOAT64));
       handle.addToDataDefinition(DEF, 'TITLE', null, SimConnectDataType.STRING256);

@@ -56,7 +56,8 @@
       "Max calcule le temps avant le TOD (distance, minutes et heure UTC) et te prévient 10 minutes avant puis au TOD, même si le plan SimBrief n’a pas de point TOD.",
       "Encart « Avant le TOD » mis à jour en continu sur le panneau de Max pendant la montée et la croisière.",
       "Panneau de Max aux couleurs du tracker, avec de nouvelles icônes.",
-      "Nouvelles icônes dessinées pour tous les succès."
+      "Nouvelles icônes dessinées pour tous les succès.",
+      "Max donne aussi la SID de la piste en service : si la piste en service n'est pas celle de ton plan SimBrief (par exemple 26R au lieu de 27L), il cherche dans la base de navigation du simulateur la SID qui part de cette piste et rejoint ta route au même point. Elle s'affiche aussi dans « Pistes en service »"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

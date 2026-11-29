@@ -103,13 +103,14 @@
         else if (d.reversed) t += ' Ton plan SimBrief prévoit la ' + d.planRwy + ', dans l’autre sens : refais le plan ou change la piste dans le FMS.';
         else if (d.differs) t += ' Ton plan prévoit la ' + d.planRwy + ', parallèle : vérifie avec l’ATIS.';
         else if (d.planRwy) t += ' C’est aussi celle de ton plan SimBrief.';
+        if (side === 'dep') t += ' ' + sidLine(d, c.plan);
         return t;
       }
       if (d && d.say) return d.say;
       if (!c.plan) return 'Charge d’abord ton plan SimBrief : je te dirai ensuite quelle piste prendre.';
       return ap && ap.rwy ? 'Ton plan SimBrief prévoit la ' + ap.rwy + ' ' + verb + ap.icao + '. Je n’ai pas pu vérifier la piste en service (NOTAM, trafic), confirme avec l’ATIS.' : 'Le plan SimBrief ne donne pas de piste ' + (side === 'dep' ? 'de départ' : 'd’arrivée') + ' pour ' + (ap ? ap.icao : 'cet aéroport') + '.';
     } },
-    { id: 'sid', k: /\bsid\b/, a: (c) => c.plan && c.plan.sid ? 'SID prévue : ' + c.plan.sid + ', ' + rwy(c.plan.origin) + '.' : 'Pas de SID dans le plan.' },
+    { id: 'sid', k: /\b(sid|procedure de depart|depart standard)\b/, a: (c) => { const d = c.pistes && c.pistes.dep; if (d && d.rwy) return sidLine(d, c.plan) || ('Piste en service ' + d.rwy + ', pas de SID trouvée.'); return c.plan && c.plan.sid ? 'SID prévue : ' + c.plan.sid + ', ' + rwy(c.plan.origin) + '.' : 'Pas de SID dans le plan.'; } },
     { id: 'star', k: /\bstar\b|arrivee standard/, a: (c) => c.plan && c.plan.star ? 'STAR prévue : ' + c.plan.star + ', ' + rwy(c.plan.destination) + '.' : 'Pas de STAR dans le plan.' },
     { id: 'degagement', k: /\b(degagement|alternate|altn|deroutement)/, a: (c) => c.plan && c.plan.alternate && c.plan.alternate.icao ? 'Dégagement prévu : ' + c.plan.alternate.icao + (c.plan.alternate.name ? ', ' + c.plan.alternate.name : '') + (c.plan.alternate.rwy ? ', piste ' + c.plan.alternate.rwy : '') + '.' : 'Pas de dégagement dans le plan.' },
     { id: 'point', k: /\b(prochain point|waypoint|prochain fix|point suivant|balise)/, a: (c) => c.ops && c.ops.next ? 'Prochain point : ' + c.ops.next.ident + (c.ops.next.cum != null && c.ops.along != null ? ', dans ' + fmt(Math.max(0, c.ops.next.cum - c.ops.along)) + ' nautiques' : '') + '.' : 'Je n’ai pas le prochain point sans plan SimBrief.' },
@@ -140,6 +141,13 @@
     if (!ap) return false;
     if (ap.icao && new RegExp('\\b' + ap.icao.toLowerCase() + '\\b').test(q)) return true;
     return norm(ap.name || '').split(/[^a-z]+/).filter((w) => w.length >= 5 && !/^(international|airport|aeroport|charles|gaulle|regional)$/.test(w)).some((w) => q.includes(w));
+  }
+  // SID pour la piste de départ en service
+  function sidLine(d, plan) {
+    const s = d && d.sid;
+    if (s && s.ok) return s.same ? 'SID : ' + s.name + ', celle de ton plan, elle part bien de la ' + d.rwy + '.' : 'SID pour la ' + d.rwy + ' : ' + s.name + (s.exitFix ? ', elle rejoint ta route à ' + s.exitFix : '') + (s.planned ? ' (ton plan prévoyait la ' + s.planned + ')' : '') + '. Mets-la dans le FMS.';
+    if (d && d.rwy && d.planRwy && d.rwy !== d.planRwy) return 'Je n’ai pas pu trouver la SID de la ' + d.rwy + (s && s.error && /simulateur|connect/.test(s.error) ? ' : lance le simulateur pour que je la lise dans sa base de navigation' : '') + '. Vérifie-la dans le FMS ou avec l’ATIS.';
+    return plan && plan.sid ? 'SID : ' + plan.sid + '.' : '';
   }
   function sideOf(q, plan, phase) {
     if (plan) {

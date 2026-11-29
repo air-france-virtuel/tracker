@@ -651,6 +651,18 @@ app.whenReady().then(() => {
   // ---------- pistes en service (trafic réel, NOTAM, vent) ----------
   const pistes = new Pistes(path.join(dataDir(), 'pistes'), (u, o) => require('electron').net.fetch(u, o));
   const pisteCache = new Map();
+  // SID pour la piste en service (base de navigation du simulateur)
+  ipcMain.handle('sid:for', async (_e, plan, rwy) => {
+    const procs = require('./procedures');
+    if (!plan || !plan.origin || !rwy) return { ok: false, error: 'plan' };
+    const exitFix = procs.exitFixOf(plan);
+    try {
+      const deps = await sim.departures(plan.origin.icao);
+      if (!deps.length) return { ok: false, error: 'aucune SID pour ' + plan.origin.icao + ' dans le simulateur' };
+      const pick = procs.pickSid(deps, rwy, plan.sid, exitFix);
+      return pick ? Object.assign({ ok: true, rwy: procs.normRwy(rwy), planned: plan.sid || '' }, pick) : { ok: false, error: 'aucune SID de la ' + rwy + ' vers ' + (exitFix || 'ta route'), exitFix };
+    } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  });
   ipcMain.handle('pistes:get', async (_e, plan, force) => {
     if (!plan || !plan.origin || !plan.destination) return null;
     const one = async (ap, metar, kind) => {

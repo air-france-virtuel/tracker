@@ -120,7 +120,15 @@ async function askMax(q) {
   let vol = null; try { const nx = nextDayLeg(); vol = nx && nx.f; } catch (e) { vol = null; }
   const r = AskMax.answer(q, { vol, pistes: S.pistes, t: S.lastT, plan: S.plan, route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
   S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text: 'Toi : ' + q }]).slice(-4);
-  maxStop(); maxSays(r.text);
+  maxStop();
+  if (r.action === 'taxi') {
+    maxSays(r.text);
+    try { await afv.showMain(); } catch (e) { /* fenêtre déjà devant */ }
+    const d = await openTaxi({ side: r.side, park: r.park });
+    if (d) { maxStop(); maxSays(d.ok ? d.say : d.error); }
+    return;
+  }
+  maxSays(r.text);
 }
 $('maxAskForm').addEventListener('submit', (e) => { e.preventDefault(); const q = $('maxAsk').value.trim(); if (q) { askMax(q); $('maxAsk').value = ''; } });
 afv.on('max:state', (on) => { S.maxWin = !!on; $('btnMaxOverlay').textContent = on ? 'Fermer Max par-dessus le simu' : 'Max par-dessus le simu'; if (on) pushMax(); });
@@ -2470,21 +2478,26 @@ setTimeout(loadAchievements, 2000);
 setTimeout(loadLive, 1500);
 
 // ---------------- carte de roulage de Max ----------------
-S.taxi = { data: null, vb: null, saidFor: '' };
-function taxiInfo() {
-  const p = S.plan; if (!p || !p.origin || !p.origin.icao) return null;
-  const rwy = (S.pistes && S.pistes.dep && S.pistes.dep.rwy) || p.origin.rwy || '';
+S.taxi = { data: null, vb: null, saidFor: '', side: 'dep', park: '' };
+// side : 'dep' (parking → piste de départ) ou 'arr' (piste d'arrivée → parking, park = place demandée)
+function taxiInfo(side) {
+  const p = S.plan; side = side || S.taxi.side || 'dep';
+  const ap = p && (side === 'arr' ? p.destination : p.origin); if (!ap || !ap.icao) return null;
+  const rwy = side === 'arr' ? '' : (S.pistes && S.pistes.dep && S.pistes.dep.rwy) || p.origin.rwy || '';
   const t = S.lastT && S.lastT.lat != null ? { lat: S.lastT.lat, lon: S.lastT.lon } : null;
-  return { ap: { icao: p.origin.icao, lat: p.origin.lat, lon: p.origin.lon }, rwy, pos: t };
+  return { side, ap: { icao: ap.icao, lat: ap.lat, lon: ap.lon }, rwy, pos: t };
 }
-async function loadTaxi() {
+async function loadTaxi(o) {
+  if (o && o.side) { S.taxi.side = o.side; S.taxi.park = o.park || ''; }
   const i = taxiInfo();
-  if (!i) { $('taxiSay').textContent = 'Charge d’abord ton plan SimBrief : je trouverai ta piste de départ.'; $('taxiMap').innerHTML = ''; return null; }
-  $('taxiSub').textContent = i.ap.icao + (i.rwy ? ' · piste ' + i.rwy : '');
+  $('taxiTitle').textContent = S.taxi.side === 'arr' ? 'Carte de roulage · arrivée' : 'Carte de roulage';
+  if (!i) { const m = 'Charge d’abord ton plan SimBrief : je trouverai ' + (S.taxi.side === 'arr' ? 'ton aéroport d’arrivée.' : 'ta piste de départ.'); $('taxiSay').textContent = m; $('taxiMap').innerHTML = ''; return { ok: false, error: m }; }
+  $('taxiSub').textContent = i.ap.icao + (i.rwy ? ' · piste ' + i.rwy : S.taxi.park ? ' · parking ' + S.taxi.park : '');
   $('taxiSay').textContent = 'Je regarde le plan de ' + i.ap.icao + '…';
-  const d = await afv.getRoulage(i.ap, i.rwy, i.pos);
+  const d = await afv.getRoulage(i.ap, i.rwy, i.pos, i.side === 'arr' ? { to: 'park', park: S.taxi.park } : null);
   S.taxi.data = d; S.taxi.vb = null;
   $('taxiSay').textContent = d.ok ? d.say : d.error;
+  if (d.ok && d.park) $('taxiSub').textContent = i.ap.icao + ' · ' + (d.park.gate ? 'porte ' : 'parking ') + d.park.ref;
   renderTaxi();
   return d;
 }
@@ -2532,6 +2545,7 @@ function renderTaxi() {
     h += '<g transform="translate(' + x + ' ' + y + ')"><rect x="' + (-bw / 2) + '" y="' + (-fs * 0.75) + '" width="' + bw + '" height="' + (fs * 1.5) + '" rx="' + (fs * 0.3) + '" fill="' + (rw ? '#3B4660' : hot ? '#C8102E' : '#FFD45C') + '" stroke="#0A1E4A" stroke-width="' + (px * 0.8) + '"/>' +
       '<text text-anchor="middle" y="' + (fs * 0.38) + '" font-size="' + (fs * (rw ? 1.05 : 1)) + '" font-weight="800" fill="' + (rw || hot ? '#fff' : '#111') + '">' + esc(label) + '</text></g>';
   }
+  if (d.park) { const [x, y] = P(d.park.lat, d.park.lon); h += '<g transform="translate(' + x + ' ' + y + ')"><circle r="' + (fs * 0.9) + '" fill="#0A1E4A" stroke="#fff" stroke-width="' + (px * 2) + '"/><text y="' + (-fs * 1.4) + '" text-anchor="middle" font-size="' + (fs * 1.25) + '" font-weight="800" fill="#0A1E4A" stroke="#fff" stroke-width="' + (px * 3) + '" paint-order="stroke">' + esc((d.park.gate ? 'Porte ' : 'Parking ') + d.park.ref) + '</text></g>'; }
   if (d.thr) { const [x, y] = P(d.thr.lat, d.thr.lon); h += '<g transform="translate(' + x + ' ' + y + ')"><circle r="' + (fs * 0.9) + '" fill="#C8102E" stroke="#fff" stroke-width="' + (px * 2) + '"/><text y="' + (-fs * 1.4) + '" text-anchor="middle" font-size="' + (fs * 1.25) + '" font-weight="800" fill="#C8102E" paint-order="stroke" stroke="#fff" stroke-width="' + (px * 3) + '">Piste ' + esc(d.rwy) + '</text></g>'; }
   if (r) {
     const [ex, ey] = P(r.end.lat, r.end.lon); h += '<rect x="' + (+ex - fs * 0.6) + '" y="' + (+ey - fs * 0.6) + '" width="' + (fs * 1.2) + '" height="' + (fs * 1.2) + '" fill="#E0A800" stroke="#0A1E4A" stroke-width="' + (px) + '" transform="rotate(45 ' + ex + ' ' + ey + ')"/>';
@@ -2540,11 +2554,11 @@ function renderTaxi() {
   }
   svg.innerHTML = h;
 }
-async function openTaxi() { $('taxiModal').hidden = false; await loadTaxi(); }
-$('btnTaxi').addEventListener('click', openTaxi);
+async function openTaxi(o) { $('taxiModal').hidden = false; return loadTaxi(o && o.side ? o : { side: 'dep' }); }
+$('btnTaxi').addEventListener('click', () => openTaxi({ side: 'dep' }));
 $('btnTaxiClose').addEventListener('click', () => { $('taxiModal').hidden = true; });
 $('taxiModal').addEventListener('click', (e) => { if (e.target === $('taxiModal')) $('taxiModal').hidden = true; });
-$('btnTaxiAgain').addEventListener('click', loadTaxi);
+$('btnTaxiAgain').addEventListener('click', () => loadTaxi());
 $('btnTaxiListen').addEventListener('click', () => { const d = S.taxi.data; if (d && (d.say || d.error)) { maxStop(); maxSpeak(d.say || d.error, true); } });
 (function taxiControls() {
   const svg = $('taxiMap');

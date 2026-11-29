@@ -667,11 +667,24 @@ app.whenReady().then(() => {
   const roulageMod = require('./roulage');
   const { runwayEnds } = require('./pistes');
   const roulage = new roulageMod.Roulage(path.join(dataDir(), 'roulage'), (u, o) => require('electron').net.fetch(u, o));
+  ipcMain.handle('app:show', () => { showMain(); return true; });
   // ap : { icao, lat, lon } ; rwy : piste de départ (ex. 27L) ; pos : position de l'avion (facultative)
-  ipcMain.handle('roulage:get', async (_e, ap, rwy, pos) => {
+  // opts.to = 'park' : roulage à l'arrivée jusqu'au parking (opts.park = place demandée, ex. « F23 »)
+  ipcMain.handle('roulage:get', async (_e, ap, rwy, pos, opts) => {
     try {
       if (!ap || !ap.icao) return { ok: false, error: 'Charge d’abord ton plan SimBrief.' };
       const data = await roulage.airport(ap.icao, +ap.lat, +ap.lon);
+      if (opts && opts.to === 'park') {
+        const base = { ok: true, icao: ap.icao, rwy: '', thr: null, toPark: true, ways: data.ways.map((w) => ({ k: w.k, ref: w.ref, g: w.g })), center: { lat: +ap.lat, lon: +ap.lon } };
+        const park = roulageMod.findPark(data, opts.park, { lat: +ap.lat, lon: +ap.lon });
+        if (!park) return Object.assign(base, { route: null, say: opts.park ? 'Je ne trouve pas le parking ' + opts.park + ' sur le plan de ' + ap.icao + '.' : 'OpenStreetMap ne connaît pas les places de parking de ' + ap.icao + '. Voici le plan des taxiways.' });
+        base.park = park;
+        if (!pos || !isFinite(pos.lat) || roulageMod.distM(pos, { lat: +ap.lat, lon: +ap.lon }) > 6000) {
+          return Object.assign(base, { route: null, say: 'Une fois posé à ' + ap.icao + ', je te montre le chemin jusqu’' + (park.gate ? 'à la porte ' : 'au parking ') + park.ref + '. En attendant, voici le plan de l’aéroport.' });
+        }
+        const r = roulageMod.route(data, pos, null, { park });
+        return Object.assign(base, { route: r.ok ? r : null, say: roulageMod.sentence(r, '') });
+      }
       rwy = String(rwy || '').toUpperCase().replace(/^RWY\s*/, '');
       let thr = null;
       try { const e = runwayEnds(await pistes.base(), ap.icao).find((x) => x.ident === rwy); if (e) thr = { ident: rwy, lat: e.lat, lon: e.lon }; } catch (e) { /* base des pistes indisponible */ }

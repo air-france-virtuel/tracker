@@ -56,6 +56,13 @@
       const F = c.plan && c.plan.fuel; if (!F) return 'Je n’ai pas le détail du carburant dans le plan.';
       const parts = [['au bloc', F.ramp], ['roulage', F.taxi], ['délestage du vol', F.trip], ['contingence', F.contingency], ['dégagement', F.alternate], ['réserve finale', F.reserve], ['extra', F.extra], ['prévu à l’atterrissage', F.landing]].filter((x) => x[1] != null && x[1] > 0);
       return parts.length ? 'Carburant SimBrief : ' + parts.map(([n, v]) => n + ' ' + tonnes(v)).join(', ') + '.' : 'Je n’ai pas le détail du carburant dans le plan.'; } },
+    { id: 'roulage', k: { test: (q) => /\b(roulage|rouler|roule|taxi|taxiways?|chemin (jusqu|vers|pour|a prendre)|par ou (je|on) (passe|roule|va)|itineraire au sol|(vais|aller|va|rejoindre|jusqu a|vers)\b.*\b(parking|gate|porte|stand))/.test(q) && !/(carburant|fuel|kilos|tonnes)/.test(q) }, a: (c) => {
+      const q = c.q;
+      const m = /\b(?:parking|gate|porte|poste|stand|place)\s*(?:n(?:o|umero)?\s*)?([a-z]{0,2}\s?\d{1,3}[a-z]?)\b/.exec(q);
+      const park = m ? m[1].replace(/\s+/g, '').toUpperCase() : '';
+      const side = park || /(parking|gate|porte|stand|arriv|atterri|apres (l )?atterrissage)/.test(q) ? 'arr' : /(depart|decoll|piste|point d arret|alignement)/.test(q) ? 'dep' : (c.phase == null || c.phase <= 2 ? 'dep' : 'arr');
+      c.result = { action: 'taxi', side, park };
+      return side === 'arr' ? 'Je te montre le chemin jusqu’' + (park ? 'au parking ' + park : 'au parking') + ' sur la carte.' : 'Je te montre le chemin jusqu’à la piste de départ sur la carte.'; } },
     { id: 'route', k: /\b(route|itineraire|plan de vol|par ou|airways?|voies? aeriennes?)\b/, a: (c) => c.plan && c.plan.route ? 'Route SimBrief : ' + c.plan.origin.icao + ' ' + c.plan.route + ' ' + c.plan.destination.icao + (c.plan.distanceNm ? ', ' + fmt(c.plan.distanceNm) + ' nautiques' : '') + '.' : 'Je n’ai pas la route dans le plan.' },
     { id: 'taf', k: /\b(taf|prevision|prevue? (a|pour) l arrivee)\b/, a: (c) => !c.plan ? 'Pas de plan SimBrief.' : c.side === 'dep' ? (c.plan.tafDep ? 'TAF de ' + c.plan.origin.icao + ' : ' + c.plan.tafDep : 'Pas de TAF du départ dans le plan.') : (c.plan.tafArr ? 'TAF de ' + c.plan.destination.icao + ' : ' + c.plan.tafArr : 'Pas de TAF de l’arrivée dans le plan.') },
     { id: 'duree', k: /\b(temps de vol prevu|duree prevue|ete|temps prevu|combien de temps (dure|prend) le vol|temps bloc)\b/, a: (c) => c.plan && c.plan.eteSec ? 'Temps de vol prévu : ' + dur(c.plan.eteSec / 60) + (c.plan.blockSec ? ', temps bloc ' + dur(c.plan.blockSec / 60) : '') + '.' : 'Je n’ai pas le temps de vol prévu.' },
@@ -205,7 +212,7 @@
     const pt = pointIn(question, c.plan);
     if (pt) return { id: 'pointroute', text: pointInfo(pt, c) };
     for (const t of TOPICS) {
-      if (t.k.test(q)) { let text; try { text = t.a(c); } catch (e) { text = 'Je n’ai pas cette information pour le moment.'; } return { id: t.id, text }; }
+      if (t.k.test(q)) { let text; try { text = t.a(c); } catch (e) { text = 'Je n’ai pas cette information pour le moment.'; } return Object.assign({ id: t.id, text }, c.result || {}); }
     }
     return { id: 'inconnu', text: 'Je n’ai pas compris. Demande-moi par exemple : temps avant le TOD, temps restant, carburant, météo à l’arrivée, piste ou prochain point. Dis « aide » pour tout voir.' };
   }

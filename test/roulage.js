@@ -17,3 +17,20 @@ const far = R.route(d, { lat: 43.7, lon: 1.5 }, { ident: '14R', lat: 43.644121, 
 assert.ok(!far.ok && /trop loin/.test(far.error));
 assert.ok(/aeroway/.test(R.query(43.6, 1.36)));
 console.log('CARTE DE ROULAGE : TOUS LES TESTS PASSENT');
+// roulage à l'arrivée : de la sortie de piste jusqu'à une place de parking
+{
+  const gp = p50.g[0];
+  const data = Object.assign({}, d, { parks: [{ ref: 'F23', lat: gp[0] + 0.0002, lon: gp[1], gate: false }, { ref: 'Z99', lat: 43.70, lon: 1.50 }] });
+  const park = R.findPark(data, 'f 23', null);
+  assert.ok(park && park.ref === 'F23' && park.asked, 'place demandée trouvée');
+  assert.ok(R.findPark(data, '23', null).ref === 'F23', 'numéro seul');
+  assert.ok(!R.findPark(data, 'K45', null), 'place inconnue');
+  assert.strictEqual(R.findPark(data, '', { lat: gp[0], lon: gp[1] + 0.003 }).ref, 'F23', 'sans précision : la plus centrale');
+  const rp = R.route(data, { lat: 43.644121, lon: 1.345931 }, null, { park });
+  assert.ok(rp.ok, rp.error);
+  assert.ok(R.distM(rp.end, park) < 300, 'arrivée près du parking');
+  assert.ok(/jusqu’au parking F23/.test(R.sentence(rp, '')), R.sentence(rp, ''));
+  assert.ok(/plus central/.test(R.sentence(R.route(data, { lat: 43.644121, lon: 1.345931 }, null, { park: R.findPark(data, '', { lat: gp[0], lon: gp[1] + 0.003 }) }), '')));
+  assert.ok(R.compact({ elements: [{ type: 'node', id: 1, lat: 1, lon: 2, tags: { aeroway: 'parking_position', ref: 'A1' } }] }).parks[0].ref === 'A1');
+  console.log('roulage vers le parking : OK');
+}

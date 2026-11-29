@@ -57,7 +57,9 @@
       "Encart « Avant le TOD » mis à jour en continu sur le panneau de Max pendant la montée et la croisière.",
       "Panneau de Max aux couleurs du tracker, avec de nouvelles icônes.",
       "Nouvelles icônes dessinées pour tous les succès.",
-      "Demande à Max « à quelle heure je dois décoller ? » ou « à quelle heure on atterrit ? » : il te donne l’heure de départ du parking et de décollage, l’heure d’atterrissage et d’arrivée au parking (vol pris dans le Planning du jour, sinon ton plan SimBrief), le temps qu’il reste, et en vol si tu seras à l’heure"
+      "Demande à Max « à quelle heure je dois décoller ? » ou « à quelle heure on atterrit ? » : il te donne l’heure de départ du parking et de décollage, l’heure d’atterrissage et d’arrivée au parking (vol pris dans le Planning du jour, sinon ton plan SimBrief), le temps qu’il reste, et en vol si tu seras à l’heure",
+      "Demande ton roulage à Max (« quel roulage ? », « par où je passe pour aller à la piste ? », « roulage vers le parking F23 ») : il ouvre la carte de roulage avec le chemin tracé et te dit les taxiways à prendre",
+      "Carte de roulage à l’arrivée : après l’atterrissage, le chemin depuis ta position jusqu’à ta place de parking ou ta porte (dis-lui ta place, sinon il t’emmène vers le parking le plus central)"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

@@ -1,0 +1,66 @@
+'use strict';
+// Max aux commandes du FCU du Fenix : paliers, descente, autorisations BeyondATC, sécurités
+const assert = require('assert');
+const { AutoFcu, parseAtcAltitude, planDescentTarget } = require('../src/autofcu');
+
+// faux Fenix : 100 ft par cran, le bouton tiré (+1) ou poussé (−1) lance la montée / la descente
+function fakeFenix(o) {
+  const st = Object.assign({ fcuAlt: 35000, alt: 35000, vs: 0, ap: true, onGround: false, e: 7, s: 2, react: true, fcuOk: true }, o || {});
+  st.writes = [];
+  return {
+    st,
+    fenix: () => ({ at: Date.now(), fcuAlt: st.fcuAlt, alt: st.alt, vs: st.vs, ap: st.ap, onGround: st.onGround }),
+    step(name, d) {
+      st.writes.push([name, d]);
+      if (name === 'E_FCU_ALTITUDE') { st.e += d; if (st.fcuOk) st.fcuAlt += d * 100; }
+      if (name === 'S_FCU_ALTITUDE') { st.s += d; if (st.react) st.vs = st.fcuAlt > st.alt ? 1500 : -2000; }
+      return true;
+    }
+  };
+}
+const make = (o) => { const sim = fakeFenix(o); const a = new AutoFcu(sim, { wait: 5, startMs: 200 }); a.setEnabled(true); const said = []; a.on('say', (m) => said.push(m.text)); return { sim, a, said }; };
+
+(async () => {
+  // ATC : lignes réelles de BeyondATC
+  assert.deepStrictEqual(parseAtcAltitude('[Instruction] LFV 2211, descend FL235, increase speed 280 kts.'), { kind: 'descend', alt: 23500, text: 'LFV 2211, descend FL235, increase speed 280 kts.' });
+  assert.strictEqual(parseAtcAltitude('[Instruction] LFV 2211, Paris Control, good day, identified, climb FL370.').alt, 37000);
+  assert.strictEqual(parseAtcAltitude('[Instruction] LFV 2211, cross BJ563 at or above FL125, then descend to altitude 9,000, QNH 1018.').alt, 9000);
+  assert.strictEqual(parseAtcAltitude('[Instruction] LFV 2211, cross BJ180 at or above FL235, then descend FL130.').alt, 13000);
+  assert.strictEqual(parseAtcAltitude('[Instruction] Climb FL180, LFV 2211.'), null, 'collationnement');
+  assert.strictEqual(parseAtcAltitude('[Instruction] Paris Control, LFV 2211, passing FL202 climbing to FL370.'), null, 'message du pilote');
+  assert.strictEqual(parseAtcAltitude('[Instruction] LFV 2211, taxi to holding point D1, runway 09R, via A, B.'), null);
+
+  // palier SimBrief : FL350 → FL370, 20 crans puis bouton tiré
+  let t = make(); let r = await t.a.go(37000, 'palier');
+  assert.ok(r.ok, JSON.stringify(r)); assert.strictEqual(t.sim.st.fcuAlt, 37000);
+  assert.deepStrictEqual(t.sim.st.writes, [['E_FCU_ALTITUDE', 20], ['S_FCU_ALTITUDE', 1]]);
+  assert.ok(/Je monte au FL370/.test(t.said.join(' ')));
+
+  // descente au TOD : jamais sous le FL100, bouton poussé (descente gérée)
+  const plan = { cruiseAlt: 35000, route_points: [{ ident: 'TOC', alt: 35000 }, { ident: 'TOD', alt: 35000 }, { ident: 'MERLU', alt: 7000 }] };
+  assert.strictEqual(planDescentTarget(plan), 10000);
+  assert.strictEqual(planDescentTarget({ cruiseAlt: 35000, route_points: [{ ident: 'TOD', alt: 35000 }, { ident: 'X', alt: 24500 }] }), 24000);
+  t = make(); t.a.onTod(plan); r = await t.a.busy;
+  assert.ok(r.ok); assert.strictEqual(t.sim.st.fcuAlt, 10000);
+  assert.deepStrictEqual(t.sim.st.writes.filter((w) => w[0] === 'S_FCU_ALTITUDE'), [['S_FCU_ALTITUDE', -1]]);
+  assert.ok(t.sim.st.writes.filter((w) => w[0] === 'E_FCU_ALTITUDE').every((w) => Math.abs(w[1]) <= 20), 'au plus 20 crans par écriture');
+
+  // descente gérée qui ne démarre pas : bouton tiré ensuite (descente sélectionnée)
+  t = make({ react: false }); const p = t.a.go(30000, 'contrôle');
+  const iv = setInterval(() => { if (t.sim.st.writes.some((w) => w[0] === 'S_FCU_ALTITUDE' && w[1] === 1)) { t.sim.st.vs = -1800; clearInterval(iv); } }, 2);
+  r = await p; assert.ok(r.ok); assert.deepStrictEqual(t.sim.st.writes.filter((w) => w[0] === 'S_FCU_ALTITUDE').map((w) => w[1]), [-1, 1]);
+
+  // sécurités
+  t = make({ ap: false }); r = await t.a.go(37000, 'palier'); assert.ok(!r.ok && t.sim.st.writes.length === 0 && /Pilote automatique coupé/.test(t.said[0]));
+  t = make({ onGround: true }); r = await t.a.go(37000, 'palier'); assert.ok(!r.ok && !t.sim.st.writes.length);
+  t = make(); r = await t.a.go(5000, 'contrôle'); assert.ok(!r.ok && !t.sim.st.writes.length && /sous le FL100/.test(t.said[0]));
+  t = make({ fcuOk: false }); r = await t.a.go(37000, 'palier'); assert.ok(!r.ok && /n’arrive pas à régler/.test(t.said[0]));
+  assert.ok(!t.sim.st.writes.some((w) => w[0] === 'S_FCU_ALTITUDE'), 'pas de bouton tiré si le FCU n’est pas réglé');
+  t = make({ react: false }); r = await t.a.go(37000, 'palier'); assert.ok(!r.ok && /n’a pas démarré/.test(t.said.join(' ')));
+  const off = make(); off.a.setEnabled(false); r = await off.a.go(37000, 'palier'); assert.ok(!r.ok && !off.sim.st.writes.length && !off.said.length, 'réglage coupé : rien');
+
+  // avec BeyondATC, Max suit le contrôle et ignore le plan
+  t = make(); t.a.onAtc({ kind: 'climb', alt: 36000 }); await t.a.busy;
+  t.a.onStep({ ident: 'CASLU', alt: 37000 }); assert.strictEqual(t.a.busy, null, 'palier du plan ignoré'); assert.strictEqual(t.sim.st.fcuAlt, 36000);
+  console.log('MAX AU FCU DU FENIX : TOUS LES TESTS PASSENT');
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -73,6 +73,7 @@ class BeyondAtc extends EventEmitter {
     const lines = (this.rest + chunk).split(/\r?\n/);
     this.rest = lines.pop();
     for (const l of lines) {
+      if (/^\[Instruction\]/.test(l)) this.emit('line', l.trim());
       const t = parseLine(l);
       if (t) { t.at = Date.now(); this.last = t; this.emit('taxi', t); }
     }

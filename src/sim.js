@@ -3,7 +3,7 @@
 // Se reconnecte tout seul si le simulateur est fermé ou pas encore lancé.
 
 const { EventEmitter } = require('events');
-const { open, Protocol, SimConnectDataType, SimConnectPeriod, SimConnectConstants } = require('node-simconnect');
+const { open, Protocol, SimConnectDataType, SimConnectPeriod, SimConnectConstants, RawBuffer } = require('node-simconnect');
 
 const DEF = 1;
 const REQ = 1;
@@ -24,6 +24,13 @@ const XVARS = [
   ['INDICATED ALTITUDE', 'feet'],
   ['PRESSURE ALTITUDE', 'feet']
 ];
+
+// FCU du Fenix A320 (variables « L: » de l'avion, lues une fois par seconde, seulement avec le Fenix)
+const DEF3 = 3;
+const REQ3 = 3;
+const FENIX = ['L:N_FCU_ALTITUDE', 'L:I_FCU_ALTITUDE_MANAGED', 'L:E_FCU_ALTITUDE', 'L:S_FCU_ALTITUDE', 'L:I_FCU_AP1', 'L:I_FCU_AP2'];
+// boutons du FCU que Max peut tourner, tirer ou pousser (un compteur par bouton, une définition chacun)
+const FENIX_WRITE = { E_FCU_ALTITUDE: 10, S_FCU_ALTITUDE: 11 };
 
 const VARS = [
   ['PLANE LATITUDE', 'degrees'],
@@ -109,6 +116,10 @@ class SimLink extends EventEmitter {
           } catch (e) { /* paquet incomplet : on garde les valeurs précédentes */ }
           return;
         }
+        if (r.requestID === REQ3) {
+          try { const d = r.data; const v = FENIX.map(() => d.readFloat64()); if (v.every(Number.isFinite)) this.fx = { v, at: Date.now() }; } catch (e) { /* paquet incomplet */ }
+          return;
+        }
         if (r.requestID !== REQ) return;
         // Un paquet incomplet du simulateur (fréquent pendant le chargement d'un vol avec MSFS 2024)
         // ne doit jamais faire planter le tracker : on l'ignore et on attend le suivant.
@@ -119,6 +130,8 @@ class SimLink extends EventEmitter {
           try { title = d.readString256(); this.title = title; } catch (e) { title = this.title; } // nom de l'avion tronqué : on garde le précédent
         } catch (e) { return; }
         if (v.some((x) => typeof x !== 'number' || Number.isNaN(x))) return;
+        this.lastData = { alt: v[2] + (this.altCorr || 0), vs: v[6], onGround: v[8] > 0.5, at: Date.now() };
+        if (/fenix/i.test(title || '') && !this.fenixOn) this.watchFenix();
         this.emit('data', {
           lat: v[0], lon: v[1], alt: v[2] + (this.altCorr || 0), altTrue: v[2], agl: v[3], ias: v[4], gs: v[5], vs: v[6], hdg: v[7],
           onGround: v[8] > 0.5, fuelKg: v[9] * 0.4536, engOn: v[10] > 0.5 || v[11] > 0.5,
@@ -128,7 +141,7 @@ class SimLink extends EventEmitter {
       });
       handle.on('exception', (e) => this.emit('log', 'SimConnect : exception ' + JSON.stringify(e)));
       const lost = () => {
-        this.handle = null;
+        this.handle = null; this.fenixOn = false; this.fx = null;
         this.setConnected(false);
         this.retryLater();
       };
@@ -143,4 +156,33 @@ class SimLink extends EventEmitter {
   }
 }
 
-module.exports = { SimLink };
+// FCU du Fenix : lecture une fois par seconde, et écritures des boutons (compteurs)
+SimLink.prototype.watchFenix = function () {
+  const h = this.handle; if (!h || this.fenixOn) return;
+  this.fenixOn = true;
+  try {
+    FENIX.forEach((n) => h.addToDataDefinition(DEF3, n, 'number', SimConnectDataType.FLOAT64));
+    h.requestDataOnSimObject(REQ3, DEF3, SimConnectConstants.OBJECT_ID_USER, SimConnectPeriod.SECOND, 0, 0, 0, 0);
+    for (const [name, def] of Object.entries(FENIX_WRITE)) h.addToDataDefinition(def, 'L:' + name, 'number', SimConnectDataType.FLOAT64);
+  } catch (e) { this.emit('log', 'Fenix : lecture du FCU impossible (' + ((e && e.message) || e) + ')'); }
+};
+// État du FCU (null si pas de Fenix ou données trop vieilles)
+SimLink.prototype.fenix = function () {
+  const x = this.fx, d = this.lastData;
+  if (!x || !d || Date.now() - x.at > 4000 || Date.now() - d.at > 4000) return null;
+  const [fcuAlt, managed, eAlt, sAlt, ap1, ap2] = x.v;
+  return { at: x.at, fcuAlt, managed: managed > 0.5, eAlt, sAlt, ap: ap1 > 0.5 || ap2 > 0.5, alt: d.alt, vs: d.vs, onGround: d.onGround };
+};
+// Un cran (ou plusieurs) sur un bouton du FCU : nouvelle valeur = dernière valeur lue + delta
+SimLink.prototype.step = function (name, delta) {
+  const h = this.handle, def = FENIX_WRITE[name]; if (!h || !def || !this.fx) return false;
+  const i = FENIX.indexOf('L:' + name);
+  const cur = this.fx.v[i];
+  const next = cur + delta;
+  const b = new RawBuffer(8); b.writeFloat64(next);
+  h.setDataOnSimObject(def, SimConnectConstants.OBJECT_ID_USER, { buffer: b, arrayCount: 1, tagged: false });
+  this.fx.v[i] = next; // la prochaine écriture part de là, même avant la relecture
+  return true;
+};
+
+module.exports = { SimLink, FENIX };

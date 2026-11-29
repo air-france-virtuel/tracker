@@ -38,6 +38,9 @@ process.on('uncaughtException', (e) => {
 });
 let win = null;
 const sim = new SimLink();
+// Max aux commandes du FCU du Fenix A320 (réglage « Max fait les paliers et la descente »)
+const { AutoFcu, parseAtcAltitude } = require('./autofcu');
+const auto = new AutoFcu(sim);
 
 // ---------- sauvegarde locale (dossier de l'utilisateur) ----------
 const dataDir = () => app.getPath('userData');
@@ -109,6 +112,10 @@ function handleTelemetry(t) {
   for (const e of evs) {
     flight.log.push({ time: new Date().toISOString(), ...e });
     if (e.type === 'landing') onLanding(e);
+    if (flight.mode !== 'demo') {
+      if (e.type === 'step') auto.onStep({ ident: e.ident, alt: e.alt });
+      if (e.type === 'todNow') auto.onTod(flight.plan);
+    }
     send('flight:event', e);
     if (e.type === 'phase' && e.phase === PHASES.length - 1) finishFlight();
   }
@@ -227,6 +234,7 @@ function finishFlight() {
 }
 
 function stopFlight(keep) {
+  auto.reset();
   if (flight && flight.timer) clearInterval(flight.timer);
   if (keep) saveFlightState(true); else clearFlightState();
   if (live) live.update(null);
@@ -777,6 +785,15 @@ app.whenReady().then(() => {
   const batc = new (require('./beyondatc').BeyondAtc)();
   const batcApply = () => { if (store.settings.batcSync === false) batc.stop(); else batc.start(); };
   batc.on('taxi', (t) => send('batc:taxi', t));
+  batc.on('line', (l) => { const c = parseAtcAltitude(l); if (c && flight && flight.mode !== 'demo') { flight.log.push({ time: new Date().toISOString(), type: 'atc', text: c.text }); auto.onAtc(c); } });
+  // Max aux commandes du FCU : réglage, messages, essai de la liaison avec le Fenix (lecture seule)
+  const autoApply = () => auto.setEnabled(store.settings.autoFcu === true);
+  auto.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'auto', text: m.text }); });
+  ipcMain.handle('auto:test', () => {
+    const f = sim.fenix();
+    return { connected: sim.connected, title: sim.title || '', fenix: f ? { fcuAlt: Math.round(f.fcuAlt), ap: f.ap, managed: f.managed, alt: Math.round(f.alt), counters: [f.eAlt, f.sAlt] } : null, on: store.settings.autoFcu === true };
+  });
+  autoApply();
   ipcMain.handle('batc:status', () => ({ on: store.settings.batcSync !== false, found: batc.exists(), last: batc.last }));
   batcApply();
 
@@ -836,7 +853,7 @@ app.whenReady().then(() => {
     store.settings.wallpaper = { kind: 'photo', veil: (store.settings.wallpaper || {}).veil || 0.8 }; saveStore();
     return Object.assign({ ok: true }, store.settings.wallpaper, { photo: wallData(), hasPhoto: true });
   });
-  ipcMain.handle('settings:set', (_e, s) => { store.settings = Object.assign({}, store.settings, s); saveStore(); discordApply(); trayRefresh(); chatUpdate(); try { batcApply(); } catch (e) { /* pas encore prêt */ } return store.settings; });
+  ipcMain.handle('settings:set', (_e, s) => { store.settings = Object.assign({}, store.settings, s); saveStore(); discordApply(); trayRefresh(); chatUpdate(); try { batcApply(); autoApply(); } catch (e) { /* pas encore prêt */ } return store.settings; });
   ipcMain.handle('fleet:set', (_e, fleet) => { store.fleet = Array.isArray(fleet) ? fleet : []; saveStore(); return store.fleet; });
   ipcMain.handle('simbrief:load', async () => fetchOfp(store.settings.simbrief));
   // vol de démonstration : réservé à la direction (admin du tracker), vérifié auprès du serveur

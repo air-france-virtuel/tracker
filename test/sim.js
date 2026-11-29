@@ -4,8 +4,9 @@ const assert = require('assert');
 const Module = require('module');
 const { EventEmitter } = require('events');
 const handle = new EventEmitter();
-handle.addToDataDefinition = () => {}; handle.requestDataOnSimObject = () => {}; handle.close = () => {};
-const fake = { open: async () => ({ recvOpen: { applicationName: 'MSFS 2024' }, handle }), Protocol: {}, SimConnectDataType: {}, SimConnectPeriod: {}, SimConnectConstants: {} };
+const defs = []; const sets = [];
+handle.addToDataDefinition = (id, name) => defs.push([id, name]); handle.setDataOnSimObject = (id, obj, d) => sets.push([id, d.buffer.v]); handle.requestDataOnSimObject = () => {}; handle.close = () => {};
+const fake = { open: async () => ({ recvOpen: { applicationName: 'MSFS 2024' }, handle }), Protocol: {}, SimConnectDataType: {}, SimConnectPeriod: {}, SimConnectConstants: {}, RawBuffer: class { constructor() { this.v = null; } writeFloat64(v) { this.v = v; } } };
 const orig = Module._load;
 Module._load = function (req, ...rest) { return req === 'node-simconnect' ? fake : orig.call(this, req, ...rest); };
 const { SimLink } = require('../src/sim');
@@ -37,6 +38,14 @@ function buf(n, bytes) {
   handle.emit('simObjectData', { requestID: 2, data: { readFloat64: () => seq[ix++] } });
   handle.emit('simObjectData', { requestID: 1, data: { readFloat64: () => 29800, readString256: () => 'PMDG 777' } });
   assert.strictEqual(got[got.length - 1].alt, 31000); assert.strictEqual(got[got.length - 1].altTrue, 29800);
+  // Fenix : FCU lu (variables L:) et boutons tournés à partir de la dernière valeur lue
+  assert.ok(defs.some((d) => d[1] === 'L:N_FCU_ALTITUDE'), 'lecture du FCU demandée avec le Fenix');
+  const fx = [35000, 0, 12, 3, 1, 0]; let k = 0;
+  handle.emit('simObjectData', { requestID: 3, data: { readFloat64: () => fx[k++] } });
+  const f = s.fenix(); assert.strictEqual(f.fcuAlt, 35000); assert.strictEqual(f.ap, true);
+  assert.ok(s.step('E_FCU_ALTITUDE', 20)); assert.ok(s.step('E_FCU_ALTITUDE', 5)); assert.ok(s.step('S_FCU_ALTITUDE', 1));
+  assert.deepStrictEqual(sets, [[10, 32], [10, 37], [11, 4]]);
+  assert.ok(!s.step('AUTRE', 1), 'seuls les boutons prévus');
   s.stop();
   console.log('connexion simulateur : OK');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -529,7 +529,7 @@ async function startFlight(mode) {
   const missionId = mode === 'demo' ? null : ($('selMission').value || null);
   await afv.startFlight({ mode, plan: S.plan, aircraft, demoHard: $('demoHard').checked, speed: 20, missionId });
   S.flight = { mode, aircraft };
-  try { renderPlanning(); } catch (e) { /* planning pas encore prêt */ }
+  try { renderPlanning(); loadInfosNext(); } catch (e) { /* planning pas encore prêt */ }
   S.phase = 0; S.trail = []; queue.length = 0;
   opsReset();
   $('alerts').innerHTML = '';
@@ -553,7 +553,7 @@ async function startFlight(mode) {
 async function resumeFlight(fl) {
   S.plan = fl.plan || S.plan;
   S.flight = { mode: fl.mode, aircraft: fl.aircraft };
-  try { renderPlanning(); } catch (e) { /* planning pas encore prêt */ }
+  try { renderPlanning(); loadInfosNext(); } catch (e) { /* planning pas encore prêt */ }
   S.phase = fl.phase; S.trail = []; queue.length = 0;
   opsReset();
   $('alerts').innerHTML = '';
@@ -596,7 +596,7 @@ $('btnStop').addEventListener('click', async () => {
   maxStop();
   queue.length = 0;
   S.flight = null; S.phase = null;
-  try { renderPlanning(); } catch (e) { /* planning pas encore prêt */ }
+  try { renderPlanning(); loadInfosNext(); } catch (e) { /* planning pas encore prêt */ }
   afv.maxClose();
   $('prep').hidden = false; $('live').hidden = true; $('btnStop').hidden = true;
   $('flightSub').textContent = 'Prépare ton vol pour commencer';
@@ -1425,13 +1425,30 @@ function pushCompact() {
 async function loadInfosNext() {
   if (!$('infoNext')) return;
   try { if (!S.gen.flight) S.gen.flight = (await afv.genGet()).flight; } catch (e) { /* rien */ }
-  const g = S.gen.flight;
+  const g = S.gen.flight, pl = S.plan;
+  // vol en cours (suivi par le tracker, hors démo) : « Ton vol en cours » au lieu de « Ton prochain vol »
+  const flying = S.flight && S.flight.mode !== 'demo';
+  const cur = flying && g && !g.doneAt && pl && samePlan(pl, g) ? g : null;
+  $('infoNextT').textContent = flying ? 'Ton vol en cours' : 'Ton prochain vol';
+  $('infoNextBtn').textContent = flying ? 'Voir le vol' : 'Planning du jour';
+  $('infoNextBtn').dataset.gotab = flying ? 'vol' : 'planning';
+  if (flying) {
+    const o = S.ops, num = cur ? cur.number : (pl && pl.callsign) || 'Vol libre';
+    const route = pl && pl.origin ? pl.origin.icao + ' → ' + pl.destination.icao : '';
+    const names = cur ? (cur.fromName || '') + ' – ' + (cur.toName || '') : '';
+    const bits = [S.phase != null ? PHASES[S.phase] : '', o && o.remaining != null ? fmt(o.remaining) + ' NM restants' : '', o && o.eta ? 'arrivée vers ' + hhZ(o.eta) : '', cur ? 'arrivée prévue ' + hhZ(cur.arrEst) : ''].filter(Boolean);
+    $('infoNext').innerHTML = '<div class="gen-big"><b>' + esc(num) + '</b> ' + esc(route) + (names.trim() !== '–' ? ' <span class="muted">' + esc(names) + '</span>' : '') + ' <span class="pst en-vol">En vol</span></div>' +
+      '<div class="muted small">' + esc([S.flight.aircraft || (cur && cur.reg) || '', cur ? cur.model || cur.type : ''].filter(Boolean).join(' · ')) + (bits.length ? ' · ' + esc(bits.join(' · ')) : '') + '</div>';
+    return;
+  }
   $('infoNext').innerHTML = g && !g.doneAt
     ? '<div class="gen-big"><b>' + esc(g.number) + '</b> ' + esc(g.from) + ' → ' + esc(g.to) + ' <span class="muted">' + esc((g.fromName || '') + ' – ' + (g.toName || '')) + '</span></div>' +
       '<div class="muted small">' + esc(g.reg || '') + ' · ' + esc(g.model || g.type) + ' · départ prévu ' + hhZ(g.depEst) + ' · ' + hm(g.blockMin) + '</div>'
     : '<p class="muted">Pas de vol prévu. Choisis ton avion et ton type de vol dans le Planning du jour : Max te propose des vols à faire.</p>' +
       '<button class="btn small red" data-gotab="planning">Choisir un vol</button>';
 }
+// en vol : la carte se met à jour (phase, distance restante)
+setInterval(() => { if (S.flight) loadInfosNext(); }, 30000);
 setTimeout(loadInfosNext, 1500);
 setInterval(loadInfosNext, 5 * 60 * 1000);
 

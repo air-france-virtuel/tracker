@@ -96,7 +96,8 @@
       "Max comprend les questions sur l’altitude de croisière (« altitude de croisière ? », « croisière », « on monte jusqu’où ? ») et donne le niveau prévu par SimBrief et les paliers, au lieu de l’altitude actuelle",
       "Max te conseille clairement une piste, au départ comme à l’arrivée (« Je te conseille la piste 27L pour décoller de LFPG… », « …la 04R pour atterrir à LFMN ») : sans précision, au sol il parle du départ, en vol de l’arrivée, et va chercher les pistes en service s’il ne les a pas encore",
       "Fenêtre de Max : l’encart « Avant le TOD » ne s’affiche plus vide au sol",
-      "Navlog SimBrief : la liste ne revient plus toute seule sur le prochain point quand tu la fais défiler ; elle ne se recentre que lorsque tu passes un point"
+      "Navlog SimBrief : la liste ne revient plus toute seule sur le prochain point quand tu la fais défiler ; elle ne se recentre que lorsque tu passes un point",
+      "Infos du jour : pendant ton vol, la carte affiche « Ton vol en cours » (phase, distance restante, heure d’arrivée) au lieu de te présenter ce même vol comme ton prochain vol ; bouton « Voir le vol »"
     ]
   },
   {

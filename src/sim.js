@@ -30,7 +30,9 @@ const DEF3 = 3;
 const REQ3 = 3;
 const FENIX = ['L:N_FCU_ALTITUDE', 'L:I_FCU_ALTITUDE_MANAGED', 'L:E_FCU_ALTITUDE', 'L:S_FCU_ALTITUDE', 'L:I_FCU_AP1', 'L:I_FCU_AP2',
   // copilote d'approche : volets (0 à 4 = FULL), train (0 rentré, 1 sorti), spoilers (0 armés, 1 rentrés), phares d'atterrissage (2 allumés), autobrake (voyants)
-  'L:S_FC_FLAPS', 'L:S_MIP_GEAR', 'L:A_FC_SPEEDBRAKE', 'L:S_OH_EXT_LT_LANDING_L', 'L:S_OH_EXT_LT_LANDING_R', 'L:I_MIP_AUTOBRAKE_LO_L', 'L:I_MIP_AUTOBRAKE_MED_L'];
+  'L:S_FC_FLAPS', 'L:S_MIP_GEAR', 'L:A_FC_SPEEDBRAKE', 'L:S_OH_EXT_LT_LANDING_L', 'L:S_OH_EXT_LT_LANDING_R', 'L:I_MIP_AUTOBRAKE_LO_L', 'L:I_MIP_AUTOBRAKE_MED_L',
+  // frein de parking du Fenix (le frein « standard » de MSFS ne le voit pas toujours)
+  'L:S_MIP_PARKING_BRAKE'];
 // boutons du FCU que Max peut tourner, tirer ou pousser (un compteur par bouton, une définition chacun)
 const FENIX_WRITE = { E_FCU_ALTITUDE: 10, S_FCU_ALTITUDE: 11, S_FC_FLAPS: 12, S_MIP_GEAR: 13, A_FC_SPEEDBRAKE: 14, S_OH_EXT_LT_LANDING_L: 15, S_OH_EXT_LT_LANDING_R: 16, S_MIP_AUTOBRAKE_LO: 17, S_MIP_AUTOBRAKE_MED: 18 };
 
@@ -174,9 +176,9 @@ SimLink.prototype.fenix = function () {
   const x = this.fx, d = this.lastData;
   if (!x || !d || Date.now() - x.at > 4000 || Date.now() - d.at > 4000) return null;
   if (!(x.v[0] >= 100)) return null; // pas d'altitude au FCU : ce n'est pas le Fenix (ou il n'est pas chargé)
-  const [fcuAlt, managed, eAlt, sAlt, ap1, ap2, flaps, gear, spoil, llL, llR, abLo, abMed] = x.v;
+  const [fcuAlt, managed, eAlt, sAlt, ap1, ap2, flaps, gear, spoil, llL, llR, abLo, abMed, pkb] = x.v;
   return { at: x.at, fcuAlt, managed: managed > 0.5, eAlt, sAlt, ap: ap1 > 0.5 || ap2 > 0.5, alt: d.alt, vs: d.vs, ias: d.ias, agl: d.agl, lat: d.lat, lon: d.lon, onGround: d.onGround,
-    flaps: Math.round(flaps), gearDown: gear > 0.5, spoilersArmed: Math.round(spoil) === 0, landingLights: llL > 1.5 && llR > 1.5, autobrake: abMed > 0.5 ? 'MED' : abLo > 0.5 ? 'LO' : '' };
+    flaps: Math.round(flaps), gearDown: gear > 0.5, spoilersArmed: Math.round(spoil) === 0, landingLights: llL > 1.5 && llR > 1.5, autobrake: abMed > 0.5 ? 'MED' : abLo > 0.5 ? 'LO' : '', parkBrake: pkb > 0.5 };
 };
 // Un cran (ou plusieurs) sur un bouton du FCU : nouvelle valeur = dernière valeur lue + delta
 SimLink.prototype.step = function (name, delta) {

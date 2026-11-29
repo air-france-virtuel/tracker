@@ -40,14 +40,14 @@ function buf(n, bytes) {
   assert.strictEqual(got[got.length - 1].alt, 31000); assert.strictEqual(got[got.length - 1].altTrue, 29800);
   // Fenix : FCU lu (variables L:) et boutons tournés à partir de la dernière valeur lue
   assert.ok(defs.some((d) => d[1] === 'L:N_FCU_ALTITUDE'), 'lecture du FCU demandée avec le Fenix');
-  const fx = [35000, 0, 12, 3, 1, 0, 0, 0, 1, 1, 1, 0, 0]; let k = 0;
+  const fx = [35000, 0, 12, 3, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1]; let k = 0;
   handle.emit('simObjectData', { requestID: 3, data: { readFloat64: () => fx[k++] } });
-  const f = s.fenix(); assert.strictEqual(f.fcuAlt, 35000); assert.strictEqual(f.ap, true);
+  const f = s.fenix(); assert.strictEqual(f.fcuAlt, 35000); assert.strictEqual(f.ap, true); assert.strictEqual(f.parkBrake, true, 'frein de parking du Fenix');
   assert.ok(s.step('E_FCU_ALTITUDE', 20)); assert.ok(s.step('E_FCU_ALTITUDE', 5)); assert.ok(s.step('S_FCU_ALTITUDE', 1));
   assert.deepStrictEqual(sets, [[10, 32], [10, 37], [11, 4]]);
   assert.ok(!s.step('AUTRE', 1), 'seuls les boutons prévus');
   // autre avion : variables du Fenix à 0 → pas de Fenix
-  const z = new Array(13).fill(0); let kz = 0;
+  const z = new Array(14).fill(0); let kz = 0;
   handle.emit('simObjectData', { requestID: 3, data: { readFloat64: () => z[kz++] } });
   assert.strictEqual(s.fenix(), null, 'FCU à 0 : pas de Fenix');
   s.stop();

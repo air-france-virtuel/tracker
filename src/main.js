@@ -115,13 +115,30 @@ function setPaused(p) {
   if (flight) flight.log.push({ time: new Date().toISOString(), type: 'pause', text: p ? 'Simulateur fermé ou au menu : vol en pause' : 'Simulateur de retour : vol repris' });
   send('flight:paused', { paused: p });
 }
+const trackerStart = Date.now();
 setInterval(() => {
   if (!flight || flight.mode === 'demo' || flight.finished) { flightPaused = false; return; }
-  if ((!sim.connected || Date.now() - lastTelemetry > 20000) && lastTelemetry) setPaused(true);
+  const quiet = Date.now() - (lastTelemetry || trackerStart) > 20000;
+  if (!quiet && sim.connected) return;
+  // déjà posé et arrêté (ou presque) quand le simulateur s'est fermé : le vol est terminé
+  const e = flight.engine, last = e && e.last;
+  if (e && e.phase === PHASES.length - 2 && last && last.onGround && (last.gs || 0) < 5) { finishOnGround('Simulateur fermé après l’arrivée : vol terminé'); return; }
+  if (lastTelemetry) setPaused(true);
 }, 5000);
+// Clôture du vol à l'arrivée sans détection du parking (simulateur fermé à la porte)
+function finishOnGround(why) {
+  if (!flight || flight.finished) return;
+  const now = Date.now() / 1000, ev = [];
+  flight.engine.stats.blockOn = flight.engine.stats.blockOn || now;
+  flight.engine.setPhase(ev, PHASES.length - 1, now);
+  flight.log.push({ time: new Date().toISOString(), type: 'info', text: why });
+  for (const e of ev) send('flight:event', e);
+  finishFlight();
+}
 
 function handleTelemetry(t) {
   lastTelemetry = Date.now();
+  if (flight && flight.mode !== 'demo') { const fx = sim.fenix(); if (fx && fx.parkBrake) t.parkBrake = true; } // frein de parking du Fenix
   if (flightPaused) setPaused(false);
   if (!flight) {
     const now = Date.now();

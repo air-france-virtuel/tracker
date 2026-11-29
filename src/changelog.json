@@ -112,7 +112,8 @@
       "Voix de Max : les heures sont dites en entier (« 15 heures », « 12 heures 28 UTC », « 4 heures 15 de vol ») au lieu de « 15 H »",
       "Temps et distance restants : en descente, le tracker pouvait croire que tu étais presque arrivé (« il reste 1 minute ») quand la STAR ou l’approche repassait près de l’avion. La position sur la route ne fait plus de bond en avant et le restant n’est jamais inférieur à la distance directe jusqu’à l’aéroport. Max dit aussi « 1 minute » au lieu de « 1 minutes »",
       "Météo de Max à jour : le QNH, le vent et la météo qu’il te donne (réponses, annonces de phase, choix de la piste en service, bandeau du vol) viennent maintenant de la météo réelle actuelle, mise à jour toutes les 10 minutes, et plus du METAR du dossier SimBrief figé au moment du plan (par exemple QNH 1025 au lieu de 1022). Sans connexion, il reprend celui de SimBrief",
-      "Simulateur fermé ou revenu au menu pendant un vol : le tracker ne te montre plus « en vol ». Le vol passe en pause (tu disparais de « Pilotes en vol »), Max te demande si tu veux l’arrêter, et il reprend tout seul si tu relances le simulateur"
+      "Simulateur fermé ou revenu au menu pendant un vol : le tracker ne te montre plus « en vol ». Le vol passe en pause (tu disparais de « Pilotes en vol »), Max te demande si tu veux l’arrêter, et il reprend tout seul si tu relances le simulateur",
+      "Fin du vol à la porte : le tracker voit maintenant le frein de parking du Fenix A320. Le vol se termine aussi si l’avion reste immobile 3 minutes après l’atterrissage, ou si tu éteins le simulateur une fois arrivé (avant, il restait « en vol »)"
     ]
   },
   {

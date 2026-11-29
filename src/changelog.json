@@ -67,7 +67,8 @@
       "Les vols fictifs : le Planning du jour et la rubrique « Vols de la compagnie » n’affichent plus d’avions de la compagnie « en vol » d’après le programme. Seuls les pilotes qui volent vraiment avec le tracker apparaissent, sur la carte « Pilotes en vol » des Infos du jour",
       "Rubrique « Vols de la compagnie » (programme fixe) et « Ma journée » : remplacées par le générateur du Planning du jour",
       "Check-lists de Max (avant départ, roulage, montée…) : Max sert maintenant à répondre à tes questions et à t’alerter au TOD.",
-      "Vol de démonstration retiré pour les pilotes : il n'est plus visible que pour la direction (admin du tracker)"
+      "Vol de démonstration retiré pour les pilotes : il n'est plus visible que pour la direction (admin du tracker)",
+      "Mentions du vol de démonstration dans les pages pilotes, et vols de démonstration dans « Mes vols » (visibles seulement par la direction)"
     ],
     "fixed": [
       "Altitude : le tracker affiche maintenant la même altitude que l’écran de vol de l’avion (niveau de vol standard au-dessus de 18 000 ft, altitude au calage du pilote en dessous). Avant, il montrait l’altitude géométrique, qui pouvait différer de plus de 1 000 ft (ex. FL298 au lieu de FL310)",
@@ -82,7 +83,9 @@
       "Le tracker prend beaucoup moins de mémoire en vol : la voix et l’écoute de Max tournent à part et se ferment toutes seules quand Max ne parle plus depuis quelques minutes (la phrase suivante met une à deux secondes de plus à venir)",
       "Suivi démarré avec l’avion déjà en vol : le tracker rejoint directement la bonne phase (montée, croisière, descente ou approche) au lieu de rester bloqué en « Boarding »",
       "Navlog : l’aéroport d’arrivée affiche son altitude réelle (et non une altitude de procédure comme 2 500 ft)",
-      "Micro : Max comprend mieux les mots d’aviation mal entendus (« cosse standard » ou « code index » → cost index, « T O D » → TOD, « Q N H » → QNH, « métar » → METAR)"
+      "Micro : Max comprend mieux les mots d’aviation mal entendus (« cosse standard » ou « code index » → cost index, « T O D » → TOD, « Q N H » → QNH, « métar » → METAR)",
+      "Max comprend les questions sur l’altitude de croisière (« altitude de croisière ? », « croisière », « on monte jusqu’où ? ») et donne le niveau prévu par SimBrief et les paliers, au lieu de l’altitude actuelle",
+      "Max te conseille clairement une piste, au départ comme à l’arrivée (« Je te conseille la piste 27L pour décoller de LFPG… », « …la 04R pour atterrir à LFMN ») : sans précision, au sol il parle du départ, en vol de l’arrivée, et va chercher les pistes en service s’il ne les a pas encore"
     ]
   },
   {

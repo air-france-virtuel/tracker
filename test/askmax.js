@@ -75,3 +75,16 @@ assert.ok(/commence la descente/.test(answer('tod', { tod: { distNm: 1, minutes:
 assert.ok(/plan SimBrief/.test(answer('tod', { phase: 4 }).text));
 assert.strictEqual(answer(AskMax_fromSpeech('combien de temps avant le taude'), { tod: { distNm: 50, minutes: 7 }, phase: 4 }).id, 'tod');
 console.log('askmax TOD ok');
+// altitude de croisière
+for (const q of ['altitude de croisière ?', 'croisière', 'on monte jusqu’où', 'niveau de croisière']) assert.ok(/croisière prévue : FL350.*FL370 à BAXOD/.test(A(q).text), q + ' : ' + A(q).text);
+// piste conseillée : départ par défaut au sol, arrivée en vol
+const sol = (q, d) => answer(q, Object.assign({}, c, { phase: 0, pistes: { dep: Object.assign({ icao: 'LFPG', planRwy: '27L' }, d) } })).text;
+assert.ok(/conseille la piste 27L pour décoller de LFPG.*trafic réel.*plan SimBrief/.test(sol('sur quel piste tu me conseille de décollez', { rwy: '27L', source: 'trafic' })));
+assert.ok(/conseille la piste 09R.*autre sens/.test(sol('quelle piste', { rwy: '09R', source: 'vent', reversed: true })));
+assert.ok(/27L pour décoller/.test(answer('quelle piste', Object.assign({}, c, { phase: 0 })).text));
+assert.ok(/04R pour atterrir/.test(answer('quelle piste', c).text));
+const vol = (q, d) => answer(q, Object.assign({}, c, { phase: 4, pistes: { arr: Object.assign({ icao: 'LFMN', planRwy: '04R' }, d) } })).text;
+assert.ok(/conseille la piste 04R pour atterrir à LFMN.*trafic réel.*plan SimBrief/.test(vol('sur quelle piste tu me conseilles d’atterrir', { rwy: '04R', source: 'trafic' })));
+assert.ok(/conseille la piste 22L pour atterrir.*autre sens/.test(vol('quelle piste à l’arrivez', { rwy: '22L', source: 'vent', reversed: true })));
+assert.ok(/pour atterrir à LFMN/.test(answer('piste à l arrivez', Object.assign({}, c, { phase: 0 })).text));
+console.log('askmax croisière + piste ok');

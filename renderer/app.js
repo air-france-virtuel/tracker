@@ -111,8 +111,12 @@ function flightInfos(t, d) {
 }
 async function openMax() { await afv.maxOpen(); }
 // Question posée à Max (panneau par-dessus le simu ou tracker) : réponse à voix haute avec les données du vol
-function askMax(q) {
+async function askMax(q) {
   q = String(q || '').slice(0, 160);
+  // question sur la piste : on va chercher les pistes en service si elles ne sont pas encore connues
+  if (/\b(piste|runway|rwy)/.test(AskMax.norm(q)) && S.plan && !S.plan.demo && (!S.pistes || S.pistes.for !== planKey(S.plan))) {
+    try { await Promise.race([refreshPistes(false, false), new Promise((r) => setTimeout(r, 8000))]); } catch (e) { /* on répond avec le plan */ }
+  }
   const r = AskMax.answer(q, { pistes: S.pistes, t: S.lastT, plan: S.plan, route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
   S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text: 'Toi : ' + q }]).slice(-4);
   maxStop(); maxSays(r.text);
@@ -837,7 +841,8 @@ if ($('btnAddPlane')) $('btnAddPlane').addEventListener('click', async () => {
 
 // ---------------- mes vols ----------------
 async function renderReports() {
-  const list = await afv.listReports();
+  // les vols de démonstration ne sont visibles que pour la direction
+  const list = (await afv.listReports()).filter((r) => S.isAdmin || r.mode !== 'demo');
   if (!list.length) { $('reports').innerHTML = '<div class="empty">Aucun vol enregistré pour l’instant.</div>'; return; }
   const rated = list.filter((r) => r.mode !== 'demo' && r.ponctualite);
   const ok = rated.filter((r) => r.ponctualite.onTime).length;

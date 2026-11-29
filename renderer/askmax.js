@@ -68,6 +68,13 @@
       if (c.ops && c.ops.fuelPlan != null) { const d = c.t.fuelKg - c.ops.fuelPlan; s += ' Le plan prévoyait ' + fmt(c.ops.fuelPlan / 1000, 1) + ' tonnes ici : ' + (Math.abs(d) < 150 ? 'c’est conforme.' : (d > 0 ? fmt(d) + ' kilos de plus' : fmt(-d) + ' kilos de moins') + ' que prévu.'); }
       return s; } },
     { id: 'vario', k: /\b(vario|vertical|taux de (montee|descente)|vs|ft ?\/ ?min|pieds par minute)\b/, a: (c) => c.t ? (Math.abs(c.t.vs) < 200 ? 'On est en palier.' : (c.t.vs > 0 ? 'On monte à ' : 'On descend à ') + fmt(Math.abs(Math.round(c.t.vs / 50) * 50)) + ' pieds par minute.') : 'Je n’ai pas encore les données de l’avion.' },
+    { id: 'croisiere', k: /\b(croisiere|cruise|on monte jusqu|jusqu a quel(le)? (altitude|niveau)|niveau (final|prevu|de vol prevu)|altitude (finale|prevue|max)|on croise|fl (de|prevu)|(altitude|niveau) on va)/, a: (c) => {
+      if (!c.plan || !c.plan.cruiseAlt) return 'Je n’ai pas d’altitude de croisière : charge ton plan SimBrief.';
+      let s = 'Altitude de croisière prévue : ' + fl(c.plan.cruiseAlt) + ', soit ' + fmt(Math.round(c.plan.cruiseAlt / 100) * 100) + ' pieds';
+      if (c.plan.steps && c.plan.steps.length) s += ', puis ' + c.plan.steps.map((x) => fl(x.alt) + ' à ' + x.ident).join(', ');
+      s += '.';
+      if (c.t && c.phase != null && c.phase >= 3) s += ' On est à ' + alt(c.t.alt) + (c.t.vs > 300 ? ', en montée' : c.t.vs < -300 ? ', en descente' : '') + '.';
+      return s; } },
     { id: 'altitude', k: /\b(altitude|niveau|hauteur|fl\d*\b|a quelle hauteur)/, a: (c) => c.t ? 'On est à ' + alt(c.t.alt) + (c.t.vs > 300 ? ', en montée' : c.t.vs < -300 ? ', en descente' : '') + '.' + (c.plan && c.plan.cruiseAlt ? ' Niveau de croisière prévu : ' + fl(c.plan.cruiseAlt) + '.' : '') : 'Je n’ai pas encore les données de l’avion.' },
     { id: 'vitesse', k: /\b(vitesse|speed|noeuds|kt|mach|vite)/, a: (c) => c.t ? 'Vitesse indiquée ' + Math.round(c.t.ias) + ' nœuds, vitesse sol ' + Math.round(c.t.gs) + ' nœuds.' : 'Je n’ai pas encore les données de l’avion.' },
     { id: 'cap', k: /\b(cap|heading|hdg|direction|on va ou)\b/, a: (c) => c.t ? 'Cap ' + String(Math.round(((c.t.hdg % 360) + 360) % 360)).padStart(3, '0') + '.' : 'Je n’ai pas encore les données de l’avion.' },
@@ -81,7 +88,7 @@
     { id: 'vent', k: /\b(vent|wind)\b/, a: (c) => { const m = c.plan && (c.side === 'dep' ? c.plan.metarDep : c.plan.metarArr); const w = wind(m); return w ? (c.side === 'dep' ? 'Au départ : ' : 'À l’arrivée : ') + w + '.' : 'Je n’ai pas le vent dans le plan.'; } },
     { id: 'qnh', k: /\b(qnh|calage|altimetre|pression)/, a: (c) => { const m = c.plan && (c.side === 'dep' ? c.plan.metarDep : c.plan.metarArr); const q = qnh(m); return q ? (c.side === 'dep' ? 'Au départ : ' : 'À ' + (c.plan.destination.icao) + ' : ') + q + '.' + (c.plan.transLevel && c.side !== 'dep' ? ' Niveau de transition ' + fl(c.plan.transLevel) + '.' : '') : 'Je n’ai pas le QNH dans le plan.'; } },
     { id: 'meteo', k: /\b(meteo|metar|quel temps|temps qu il fait|ciel|temperature|pluie|nuage|orage)/, a: (c) => !c.plan ? 'Pas de météo sans plan SimBrief.' : c.side === 'dep' ? meteo(c.plan.metarDep, c.plan.origin.icao) : c.side === 'altn' ? meteo(c.plan.metarAltn, c.plan.alternate && c.plan.alternate.icao) : meteo(c.plan.metarArr, c.plan.destination.icao) },
-    { id: 'piste', k: /\b(piste|runway|rwy)/, a: (c) => c.pistes && c.pistes[c.side === 'dep' ? 'dep' : 'arr'] && c.pistes[c.side === 'dep' ? 'dep' : 'arr'].say ? c.pistes[c.side === 'dep' ? 'dep' : 'arr'].say : !c.plan ? 'Pas de piste sans plan SimBrief.' : c.side === 'dep' ? 'Départ ' + rwy(c.plan.origin) + ' à ' + c.plan.origin.icao + '.' : 'Arrivée ' + rwy(c.plan.destination) + ' à ' + c.plan.destination.icao + (c.side === 'dep' ? '' : ', départ ' + rwy(c.plan.origin) + ' à ' + c.plan.origin.icao) + '.' },
+    { id: 'piste', k: /\b(piste|runway|rwy)/, a: (c) => pisteAnswer(c) },
     { id: 'sid', k: /\bsid\b/, a: (c) => c.plan && c.plan.sid ? 'SID prévue : ' + c.plan.sid + ', ' + rwy(c.plan.origin) + '.' : 'Pas de SID dans le plan.' },
     { id: 'star', k: /\bstar\b|arrivee standard/, a: (c) => c.plan && c.plan.star ? 'STAR prévue : ' + c.plan.star + ', ' + rwy(c.plan.destination) + '.' : 'Pas de STAR dans le plan.' },
     { id: 'degagement', k: /\b(degagement|alternate|altn|deroutement)/, a: (c) => c.plan && c.plan.alternate && c.plan.alternate.icao ? 'Dégagement prévu : ' + c.plan.alternate.icao + (c.plan.alternate.name ? ', ' + c.plan.alternate.name : '') + (c.plan.alternate.rwy ? ', piste ' + c.plan.alternate.rwy : '') + '.' : 'Pas de dégagement dans le plan.' },
@@ -123,6 +130,32 @@
     if (/(depart|decoll)/.test(q)) return 'dep';
     if (/(degagement|alternate|altn|deroutement)/.test(q)) return 'altn';
     return 'arr';
+  }
+  // Piste conseillée : pistes en service (trafic réel, NOTAM, vent) comparées au plan SimBrief.
+  // Sans précision, avant le décollage on parle du départ, après de l'arrivée.
+  function pisteSide(c) {
+    const q = c.q;
+    if (/(depart|decoll|on part|partir|alignement|aligner)/.test(q) || mentions(q, c.plan && c.plan.origin)) return 'dep';
+    if (/(arriv|atterri|approche|poser|se pose)/.test(q) || mentions(q, c.plan && c.plan.destination)) return 'arr';
+    return c.phase == null || c.phase <= 2 ? 'dep' : 'arr';
+  }
+  function pisteAnswer(c) {
+    const side = pisteSide(c);
+    const ap = c.plan ? (side === 'dep' ? c.plan.origin : c.plan.destination) : null;
+    const d = c.pistes && c.pistes[side];
+    const verb = side === 'dep' ? 'pour décoller de ' : 'pour atterrir à ';
+    if (d && d.rwy) {
+      const why = d.source === 'trafic' ? ' : c’est la piste en service d’après le trafic réel' : d.source === 'vent' ? ' : c’est la plus face au vent' : d.source === 'sens' && d.detail ? ' (' + d.detail + ')' : '';
+      let s = 'Je te conseille la piste ' + d.rwy + ' ' + verb + (d.icao || (ap && ap.icao) || '') + why + '.';
+      if (d.planClosed) s += ' Attention : la ' + d.planRwy + ' de ton plan SimBrief est fermée par NOTAM.';
+      else if (d.reversed) s += ' Attention : ton plan SimBrief prévoit la ' + d.planRwy + ', dans l’autre sens. Refais le plan ou change la piste dans le FMS.';
+      else if (d.differs) s += ' Ton plan prévoit la ' + d.planRwy + ', parallèle : vérifie avec l’ATIS.';
+      else if (d.planRwy && d.planRwy === d.rwy) s += ' C’est aussi celle de ton plan SimBrief.';
+      return s;
+    }
+    if (d && d.say) return d.say;
+    if (!c.plan) return 'Pour te conseiller une piste, charge d’abord ton plan SimBrief.';
+    return ap && ap.rwy ? 'Je n’ai pas encore les pistes en service à ' + ap.icao + '. Ton plan SimBrief prévoit la piste ' + ap.rwy + ' ' + verb + ap.icao + '.' : 'Je n’ai pas la piste ' + (side === 'dep' ? 'de départ' : 'd’arrivée') + ' : ni pistes en service, ni piste dans le plan SimBrief.';
   }
   function answer(question, ctx) {
     const q = norm(question).trim();

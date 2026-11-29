@@ -82,11 +82,43 @@ function closedRunways(notams, ends, now) {
     while ((m = re.exec(text))) {
       // fermeture partielle (une partie de la piste, quelques heures par jour, ou seulement à certains avions)
       const partial = /\b(BTN|BETWEEN|FM|EXC|EXCEPT|DAILY|\d{4}-\d{4}|TWY|PORTION|PART|FOR ACFT)\b/.test(text);
-      for (const r of m[1].split('/').map((x) => x.trim())) if (!known.size || known.has(r)) out.push({ rwy: r, text: text.slice(0, 160), partial });
+      for (const r of m[1].split('/').map((x) => x.trim())) if (!known.size || known.has(r)) out.push({ rwy: r, text: text.slice(0, 160), partial, to: n.to || null });
     }
   }
   const seen = new Set();
   return out.filter((c) => { const k = c.rwy + (c.partial ? 'p' : ''); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+
+// NOTAM réels (site NOTAM de la FAA, couverture mondiale) → [{ text, from, to }]
+// Dates « MM/DD/YYYY HHMM » (UTC) ou champs B) / C) du message OACI (AAMMJJhhmm) ; « PERM » = sans fin
+function faaDate(v) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2})(\d{2})/.exec(String(v || '').trim());
+  return m ? Date.UTC(+m[3], +m[1] - 1, +m[2], +m[4], +m[5]) : null;
+}
+function icaoDate(v) {
+  const m = /^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(String(v || ''));
+  return m ? Date.UTC(2000 + +m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : null;
+}
+function parseFaaNotams(j) {
+  const list = (j && Array.isArray(j.notamList)) ? j.notamList : [];
+  return list.map((n) => {
+    const text = String(n.icaoMessage || n.traditionalMessage || n.traditionalMessageFrom4thWord || '').trim();
+    const b = /\bB\)\s*(\d{10})/.exec(text), c = /\bC\)\s*(\d{10})/.exec(text);
+    return { text: text.slice(0, 600), from: (b && icaoDate(b[1])) || faaDate(n.startDate), to: (c && icaoDate(c[1])) || faaDate(n.endDate) };
+  }).filter((n) => n.text);
+}
+
+// Pistes fermées par NOTAM, regroupées par piste physique : [{ rwy: '09R/27L', partial, to, text }]
+function closedList(notams, ends, now) {
+  const out = [], seen = new Set();
+  for (const c of closedRunways(notams, ends, now)) {
+    const e = (ends || []).find((x) => x.ident === c.rwy);
+    const pair = e && e.other ? [c.rwy, e.other].sort().join('/') : c.rwy;
+    const k = pair + (c.partial ? 'p' : '');
+    if (seen.has(k)) continue; seen.add(k);
+    out.push({ rwy: pair, partial: c.partial, to: c.to, text: c.text });
+  }
+  return out;
 }
 
 // ---------- trafic réel ----------
@@ -240,4 +272,4 @@ class Pistes {
   }
 }
 
-module.exports = { Pistes, runwayEnds, closedRunways, runwaysFromTraffic, runwayFromWind, decide, sentence, RUNWAYS_URL };
+module.exports = { Pistes, runwayEnds, closedRunways, closedList, parseFaaNotams, runwaysFromTraffic, runwayFromWind, decide, sentence, RUNWAYS_URL };

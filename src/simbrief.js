@@ -87,7 +87,7 @@ function parseOfp(j) {
     climbProfile: str(g.climb_profile), cruiseProfile: str(g.cruise_profile), descentProfile: str(g.descent_profile),
     transAlt: num(o.trans_alt) || null, transLevel: num(d.trans_level) || null,
     // pour le briefing de Max
-    alternate: { icao: str((j.alternate || {}).icao_code), name: str((j.alternate || {}).name), rwy: str((j.alternate || {}).plan_rwy) },
+    alternate: { icao: str((j.alternate || {}).icao_code), name: str((j.alternate || {}).name), rwy: str((j.alternate || {}).plan_rwy), notams: notamsFor(j, str((j.alternate || {}).icao_code).toUpperCase(), 'alternate') },
     pax: num((j.weights || {}).pax_count),
     zfwKg: Math.round(toKg((j.weights || {}).est_zfw)) || null,
     towKg: Math.round(toKg((j.weights || {}).est_tow)) || null,

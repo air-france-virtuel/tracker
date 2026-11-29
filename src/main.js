@@ -667,16 +667,48 @@ app.whenReady().then(() => {
   // ---------- pistes en service (trafic réel, NOTAM, vent) ----------
   const pistes = new Pistes(path.join(dataDir(), 'pistes'), (u, o) => require('electron').net.fetch(u, o));
   const pisteCache = new Map();
+  // NOTAM réels d'un aéroport (site NOTAM de la FAA, sans compte), gardés 30 minutes ; null si indisponible
+  const notamCache = new Map();
+  const liveNotams = async (icao) => {
+    icao = String(icao || '').toUpperCase(); if (!/^[A-Z0-9]{4}$/.test(icao)) return null;
+    const c = notamCache.get(icao); if (c && Date.now() - c.at < 30 * 60000) return c.list;
+    try {
+      const r = await fetch('https://notams.aim.faa.gov/notamSearch/search', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'LAT-Tracker' },
+        body: 'searchType=0&designatorsForLocation=' + icao + '&offset=0&notamsOnly=false&radius=10', signal: AbortSignal.timeout(12000) });
+      if (!r.ok) throw new Error(String(r.status));
+      const j = await r.json();
+      if (!j || !Array.isArray(j.notamList)) throw new Error('réponse inattendue');
+      const list = require('./pistes').parseFaaNotams(j);
+      notamCache.set(icao, { at: Date.now(), list });
+      return list;
+    } catch (e) { return c ? c.list : null; }
+  };
   ipcMain.handle('pistes:get', async (_e, plan, force) => {
     if (!plan || !plan.origin || !plan.destination) return null;
     const one = async (ap, metar, kind) => {
       const key = ap.icao + kind;
       const c = pisteCache.get(key);
       if (!force && c && Date.now() - c.at < 5 * 60000) return c;
-      try { const d = await pistes.active(Object.assign({}, ap, { metar }), kind); pisteCache.set(key, d); return d; } catch (e) { return { icao: ap.icao, kind, rwy: null, error: String((e && e.message) || e) }; }
+      const live = await liveNotams(ap.icao);
+      try { const d = await pistes.active(Object.assign({}, ap, { metar }, live ? { notams: live } : {}), kind); d.notamSource = live ? 'live' : 'simbrief'; pisteCache.set(key, d); return d; } catch (e) { return { icao: ap.icao, kind, rwy: null, error: String((e && e.message) || e) }; }
     };
     const [dep, arr] = await Promise.all([one(plan.origin, plan.metarDep, 'dep'), one(plan.destination, plan.metarArr, 'arr')]);
     return { dep, arr };
+  });
+
+  // Pistes fermées par NOTAM au départ, à l'arrivée et au dégagement : NOTAM réels (FAA), sinon ceux du dossier SimBrief
+  ipcMain.handle('notams:closed', async (_e, plan) => {
+    if (!plan || !plan.origin) return null;
+    let csv = null; try { csv = await pistes.base(); } catch (e) { csv = null; }
+    const { runwayEnds: ends, closedList } = require('./pistes');
+    const one = async (ap) => {
+      if (!ap || !ap.icao) return null;
+      const live = await liveNotams(ap.icao);
+      const list = live || ap.notams || [];
+      return { icao: ap.icao, source: live ? 'live' : 'simbrief', list: closedList(list, csv ? ends(csv, ap.icao) : []), notams: list.length };
+    };
+    const [dep, arr, altn] = await Promise.all([one(plan.origin), one(plan.destination), one(plan.alternate)]);
+    return { dep, arr, altn };
   });
 
   // ---------- carte de roulage de Max (OpenStreetMap) ----------

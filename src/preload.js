@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('afv', {
   getRoulage: (ap, rwy, pos, opts) => ipcRenderer.invoke('roulage:get', ap, rwy, pos, opts),
   showMain: () => ipcRenderer.invoke('app:show'),
   batcStatus: () => ipcRenderer.invoke('batc:status'),
+  notamsClosed: (plan) => ipcRenderer.invoke('notams:closed', plan),
   openFolder: (w) => ipcRenderer.invoke('folder:open', w),
   getUpdate: () => ipcRenderer.invoke('update:get'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),

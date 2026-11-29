@@ -76,3 +76,21 @@ assert.ok(/24R/.test(A.answer('quelle piste à l’arrivée', { plan, pistes }).
 assert.ok(/27L/.test(A.answer('piste à LFPG', { plan, pistes }).text));
 
 console.log('PISTES EN SERVICE : TOUS LES TESTS PASSENT');
+// NOTAM réels (format du site NOTAM de la FAA) → pistes fermées regroupées
+{
+  const P = require('../src/pistes');
+  const j = { notamList: [
+    { icaoMessage: 'A1234/26 NOTAMN\nQ) LFFF/QMRLC/IV/NBO/A/000/999/4900N00233E005\nA) LFPG B) 2611290600 C) 2612011800\nE) RWY 09R/27L CLSD DUE TO WIP', startDate: '11/29/2026 0600', endDate: '12/01/2026 1800' },
+    { icaoMessage: 'A1240/26 NOTAMN\nA) LFPG B) 2611200000 C) PERM\nE) TWY A CLSD', startDate: '11/20/2026 0000', endDate: 'PERM' },
+    { icaoMessage: '', startDate: '' }
+  ] };
+  const list = P.parseFaaNotams(j);
+  assert.strictEqual(list.length, 2);
+  assert.strictEqual(list[0].from, Date.UTC(2026, 10, 29, 6, 0)); assert.strictEqual(list[0].to, Date.UTC(2026, 11, 1, 18, 0));
+  assert.strictEqual(list[1].to, null, 'PERM : sans fin');
+  const ends = [{ ident: '09R', other: '27L' }, { ident: '27L', other: '09R' }];
+  const cl = P.closedList(list, ends, Date.UTC(2026, 10, 29, 12, 0));
+  assert.deepStrictEqual(cl.map((c) => c.rwy), ['09R/27L']);
+  assert.strictEqual(P.closedList(list, ends, Date.UTC(2026, 11, 2, 0, 0)).length, 0, 'NOTAM expiré');
+  console.log('NOTAM réels : OK');
+}

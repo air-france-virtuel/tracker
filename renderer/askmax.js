@@ -95,6 +95,14 @@
     { id: 'vent', k: /\b(vent|wind)\b/, a: (c) => { const m = c.plan && (c.side === 'dep' ? c.plan.metarDep : c.plan.metarArr); const w = wind(m); return w ? (c.side === 'dep' ? 'Au départ : ' : 'À l’arrivée : ') + w + '.' : 'Je n’ai pas le vent dans le plan.'; } },
     { id: 'qnh', k: /\b(qnh|calage|altimetre|pression)/, a: (c) => { const m = c.plan && (c.side === 'dep' ? c.plan.metarDep : c.plan.metarArr); const q = qnh(m); return q ? (c.side === 'dep' ? 'Au départ : ' : 'À ' + (c.plan.destination.icao) + ' : ') + q + '.' + (c.plan.transLevel && c.side !== 'dep' ? ' Niveau de transition ' + fl(c.plan.transLevel) + '.' : '') : 'Je n’ai pas le QNH dans le plan.'; } },
     { id: 'meteo', k: /\b(meteo|metar|quel temps|temps qu il fait|ciel|temperature|pluie|nuage|orage)/, a: (c) => !c.plan ? 'Pas de météo sans plan SimBrief.' : c.side === 'dep' ? meteo(c.plan.metarDep, c.plan.origin.icao) : c.side === 'altn' ? meteo(c.plan.metarAltn, c.plan.alternate && c.plan.alternate.icao) : meteo(c.plan.metarArr, c.plan.destination.icao) },
+    { id: 'fermee', k: /\b(fermee?s?|clsd|closed|notams?|travaux)\b/, a: (c) => {
+      const C = c.closed;
+      if (!C) return c.plan ? 'Je regarde les NOTAM, redemande-moi dans un instant.' : 'Pour les NOTAM, charge d’abord ton plan SimBrief.';
+      const q = c.q, only = mentions(q, c.plan && c.plan.alternate) || /(degagement|alternate)/.test(q) ? 'altn' : mentions(q, c.plan && c.plan.origin) || /(depart|decoll)/.test(q) ? 'dep' : mentions(q, c.plan && c.plan.destination) || /(arriv|atterri)/.test(q) ? 'arr' : null;
+      const one = (x) => !x ? '' : x.list.length ? x.icao + ' : piste' + (x.list.length > 1 ? 's' : '') + ' ' + x.list.map((y) => y.rwy + (y.partial ? ' en partie ou à certaines heures' : '')).join(', ') + ' fermée' + (x.list.length > 1 ? 's' : '') : x.icao + ' : aucune piste fermée';
+      const parts = (only ? [C[only]] : [C.dep, C.arr, C.altn]).filter(Boolean).map(one).filter(Boolean);
+      const live = [C.dep, C.arr, C.altn].some((x) => x && x.source === 'live');
+      return parts.length ? 'D’après les NOTAM ' + (live ? 'en vigueur' : 'du dossier SimBrief') + ', ' + parts.join(' ; ') + '.' : 'Je n’ai reçu aucun NOTAM.'; } },
     { id: 'piste', k: /\b(piste|runway|rwy)/, a: (c) => pisteAnswer(c) },
     { id: 'sid', k: /\bsid\b/, a: (c) => c.plan && c.plan.sid ? 'SID prévue : ' + c.plan.sid + ', ' + rwy(c.plan.origin) + '.' : 'Pas de SID dans le plan.' },
     { id: 'star', k: /\bstar\b|arrivee standard/, a: (c) => c.plan && c.plan.star ? 'STAR prévue : ' + c.plan.star + ', ' + rwy(c.plan.destination) + '.' : 'Pas de STAR dans le plan.' },

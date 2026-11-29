@@ -517,6 +517,22 @@ app.whenReady().then(() => {
   ipcMain.on('max:action', (_e, a) => {
     if (!a || typeof a.type !== 'string') return;
     if (a.type === 'close') { if (maxWin && !maxWin.isDestroyed()) maxWin.close(); return; }
+    // carte de roulage dans la fenêtre de Max : la fenêtre grandit le temps du roulage, puis reprend sa taille
+    if (a.type === 'taxiSize' && maxWin && !maxWin.isDestroyed()) {
+      const { screen } = require('electron');
+      const b = maxWin.getBounds();
+      if (a.on) {
+        if (!maxWin.taxiPrev) maxWin.taxiPrev = b;
+        const wa = screen.getDisplayMatching(b).workArea;
+        const w = Math.min(wa.width - 20, a.big ? 640 : 400), h = Math.min(wa.height - 20, a.big ? 900 : 760);
+        const x = Math.min(Math.max(wa.x, b.x + b.width - w), wa.x + wa.width - w), y = Math.min(Math.max(wa.y, b.y), wa.y + wa.height - h);
+        maxWin.setBounds({ x, y, width: w, height: h });
+      } else if (maxWin.taxiPrev) {
+        const p = maxWin.taxiPrev; maxWin.taxiPrev = null;
+        const n = maxWin.getBounds(); maxWin.setBounds({ x: n.x + n.width - p.width, y: n.y, width: p.width, height: p.height });
+      }
+      return;
+    }
     if (a.type === 'mini' && maxWin && !maxWin.isDestroyed()) { const b = maxWin.getBounds(); maxWin.setBounds({ x: b.x, y: b.y, width: b.width, height: a.on ? 132 : 470 }); }
     send('max:action', a); // la check-list et la voix sont gérées par le tracker principal
   });

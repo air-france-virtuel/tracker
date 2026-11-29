@@ -73,7 +73,8 @@ function pushMax() {
     phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '',
     msg: $('maxSay').textContent, hist: (S.maxHist || []).slice(0, -1).reverse(), muted: !!S.maxMuted,
     prompt: S.maxPrompt ? { text: S.maxPrompt.text, yes: S.maxPrompt.yes, no: S.maxPrompt.no } : null,
-    tod: todLine()
+    tod: todLine(),
+    taxi: taxiForMax()
   });
 }
 // Ligne « avant le TOD » du panneau de Max : distance, temps et heure, ou « TOD atteint »
@@ -123,9 +124,8 @@ async function askMax(q) {
   maxStop();
   if (r.action === 'taxi') {
     maxSays(r.text);
-    try { await afv.showMain(); } catch (e) { /* fenêtre déjà devant */ }
     const atc = !r.park && S.batc && S.batc.kind === r.side && Date.now() - S.batc.at < 40 * 60000 ? S.batc : null;
-    const d = await openTaxi({ side: r.side, park: r.park, atc });
+    const d = await showTaxiMap({ side: r.side, park: r.park, atc });
     if (d) { maxStop(); maxSays(d.ok ? d.say : d.error); }
     return;
   }
@@ -138,6 +138,8 @@ afv.on('max:action', (a) => {
   else if (a.type === 'mute') $('btnMaxMute').click();
   else if (a.type === 'prompt') answerPrompt(a.answer === 'yes');
   else if (a.type === 'listen') maxStop();
+  else if (a.type === 'taxiClose') { S.taxiMax = null; pushMax(); }
+  else if (a.type === 'taxiBig') { S.taxiMax = null; pushMax(); afv.showMain().then(() => { $('taxiModal').hidden = false; S.taxi.vb = null; renderTaxi(); }); }
   else if (a.type === 'ask' && S.maxPrompt && /^\s*(oui|ouais|ok|okay|d.accord|vas-y|go|volontiers|non|pas maintenant|plus tard|non merci)\b/i.test(AskMax.norm(a.q))) answerPrompt(!/^\s*(non|pas maintenant|plus tard)/i.test(AskMax.norm(a.q)));
   else if (a.type === 'ask' && a.voice) { const q = AskMax.fromSpeech(a.q); if (q) askMax(q); else maxSays('Je n’ai pas bien entendu. Tu peux répéter ?'); }
   else if (a.type === 'ask') askMax(a.q);
@@ -2503,27 +2505,38 @@ async function loadTaxi(o) {
   renderTaxi();
   return d;
 }
-function renderTaxi() {
-  const d = S.taxi.data, svg = $('taxiMap');
-  if (!d || !d.ok) { svg.innerHTML = ''; return; }
+// Projection de la carte de roulage (mètres autour du centre de l'aéroport)
+function taxiProj(d) {
   const lat0 = d.center.lat, lon0 = d.center.lon, kx = Math.cos(lat0 * Math.PI / 180) * 111320, ky = 110540;
-  const P = (a, b) => [((b - lon0) * kx).toFixed(1), (-(a - lat0) * ky).toFixed(1)];
-  const r = d.route;
-  if (!S.taxi.vb) {
+  return (a, b) => [((b - lon0) * kx).toFixed(1), (-(a - lat0) * ky).toFixed(1)];
+}
+// Cadrage : le chemin (avec de la marge), sinon tout l'aéroport ; ratio = hauteur / largeur de la carte
+function taxiFit(d, ratio) {
+  const P = taxiProj(d), r = d.route;
+  {
     // cadrage : le chemin (avec de la marge), sinon tout l'aéroport
-    const pts = r ? r.path.map((p) => P(p.lat, p.lon)).concat(d.thr ? [P(d.thr.lat, d.thr.lon)] : []) : d.ways.flatMap((w) => w.g.map((g) => P(g[0], g[1])));
+    const pts = r ? r.path.map((p) => P(p.lat, p.lon)).concat(d.thr ? [P(d.thr.lat, d.thr.lon)] : [], d.park ? [P(d.park.lat, d.park.lon)] : []) : d.ways.flatMap((w) => w.g.map((g) => P(g[0], g[1])));
     const xs = pts.map((p) => +p[0]), ys = pts.map((p) => +p[1]);
     let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     const pad = Math.max(150, (x1 - x0) * 0.12, (y1 - y0) * 0.12);
     x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
-    const ratio = (svg.clientHeight || 600) / (svg.clientWidth || 1000);
     let w = x1 - x0, h = y1 - y0;
     if (h / w < ratio) { const nh = w * ratio; y0 -= (nh - h) / 2; h = nh; } else { const nw = h / ratio; x0 -= (nw - w) / 2; w = nw; }
-    S.taxi.vb = [x0, y0, w, h];
+    return [x0, y0, w, h];
   }
-  const [vx, vy, vw, vh] = S.taxi.vb;
+}
+function renderTaxi() {
+  const d = S.taxi.data, svg = $('taxiMap');
+  if (!d || !d.ok) { svg.innerHTML = ''; return; }
+  if (!S.taxi.vb) S.taxi.vb = taxiFit(d, (svg.clientHeight || 600) / (svg.clientWidth || 1000));
   svg.setAttribute('viewBox', S.taxi.vb.join(' '));
-  const px = vw / (svg.clientWidth || 1000); // mètres par pixel écran
+  svg.innerHTML = taxiMarkup(d, S.taxi.vb, svg.clientWidth || 1000);
+}
+// Dessin de la carte (même dessin dans le tracker et dans la fenêtre de Max par-dessus le simulateur)
+function taxiMarkup(d, vb, widthPx) {
+  const P = taxiProj(d), r = d.route;
+  const [vx, vy, vw, vh] = vb;
+  const px = vw / (widthPx || 1000); // mètres par pixel écran
   const line = (g) => g.map((q, i) => (i ? 'L' : 'M') + P(q[0], q[1]).join(' ')).join('');
   let h = '<rect x="' + vx + '" y="' + vy + '" width="' + vw + '" height="' + vh + '" fill="#EEF2F8"/>';
   for (const w of d.ways.filter((x) => x.k === 'rwy')) h += '<path d="' + line(w.g) + '" stroke="#3B4660" stroke-width="45" fill="none" stroke-linecap="butt"/><path d="' + line(w.g) + '" stroke="#fff" stroke-width="' + Math.max(1, px * 1.2) + '" stroke-dasharray="' + (30) + ' ' + (25) + '" fill="none"/>';
@@ -2551,11 +2564,47 @@ function renderTaxi() {
   if (d.thr) { const [x, y] = P(d.thr.lat, d.thr.lon); h += '<g transform="translate(' + x + ' ' + y + ')"><circle r="' + (fs * 0.9) + '" fill="#C8102E" stroke="#fff" stroke-width="' + (px * 2) + '"/><text y="' + (-fs * 1.4) + '" text-anchor="middle" font-size="' + (fs * 1.25) + '" font-weight="800" fill="#C8102E" paint-order="stroke" stroke="#fff" stroke-width="' + (px * 3) + '">Piste ' + esc(d.rwy) + '</text></g>'; }
   if (r) {
     const [ex, ey] = P(r.end.lat, r.end.lon); h += '<rect x="' + (+ex - fs * 0.6) + '" y="' + (+ey - fs * 0.6) + '" width="' + (fs * 1.2) + '" height="' + (fs * 1.2) + '" fill="#E0A800" stroke="#0A1E4A" stroke-width="' + (px) + '" transform="rotate(45 ' + ex + ' ' + ey + ')"/>';
-    const [sx, sy] = P(r.path[0].lat, r.path[0].lon), hdg = S.lastT && S.lastT.hdg != null ? S.lastT.hdg : 0;
+  }
+  // l'avion : sa position en direct s'il est sur l'aéroport, sinon le début du chemin
+  const live = S.lastT && S.lastT.lat != null && Math.abs(S.lastT.lat - d.center.lat) < 0.06 && Math.abs(S.lastT.lon - d.center.lon) < 0.09;
+  const at = live ? { lat: S.lastT.lat, lon: S.lastT.lon } : r ? r.path[0] : null;
+  if (at) {
+    const [sx, sy] = P(at.lat, at.lon), hdg = S.lastT && S.lastT.hdg != null ? S.lastT.hdg : 0;
     h += '<g transform="translate(' + sx + ' ' + sy + ') rotate(' + hdg + ') scale(' + (fs * 0.35) + ')"><path d="' + PLANE + '" fill="#0A1E4A" stroke="#fff" stroke-width=".7"/></g>';
   }
-  svg.innerHTML = h;
+  return h;
 }
+// Carte de roulage demandée (question à Max ou roulage du contrôle BeyondATC) :
+// dans la fenêtre de Max par-dessus le simulateur (le simu garde le focus), sinon dans le tracker.
+const TAXI_MAX_W = 352, TAXI_MAX_RATIO = 0.78;
+S.taxiMax = null;
+async function showTaxiMap(o) {
+  if (S.store.settings.maxOverlay !== false) {
+    try { await afv.maxOpen(); S.maxWin = true; } catch (e) { /* fenêtre indisponible : carte dans le tracker */ }
+  }
+  if (!S.maxWin) { try { await afv.showMain(); } catch (e) { /* déjà devant */ } return openTaxi(o); }
+  const d = await loadTaxi(o); // calcul (la grande carte du tracker est prête aussi, sans s'ouvrir)
+  S.taxiMax = d && d.ok ? { key: Date.now(), side: S.taxi.side, vb: taxiFit(d, TAXI_MAX_RATIO) } : null;
+  pushMax();
+  return d;
+}
+function taxiForMax() {
+  const d = S.taxi.data, m = S.taxiMax;
+  if (!m || !d || !d.ok) return null;
+  return { key: m.key, title: $('taxiTitle').textContent, sub: $('taxiSub').textContent, vb: m.vb, svg: taxiMarkup(d, [m.vb[0] - m.vb[2], m.vb[1] - m.vb[3], m.vb[2] * 3, m.vb[3] * 3], TAXI_MAX_W * 3) };
+}
+// pendant le roulage : l'avion avance sur la carte de Max ; elle se ferme au décollage ou une fois au parking
+setInterval(() => {
+  const m = S.taxiMax; if (!m) return;
+  const d = S.taxi.data, r = d && d.route, t = S.lastT;
+  let done = false;
+  if (m.side === 'dep' && S.phase != null && S.phase >= 2) done = true;
+  if (m.side === 'arr' && (S.phase === 8 || (r && t && t.lat != null && taxiDist(t, r.end) < 35 && (t.gs || 0) < 2))) done = true;
+  if (!S.flight && Date.now() - m.key > 20 * 60000) done = true;
+  if (done) { S.taxiMax = null; pushMax(); return; }
+  if (S.maxWin) pushMax();
+}, 2000);
+function taxiDist(a, b) { const k = Math.PI / 180, x = (b.lon - a.lon) * Math.cos((a.lat + b.lat) / 2 * k), y = b.lat - a.lat; return Math.sqrt(x * x + y * y) * 111195; }
 async function openTaxi(o) { $('taxiModal').hidden = false; return loadTaxi(o && o.side ? o : { side: 'dep' }); }
 $('btnTaxi').addEventListener('click', () => openTaxi({ side: 'dep' }));
 $('btnTaxiClose').addEventListener('click', () => { $('taxiModal').hidden = true; });
@@ -2582,8 +2631,7 @@ afv.on('batc:taxi', async (t) => {
   S.batc = Object.assign({ at: Date.now() }, t);
   if (!S.plan || S.plan.demo) return;
   if (t.kind === 'dep') S.taxi.saidFlight = S.flight; // pas de deuxième annonce « maison » au roulage
-  try { await afv.showMain(); } catch (e) { /* déjà devant */ }
-  const d = await openTaxi({ side: t.kind, atc: S.batc });
+  const d = await showTaxiMap({ side: t.kind, atc: S.batc });
   if (d) { maxStop(); maxSays(d.ok ? d.say : d.error); }
 });
 // Au roulage, Max annonce une fois le chemin jusqu'à la piste (vol réel, pas en démo)

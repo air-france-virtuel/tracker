@@ -7,6 +7,7 @@
 <style>
 :root{--navy:#0A1E4A;--navy2:#1A3A7C;--red:#C8102E;--ink:#14213D;--muted:#5B667D;--line:#DDE2EC;--bg:#F2F4F8;--gold:#E0A800}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%;background:transparent;font-family:'Segoe UI',system-ui,sans-serif;color:var(--ink);overflow:hidden;user-select:none}
 .win{position:absolute;inset:6px;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgba(10,30,74,.35);overflow:hidden}
 body.mini .win{bottom:auto}
@@ -49,6 +50,16 @@ body.mini .hist,body.mini .ask,body.mini .tod,body.mini .sugg{display:none}
 body.mini .micset{display:none}
 @media (prefers-reduced-motion:reduce){.ask .mic.rec{animation:none}}
 .pr{margin:0 10px 8px;background:#FDECEF;border:1px solid #F2B8C2;border-radius:10px;padding:8px 10px;font-size:12.5px;font-weight:600;color:var(--navy);line-height:1.4;-webkit-app-region:no-drag}
+.tmap{margin:0 10px 8px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--red);border-radius:10px;padding:6px;display:flex;flex-direction:column;min-height:0;flex:1;-webkit-app-region:no-drag}
+.tmap .tt{display:flex;align-items:center;gap:6px;padding:0 2px 5px}
+.tmap .tt div{flex:1;min-width:0}.tmap .tt b{display:block;font-size:12.5px;color:var(--navy)}.tmap .tt span{display:block;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tmap .tt button{flex:none;height:26px;min-width:26px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--navy);cursor:pointer;font:inherit;font-size:11px;font-weight:700;padding:0 7px;display:flex;align-items:center;justify-content:center}
+.tmap .tt button:hover{background:#E6ECF8}
+.tmap svg{width:100%;flex:1;min-height:180px;background:#EEF2F8;border-radius:7px;cursor:grab;touch-action:none}
+.tmap svg:active{cursor:grabbing}
+.tmap .lg{display:flex;flex-wrap:wrap;gap:8px;font-size:10.5px;color:var(--muted);padding:5px 2px 0}.tmap .lg i{display:inline-block;width:10px;height:4px;border-radius:2px;margin-right:4px;vertical-align:middle}
+body.taxi .hist,body.taxi .sugg{display:none}
+body.mini .tmap{display:none}
 .blink{animation:bl 4s infinite}@keyframes bl{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
 </style>
 </head>
@@ -62,6 +73,11 @@ body.mini .micset{display:none}
   <div class="say" id="say"><div class="bub" id="msg">Salut commandant ! Je reste par-dessus le simulateur pendant tout le vol.</div></div>
   <div class="pr" id="pr" hidden><div id="prT"></div><div class="micbt"><button type="button" id="prY">Oui</button><button type="button" id="prN">Plus tard</button></div></div>
   <div class="tod" id="tod" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h9l9 12"/><path d="M17 18h4v-4"/></svg><div><div class="k">AVANT LE TOD</div><div class="v" id="todV"></div></div></div>
+  <div class="tmap" id="tmap" hidden>
+    <div class="tt"><div><b id="tmT">Carte de roulage</b><span id="tmS"></span></div><button type="button" id="tmBig" title="Agrandir la fenêtre" aria-label="Agrandir la carte" aria-pressed="false">⤢</button><button type="button" id="tmTr" title="Ouvrir la grande carte dans le tracker">Tracker</button><button type="button" id="tmX" title="Fermer la carte" aria-label="Fermer la carte">✕</button></div>
+    <svg id="tmSvg" viewBox="0 0 1000 780" role="img" aria-label="Carte de roulage avec ton chemin"></svg>
+    <div class="lg"><span><i style="background:#C8102E"></i>Ton chemin</span><span><i style="background:#3B4660"></i>Pistes</span><span><i style="background:#C9D2E3"></i>Taxiways</span><span>Molette : zoom · glisser : déplacer</span></div>
+  </div>
   <div class="hist" id="hist"></div>
   <form class="ask" id="ask" autocomplete="off"><button type="button" class="mic" id="mic" title="Parler à Max au micro" aria-label="Parler à Max au micro" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><input id="askIn" maxlength="160" placeholder="Pose ta question : TOD, carburant, météo…" aria-label="Question à Max"><button type="submit" aria-label="Envoyer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button></form>
   <div class="sugg" id="sugg"><button type="button" data-q="Combien de temps avant le TOD ?">TOD</button><button type="button" data-q="Combien de temps reste-t-il ?">Temps restant</button><button type="button" data-q="Combien de carburant ?">Carburant</button><button type="button" data-q="Météo à l’arrivée">Météo arrivée</button><button type="button" data-q="Prochain point">Prochain point</button></div>

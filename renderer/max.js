@@ -23,13 +23,41 @@ afv.on('max:data', (d) => {
   const tod = d.tod;
   $('tod').hidden = !tod;
   if (tod) { $('tod').classList.toggle('now', !!tod.now); $('todV').textContent = tod.text; }
+  taxiShow(d.taxi);
 });
+// ---------- carte de roulage (chemin tracé par le tracker, l'avion avance en direct) ----------
+let tm = null; let tmBig = false;
+function taxiShow(t) {
+  if (!t) { if (tm) { tm = null; $('tmap').hidden = true; document.body.classList.remove('taxi'); afv.maxAction({ type: 'taxiSize', on: false }); } return; }
+  if (!tm || tm.key !== t.key) { tm = { key: t.key, vb: t.vb.slice() }; $('tmap').hidden = false; document.body.classList.add('taxi'); afv.maxAction({ type: 'taxiSize', on: true, big: tmBig }); }
+  $('tmT').textContent = t.title || 'Carte de roulage'; $('tmS').textContent = t.sub || '';
+  const svg = $('tmSvg');
+  svg.innerHTML = t.svg; // dessin fait par le tracker (données OpenStreetMap, textes échappés)
+  svg.setAttribute('viewBox', tm.vb.join(' '));
+}
+(function () {
+  const svg = $('tmSvg');
+  const toMap = (ev) => { const r = svg.getBoundingClientRect(), v = tm.vb; return [v[0] + ((ev.clientX - r.left) / r.width) * v[2], v[1] + ((ev.clientY - r.top) / r.height) * v[3]]; };
+  svg.addEventListener('wheel', (ev) => {
+    if (!tm) return; ev.preventDefault();
+    const [mx, my] = toMap(ev), v = tm.vb, f = ev.deltaY > 0 ? 1.25 : 0.8;
+    const w = Math.min(12000, Math.max(150, v[2] * f)), h = w * (v[3] / v[2]);
+    tm.vb = [mx - (mx - v[0]) * (w / v[2]), my - (my - v[1]) * (h / v[3]), w, h]; svg.setAttribute('viewBox', tm.vb.join(' '));
+  }, { passive: false });
+  let drag = null;
+  svg.addEventListener('pointerdown', (ev) => { if (!tm) return; drag = { x: ev.clientX, y: ev.clientY, vb: tm.vb.slice() }; svg.setPointerCapture(ev.pointerId); });
+  svg.addEventListener('pointermove', (ev) => { if (!drag || !tm) return; const r = svg.getBoundingClientRect(); tm.vb = [drag.vb[0] - ((ev.clientX - drag.x) / r.width) * drag.vb[2], drag.vb[1] - ((ev.clientY - drag.y) / r.height) * drag.vb[3], drag.vb[2], drag.vb[3]]; svg.setAttribute('viewBox', tm.vb.join(' ')); });
+  svg.addEventListener('pointerup', () => { drag = null; });
+})();
+$('tmX').addEventListener('click', () => afv.maxAction({ type: 'taxiClose' }));
+$('tmTr').addEventListener('click', () => afv.maxAction({ type: 'taxiBig' }));
+$('tmBig').addEventListener('click', () => { tmBig = !tmBig; $('tmBig').setAttribute('aria-pressed', String(tmBig)); afv.maxAction({ type: 'taxiSize', on: true, big: tmBig }); });
 $('ask').addEventListener('submit', (e) => { e.preventDefault(); const q = $('askIn').value.trim(); if (q) { afv.maxAction({ type: 'ask', q: q.slice(0, 160) }); $('askIn').value = ''; } });
 $('prY').addEventListener('click', () => afv.maxAction({ type: 'prompt', answer: 'yes' }));
 $('prN').addEventListener('click', () => afv.maxAction({ type: 'prompt', answer: 'no' }));
 $('mute').addEventListener('click', () => afv.maxAction({ type: 'mute' }));
 $('close').addEventListener('click', () => afv.maxAction({ type: 'close' }));
-$('mini').addEventListener('click', () => { mini = !mini; document.body.classList.toggle('mini', mini); $('mini').setAttribute('aria-pressed', String(mini)); afv.maxAction({ type: 'mini', on: mini }); });
+$('mini').addEventListener('click', () => { mini = !mini; document.body.classList.toggle('mini', mini); $('mini').setAttribute('aria-pressed', String(mini)); afv.maxAction({ type: 'mini', on: mini }); if (!mini && tm) afv.maxAction({ type: 'taxiSize', on: true, big: tmBig }); });
 // ---------- micro : on clique, on parle, Max répond ----------
 const PH = $('askIn').placeholder;
 let mic = null; let micBusy = false;

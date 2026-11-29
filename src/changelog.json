@@ -58,9 +58,10 @@
       "Panneau de Max aux couleurs du tracker, avec de nouvelles icônes.",
       "Nouvelles icônes dessinées pour tous les succès.",
       "Demande à Max « à quelle heure je dois décoller ? » ou « à quelle heure on atterrit ? » : il te donne l’heure de départ du parking et de décollage, l’heure d’atterrissage et d’arrivée au parking (vol pris dans le Planning du jour, sinon ton plan SimBrief), le temps qu’il reste, et en vol si tu seras à l’heure",
-      "Demande ton roulage à Max (« quel roulage ? », « par où je passe pour aller à la piste ? », « roulage vers le parking F23 ») : il ouvre la carte de roulage avec le chemin tracé et te dit les taxiways à prendre",
+      "Demande ton roulage à Max (« quel roulage ? », « par où je passe pour aller à la piste ? », « roulage vers le parking F23 ») : il affiche la carte de roulage avec le chemin tracé et te dit les taxiways à prendre",
       "Carte de roulage à l’arrivée : après l’atterrissage, le chemin depuis ta position jusqu’à ta place de parking ou ta porte (dis-lui ta place, sinon il t’emmène vers le parking le plus central)",
-      "Synchro avec BeyondATC : quand le contrôle te donne ton roulage (« taxi to holding point R1, runway 26R, via G4, G, GE6… » ou « taxi to Stand 30 via M, F, A2 »), Max ouvre la carte de roulage avec exactement ce chemin tracé, te le répète en français et te signale les pistes à traverser. Le tracker lit seulement le journal de BeyondATC sur ton PC. Réglages › « Synchroniser Max avec BeyondATC » pour la désactiver"
+      "Synchro avec BeyondATC : quand le contrôle te donne ton roulage (« taxi to holding point R1, runway 26R, via G4, G, GE6… » ou « taxi to Stand 30 via M, F, A2 »), Max affiche la carte de roulage avec exactement ce chemin tracé, te le répète en français et te signale les pistes à traverser. Le tracker lit seulement le journal de BeyondATC sur ton PC. Réglages › « Synchroniser Max avec BeyondATC » pour la désactiver",
+      "La carte de roulage s’affiche dans la fenêtre de Max par-dessus le simulateur (le simu garde la main) : ton avion y avance en direct, molette pour zoomer, bouton pour agrandir la fenêtre ou ouvrir la grande carte dans le tracker. Elle se ferme toute seule au décollage ou une fois au parking"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",
@@ -90,7 +91,8 @@
       "Navlog : l’aéroport d’arrivée affiche son altitude réelle (et non une altitude de procédure comme 2 500 ft)",
       "Micro : Max comprend mieux les mots d’aviation mal entendus (« cosse standard » ou « code index » → cost index, « T O D » → TOD, « Q N H » → QNH, « métar » → METAR)",
       "Max comprend les questions sur l’altitude de croisière (« altitude de croisière ? », « croisière », « on monte jusqu’où ? ») et donne le niveau prévu par SimBrief et les paliers, au lieu de l’altitude actuelle",
-      "Max te conseille clairement une piste, au départ comme à l’arrivée (« Je te conseille la piste 27L pour décoller de LFPG… », « …la 04R pour atterrir à LFMN ») : sans précision, au sol il parle du départ, en vol de l’arrivée, et va chercher les pistes en service s’il ne les a pas encore"
+      "Max te conseille clairement une piste, au départ comme à l’arrivée (« Je te conseille la piste 27L pour décoller de LFPG… », « …la 04R pour atterrir à LFMN ») : sans précision, au sol il parle du départ, en vol de l’arrivée, et va chercher les pistes en service s’il ne les a pas encore",
+      "Fenêtre de Max : l’encart « Avant le TOD » ne s’affiche plus vide au sol"
     ]
   },
   {

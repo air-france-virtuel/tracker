@@ -42,6 +42,6 @@ console.log('CARTE DE ROULAGE : TOUS LES TESTS PASSENT');
   assert.ok(Math.abs(exact.lengthM - r14.lengthM) < 50, 'même chemin que le plus court');
   assert.ok(/^Roulage donné par le contrôle : via P50, P55.*S11 jusqu’au point d’arrêt de la piste 14R/.test(R.sentence(exact, '14R')), R.sentence(exact, '14R'));
   const odd = R.routeVia(d, start, { via: ['P50', 'ZZ9', 'M11', 'S11'], thr });
-  assert.ok(odd.ok && odd.missing[0] === 'ZZ9' && /ZZ9 n’est pas sur le plan/.test(R.sentence(odd, '14R')));
+  assert.ok(odd.ok && odd.missing[0] === 'ZZ9' && !/OpenStreetMap/.test(R.sentence(odd, '14R')), 'pas de remarque sur le plan OpenStreetMap');
   console.log('roulage du contrôle : OK');
 }

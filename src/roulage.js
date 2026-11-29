@@ -232,8 +232,7 @@ function sentence(r, rwy) {
     const to = r.park ? (r.park.gate ? 'à la porte ' : 'au parking ') + r.park.ref : r.holding ? 'au point d’arrêt ' + (r.holding !== 'point d’arrêt' ? r.holding + ' ' : '') + 'de la piste ' + rwy : 'à la piste ' + rwy;
     return 'Roulage donné par le contrôle : via ' + r.legs.join(', ') + ' jusqu’' + to + '. Je te l’ai tracé sur la carte, environ ' + (r.lengthM >= 1000 ? (r.lengthM / 1000).toFixed(1).replace('.', ',') + ' km' : r.lengthM + ' m') + '.' +
       (r.crossings.length ? ' Attention : tu traverses ' + r.crossings.join(', ') + ', attends l’autorisation.' : '') +
-      (r.missing && r.missing.length ? ' ' + r.missing.join(', ') + (r.missing.length > 1 ? ' ne sont' : ' n’est') + ' pas sur le plan OpenStreetMap.' : '') +
-      (r.approx ? ' Le plan OpenStreetMap ne colle pas partout aux noms du contrôle : suis la signalisation au sol.' : '');
+      ''; // (taxiways absents du plan OpenStreetMap : plus signalés, à la demande de la direction)
   }
   const via = r.legs.length ? 'Roule via ' + r.legs.join(', ') : 'Roule tout droit';
   const len = r.lengthM >= 1000 ? (r.lengthM / 1000).toFixed(1).replace('.', ',') + ' km' : r.lengthM + ' m';

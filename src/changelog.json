@@ -119,7 +119,8 @@
       "Simulateur fermé ou revenu au menu pendant un vol : le tracker ne te montre plus « en vol ». Le vol passe en pause (tu disparais de « Pilotes en vol »), Max te demande si tu veux l’arrêter, et il reprend tout seul si tu relances le simulateur",
       "Fin du vol à la porte : le tracker voit maintenant le frein de parking du Fenix A320. Le vol se termine aussi si l’avion reste immobile 3 minutes après l’atterrissage, ou si tu éteins le simulateur une fois arrivé (avant, il restait « en vol »)",
       "Max dit « METAR » au lieu de « météo » (« METAR de LFPG : vent du 270… »), prononcé « métar »",
-      "Au début du roulage, quand Max annonce le chemin jusqu’à la piste, la carte de roulage s’affiche aussi dans sa fenêtre par-dessus le simulateur (avant, il le disait seulement)"
+      "Au début du roulage, quand Max annonce le chemin jusqu’à la piste, la carte de roulage s’affiche aussi dans sa fenêtre par-dessus le simulateur (avant, il le disait seulement)",
+      "Roulage du contrôle : Max ne dit plus qu’un taxiway « n’est pas sur le plan OpenStreetMap »"
     ]
   },
   {

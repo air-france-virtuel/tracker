@@ -58,7 +58,7 @@
       "Panneau de Max aux couleurs du tracker, avec de nouvelles icônes.",
       "Nouvelles icônes dessinées pour tous les succès.",
       "Max donne les procédures de la piste en service : au départ la SID, à l'arrivée la STAR et l'approche (ILS de préférence). Si la piste en service n'est pas celle de ton plan SimBrief (par exemple 26R au lieu de 27L), il cherche dans la base de navigation du simulateur la procédure de cette piste qui rejoint ta route au même point. Elles s'affichent aussi dans « Pistes en service »",
-      "Max te conseille un gate à l'arrivée : il lit les postes de stationnement de l'aéroport dans la scène du simulateur et te propose ceux d'Air France, à la taille de ton avion (A320 ou 777). Demande-lui « à quel gate je vais ? ». Les gates s'affichent aussi dans « Pistes en service »"
+      "Max te conseille un gate à l'arrivée : il lit les postes de stationnement de l'aéroport dans la scène du simulateur et te propose ceux prévus pour ton type d'avion (gates moyens pour l'A320, gros-porteurs pour le 777), toutes compagnies. Demande-lui « à quel gate je vais ? ». Les gates s'affichent aussi dans « Pistes en service »"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

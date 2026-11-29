@@ -176,15 +176,16 @@ function needRadius(aircraft) {
   if (/A321|A32|A31|A20N|A21N|B73|B38|B39|E19|E29|CS3|BCS/.test(a)) return 17.5;
   return 17.5;
 }
-// Gates conseillés : postes « gate » assez grands, ceux de la compagnie (AFR / AF) d'abord, les plus justes en taille
-function pickGates(list, aircraft, airlines) {
-  const want = (airlines || ['AFR', 'AF']).map((x) => x.toUpperCase());
+// Gates conseillés : postes « gate » faits pour ce type d'avion (toutes compagnies), les plus justes en taille
+function pickGates(list, aircraft) {
   const need = needRadius(aircraft);
+  const heavy = need >= 30;
   const gates = (list || []).filter((p) => [8, 9, 10, 15].includes(p.type) && p.radius >= need);
-  const mine = gates.filter((p) => p.airlines.some((a) => want.includes(a)));
-  const pool = mine.length ? mine : gates.filter((p) => !p.airlines.length);
+  // A320 : gates moyens d'abord (pas un poste de gros-porteur) ; 777 : gates gros-porteurs
+  const pref = gates.filter((p) => (heavy ? p.type === 10 : p.type === 9 || p.type === 8) && p.radius <= need * (heavy ? 1.6 : 1.7));
+  const pool = pref.length ? pref : gates;
   const best = pool.slice().sort((a, b) => a.radius - b.radius || a.label.localeCompare(b.label, 'fr', { numeric: true })).slice(0, 3);
-  return { gates: best.map((p) => p.label), company: mine.length > 0, anyAirlineData: list.some((p) => p.airlines.length > 0), need };
+  return { gates: best.map((p) => p.label), need, heavy };
 }
 
 module.exports = { pickGates, needRadius, parkingLabel, defineParking, readParking, PARK_DEF, pickSid, pickStar, pickApproach, exitFixOf, entryFixOf, normRwy, rwyName, defineFacility, readProcedures, FAC_DEF };

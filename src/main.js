@@ -663,7 +663,7 @@ app.whenReady().then(() => {
       return pick ? Object.assign({ ok: true, rwy: procs.normRwy(rwy), planned: plan.sid || '' }, pick) : { ok: false, error: 'aucune SID de la ' + rwy + ' vers ' + (exitFix || 'ta route'), exitFix };
     } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
   });
-  // gates conseillés à l'arrivée (postes de la compagnie Air France dans la scène, à la taille de l'avion)
+  // gates conseillés à l'arrivée (postes de la scène faits pour ce type d'avion, toutes compagnies)
   ipcMain.handle('gate:for', async (_e, icao, aircraft) => {
     const procs = require('./procedures');
     if (!icao) return { ok: false, error: 'plan' };

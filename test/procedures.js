@@ -60,18 +60,16 @@ P.readProcedures(h, 'lfpg', 77, 2000).then((all) => {
   assert.ok(/MERL1E/.test(answer('quelle STAR ?', ca).text));
   assert.ok(/Approche RNAV 22L à LFMN/.test(answer('quelle approche ?', ca).text));
 
-  // gates : postes Air France à la taille de l'avion
+  // gates : postes faits pour le type d'avion, toutes compagnies
   const parks = [
     { type: 9, label: 'Gate E12', radius: 20, airlines: ['AFR'] }, { type: 10, label: 'Gate E30', radius: 36, airlines: ['AFR', 'KLM'] },
-    { type: 9, label: 'Gate F21', radius: 19, airlines: ['AFR'] }, { type: 9, label: 'Gate A5', radius: 20, airlines: ['EZY'] },
-    { type: 9, label: 'Gate B2', radius: 20, airlines: [] }, { type: 5, label: 'Parking 101', radius: 40, airlines: ['AFR'] }];
-  assert.deepStrictEqual(P.pickGates(parks, 'A320').gates, ['Gate F21', 'Gate E12', 'Gate E30']);
-  assert.deepStrictEqual(P.pickGates(parks, 'B77W').gates, ['Gate E30']);
-  const noAf = P.pickGates(parks.filter((p) => !p.airlines.includes('AFR')), 'A320');
-  assert.ok(!noAf.company && noAf.gates[0] === 'Gate B2');
+    { type: 9, label: 'Gate F21', radius: 19, airlines: [] }, { type: 9, label: 'Gate A5', radius: 18.5, airlines: ['EZY'] },
+    { type: 10, label: 'Gate M40', radius: 40, airlines: [] }, { type: 9, label: 'Gate B2', radius: 15, airlines: [] }, { type: 5, label: 'Parking 101', radius: 40, airlines: [] }];
+  assert.deepStrictEqual(P.pickGates(parks, 'A320').gates, ['Gate A5', 'Gate F21', 'Gate E12']);
+  assert.deepStrictEqual(P.pickGates(parks, 'B77W').gates, ['Gate E30', 'Gate M40']);
   assert.strictEqual(P.parkingLabel(16, 34, 0), 'Gate E34');
-  const gc = { plan: { destination: { icao: 'LFPG' }, origin: { icao: 'LFMN' } }, pistes: { gates: Object.assign({ ok: true }, P.pickGates(parks, 'A320')) } };
-  assert.ok(/postes Air France.*Gate F21, Gate E12 ou Gate E30/.test(answer('à quel gate je dois aller ?', gc).text), answer('à quel gate je dois aller ?', gc).text);
+  const gc = { plan: { destination: { icao: 'LFPG' }, origin: { icao: 'LFMN' } }, pistes: { gates: Object.assign({ ok: true }, P.pickGates(parks, 'B77W')) } };
+  assert.ok(/LFPG, gates prévus pour ton avion \(gros-porteur\) : Gate E30 ou Gate M40/.test(answer('à quel gate je dois aller ?', gc).text), answer('à quel gate je dois aller ?', gc).text);
   assert.ok(/Lance le simulateur/.test(answer('où je me gare ?', { plan: gc.plan, pistes: { gates: { ok: false, error: 'simulateur non connecté' } } }).text));
 
   // Max : piste en service + SID

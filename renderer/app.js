@@ -462,7 +462,7 @@ function pisteLine(d, label) {
 function pistesHtml() {
   const P = S.pistes;
   if (!P) return '<div class="muted small">Recherche des pistes en service…</div>';
-  return pisteLine(P.dep, 'Départ') + pisteLine(P.arr, 'Arrivée') + (P.gates && P.gates.ok ? '<div class="small">Gate' + (P.gates.gates.length > 1 ? 's' : '') + (P.gates.company ? ' Air France' : '') + ' : <b>' + esc(P.gates.gates.join(', ')) + '</b></div>' : '') + '<div class="small muted">Mis à jour à ' + hLocal(P.at) + ' · <button class="linkbtn" data-pistes-refresh>Actualiser</button></div>';
+  return pisteLine(P.dep, 'Départ') + pisteLine(P.arr, 'Arrivée') + (P.gates && P.gates.ok ? '<div class="small">Gate' + (P.gates.gates.length > 1 ? 's' : '') + (P.gates.heavy ? ' gros-porteur' : '') + ' : <b>' + esc(P.gates.gates.join(', ')) + '</b></div>' : '') + '<div class="small muted">Mis à jour à ' + hLocal(P.at) + ' · <button class="linkbtn" data-pistes-refresh>Actualiser</button></div>';
 }
 // SID pour la piste de départ en service (lue dans le simulateur) : Max la donne avec la piste
 async function refreshSid() {

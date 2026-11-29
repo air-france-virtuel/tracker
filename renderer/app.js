@@ -2906,7 +2906,9 @@ setInterval(async () => {
   const i = taxiInfo(); if (!i || !i.pos || !i.rwy) return;
   if (S.taxi.saidFlight === S.flight) return; // une fois par vol
   S.taxi.saidFlight = S.flight;
-  try { const d = await afv.getRoulage(i.ap, i.rwy, i.pos); if (d && d.ok && d.route) { S.taxi.data = d; S.taxi.vb = null; maxSays(d.say); } } catch (e) { /* plan de l'aéroport indisponible */ }
+  if (S.taxiMax && S.taxiMax.side === 'dep') return; // carte déjà affichée (repoussage ou roulage du contrôle)
+  // la carte s'affiche dans la fenêtre de Max (par-dessus le simu), avec le chemin annoncé
+  try { const d = await showTaxiMap({ side: 'dep', atc: S.batc && S.batc.kind === 'dep' && Date.now() - S.batc.at < 40 * 60000 ? S.batc : null }); if (d && d.ok && d.route) maxSays(d.say); } catch (e) { /* plan de l'aéroport indisponible */ }
 }, 4000);
 
 // ---------------- fond d'écran ----------------

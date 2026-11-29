@@ -75,6 +75,7 @@ function parseOfp(j) {
     destination: { icao: str(d.icao_code), name: str(d.name), lat: num(d.pos_lat), lon: num(d.pos_long), elev: num(d.elevation), rwy: str(d.plan_rwy), notams: notamsFor(j, str(d.icao_code).toUpperCase(), 'destination') },
     cruiseAlt: num(g.initial_altitude),
     stepString: str(g.stepclimb_string),
+    generatedAt: num((j.params || {}).time_generated) ? num((j.params || {}).time_generated) * 1000 : null,
     route: str(g.route),
     distanceNm: num(g.air_distance) || num(g.route_distance),
     eteSec: num((j.times || {}).est_time_enroute),

@@ -656,6 +656,17 @@ $('btnStop').addEventListener('click', async () => {
   $('flightSub').textContent = 'Prépare ton vol pour commencer';
   renderPlan(); renderAircraftSelect();
 });
+// Bouton « Lancer MSFS » : Microsoft Flight Simulator 2024 par Steam ou le Microsoft Store
+async function launchSim(btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Lancement…'; }
+  const r = await afv.launchSim();
+  if (r.already) maxSays('Le simulateur est déjà lancé.');
+  else if (r.ok) maxSays('Je lance Microsoft Flight Simulator 2024' + (r.via === 'steam' ? ' par Steam' : '') + '. Charge ton vol à la porte, le tracker se connecte tout seul.');
+  else maxSays(r.error || 'Je n’arrive pas à lancer le simulateur.');
+  if (btn) setTimeout(() => { btn.disabled = false; btn.textContent = '▶ Lancer MSFS'; }, 20000);
+}
+$('btnLaunchSim').addEventListener('click', (e) => launchSim(e.currentTarget));
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-launchsim]'); if (b) launchSim(b); });
 // Simulateur fermé ou revenu au menu pendant le vol : vol en pause, Max demande s'il faut l'arrêter
 S.paused = false;
 afv.on('flight:paused', (d) => {
@@ -700,6 +711,8 @@ afv.on('sim:status', (s) => setSim(s.connected, s.simulator));
 function setSim(ok, name) {
   S.simOk = ok;
   $('simState').classList.toggle('ok', ok);
+  const ls = $('btnLaunchSim'); if (ls) ls.hidden = ok;
+  try { if (S.gen && S.gen.flight) renderPlanning(); } catch (e) { /* planning pas encore prêt */ }
   $('simText').textContent = ok ? 'Simulateur connecté' + (name ? ' (' + name + ')' : '') : 'Simulateur non connecté';
 }
 afv.on('flight:tick', (d) => {
@@ -854,6 +867,28 @@ async function offerNextLeg(rep) {
 }
 // Prépare le vol suivant : si le plan est déjà fait sur SimBrief, Max le charge tout de suite ; sinon il ouvre
 // SimBrief déjà rempli et charge le plan tout seul dès que le pilote a cliqué sur « Generate Flight ».
+// Plan SimBrief généré pour le vol f : le tracker le détecte tout seul (toutes les 15 s pendant 20 min,
+// et dès que tu reviens dans le tracker). Seul un plan du bon trajet, généré après l'ouverture de SimBrief, est pris.
+function watchSimbrief(f, num, since) {
+  clearInterval(S.nextPoll);
+  S.sbWatch = { f, num, since: since || Date.now(), until: Date.now() + 20 * 60000 };
+  S.nextPoll = setInterval(checkSimbrief, 15000);
+}
+async function checkSimbrief() {
+  const w = S.sbWatch; if (!w || S.sbBusy) return;
+  if (S.flight || Date.now() > w.until) { clearInterval(S.nextPoll); S.sbWatch = null; return; }
+  S.sbBusy = true;
+  try {
+    const p = await afv.loadSimbrief();
+    if (samePlan(p, w.f) && (!p.generatedAt || p.generatedAt >= w.since - 120000)) {
+      clearInterval(S.nextPoll); S.sbWatch = null;
+      S.plan = p; renderPlan(); renderMissionHint(); renderDayNext(); try { renderPlanning(); } catch (e) { /* rien */ }
+      maxSays('Plan ' + (w.num || '') + ' ' + w.f.from + ' → ' + w.f.to + ' reçu de SimBrief et chargé dans le tracker' + (p.fuelPlanKg ? ', carburant prévu ' + Math.round(p.fuelPlanKg).toLocaleString('fr-FR') + ' kilos' : '') + '.');
+    }
+  } catch (e) { /* pas encore de plan ou SimBrief injoignable */ } finally { S.sbBusy = false; }
+}
+window.addEventListener('focus', () => { if (S.sbWatch) checkSimbrief(); });
+document.addEventListener('click', (e) => { const a = e.target.closest('[data-daysb]'); if (a && S.gen && S.gen.flight) { watchSimbrief(S.gen.flight, S.gen.flight.number); maxSays('Je surveille SimBrief : dès que tu as cliqué sur « Generate Flight », je charge le plan tout seul.'); } });
 async function loadNextPlan(f, num) {
   clearInterval(S.nextPoll);
   const tryLoad = async () => { try { const p = await afv.loadSimbrief(); if (samePlan(p, f)) { S.plan = p; renderPlan(); renderMissionHint(); renderDayNext(); return true; } } catch (e) { /* pas encore de plan ou SimBrief injoignable */ } return false; };
@@ -861,11 +896,7 @@ async function loadNextPlan(f, num) {
   if (await tryLoad()) { done(); return; }
   window.open(planSimbrief(f), '_blank');
   maxSays('J’ouvre SimBrief avec le vol ' + num + ' déjà rempli. Clique sur « Generate Flight » en bas de la page : je charge le plan tout seul dès qu’il est prêt.');
-  const until = Date.now() + 20 * 60000;
-  S.nextPoll = setInterval(async () => {
-    if (S.flight || Date.now() > until) { clearInterval(S.nextPoll); return; }
-    if (await tryLoad()) { clearInterval(S.nextPoll); done(); }
-  }, 15000);
+  watchSimbrief(f, num);
 }
 afv.on('fleet:changed', (f) => { S.store.fleet = f; renderFleet(); renderAircraftSelect(); });
 
@@ -1700,9 +1731,9 @@ function renderPlanning() {
       (S.gen.day ? '<div class="gen-legs-list">' + S.gen.day.map((l, i) => { const st = l.doneAt ? 'done' : l.key === g.key && !done ? 'next' : ''; return '<div class="gl ' + st + '"><span class="i">' + (l.doneAt ? '✓' : i + 1) + '</span><b>' + esc(l.number) + '</b> ' + esc(l.from) + ' → ' + esc(l.to) + '<span class="muted small">' + hhZ(l.depEst) + ' – ' + hhZ(l.arrEst) + ' · ' + hm(l.blockMin) + '</span><span class="pst ' + (st === 'done' ? 'arrive' : st === 'next' ? 'en-vol' : '') + '">' + (st === 'done' ? 'Fait' : st === 'next' ? 'En cours' : 'À faire') + '</span></div>'; }).join('') + '</div>' : '') +
       (done ? '<div class="day-guide"><b>Bravo commandant !</b> ' + esc(g.reg || 'L’avion') + ' est maintenant à ' + esc(g.to) + '. Choisis ton prochain vol ci-dessous, au départ de ' + esc(g.to) + '.</div>'
         : '<ol class="dg-steps">' +
-        '<li class="ok-' + (planOk ? 1 : 0) + '"><span class="n">1</span><div><b>Prépare le vol dans SimBrief</b><div class="muted small">Le formulaire s’ouvre déjà rempli (LAT, ' + esc(g.reg || '') + ') : clique sur « Generate Flight ».</div></div><a class="btn small red" href="' + esc(planSimbrief(g)) + '" target="_blank" rel="noopener">Ouvrir SimBrief</a></li>' +
-        '<li class="ok-' + (planOk ? 1 : 0) + '"><span class="n">2</span><div><b>Charge le plan dans le tracker</b><div class="muted small">' + (planOk ? '✓ Plan ' + esc(g.from) + ' → ' + esc(g.to) + ' chargé.' : S.plan2.dayErr ? '<span style="color:var(--red)">' + esc(S.plan2.dayErr) + '</span>' : S.plan && S.plan.origin ? '<span style="color:var(--red)">Le plan chargé est ' + esc(S.plan.origin.icao) + ' → ' + esc(S.plan.destination.icao) + '.</span>' : 'Le tracker récupère le plan que tu viens de générer.') + '</div></div><button class="btn small ' + (planOk ? 'ghost' : 'red') + '" data-dayload>' + (planOk ? 'Recharger' : 'Charger le plan') + '</button></li>' +
-        '<li class="ok-' + (launched ? 1 : 0) + '"><span class="n">3</span><div><b>Lance le vol</b><div class="muted small">' + (launched ? '✓ Vol lancé : le tracker suit ' + esc(g.number) + ' ' + esc(g.from) + ' → ' + esc(g.to) + '.' : 'Dans MSFS, place ' + esc(g.reg || 'ton avion') + ' à ' + esc(g.from) + ' et pars vers ' + hhZ(g.depEst) + ' pour être à l’heure (15 min de marge à l’arrivée).') + '</div></div><button class="btn small ' + (planOk && !launched ? 'red' : 'ghost') + '" data-daygo>' + (launched ? 'Voir le vol' : 'Aller au tracker') + '</button></li></ol>');
+        '<li class="ok-' + (planOk ? 1 : 0) + '"><span class="n">1</span><div><b>Prépare le vol dans SimBrief</b><div class="muted small">Le formulaire s’ouvre déjà rempli (LAT, ' + esc(g.reg || '') + ') : clique sur « Generate Flight ».</div></div><a class="btn small red" data-daysb href="' + esc(planSimbrief(g)) + '" target="_blank" rel="noopener">Ouvrir SimBrief</a></li>' +
+        '<li class="ok-' + (planOk ? 1 : 0) + '"><span class="n">2</span><div><b>Charge le plan dans le tracker</b><div class="muted small">' + (planOk ? '✓ Plan ' + esc(g.from) + ' → ' + esc(g.to) + ' chargé.' : S.plan2.dayErr ? '<span style="color:var(--red)">' + esc(S.plan2.dayErr) + '</span>' : S.plan && S.plan.origin ? '<span style="color:var(--red)">Le plan chargé est ' + esc(S.plan.origin.icao) + ' → ' + esc(S.plan.destination.icao) + '.</span>' : (S.sbWatch ? '⏳ J’attends ton plan : clique sur « Generate Flight » dans SimBrief, il arrive tout seul.' : 'Le tracker récupère le plan que tu viens de générer.')) + '</div></div><button class="btn small ' + (planOk ? 'ghost' : 'red') + '" data-dayload>' + (planOk ? 'Recharger' : 'Charger le plan') + '</button></li>' +
+        '<li class="ok-' + (launched ? 1 : 0) + '"><span class="n">3</span><div><b>Lance le vol</b><div class="muted small">' + (launched ? '✓ Vol lancé : le tracker suit ' + esc(g.number) + ' ' + esc(g.from) + ' → ' + esc(g.to) + '.' : 'Dans MSFS, place ' + esc(g.reg || 'ton avion') + ' à ' + esc(g.from) + ' et pars vers ' + hhZ(g.depEst) + ' pour être à l’heure (15 min de marge à l’arrivée).') + '</div></div><span class="row">' + (launched || S.simOk ? '' : '<button class="btn small ghost" data-launchsim>▶ Lancer MSFS</button>') + '<button class="btn small ' + (planOk && !launched ? 'red' : 'ghost') + '" data-daygo>' + (launched ? 'Voir le vol' : 'Aller au tracker') + '</button></span></li></ol>');
   }
   if (g && !g.doneAt) { $('genList').innerHTML = '<p class="muted small" style="margin-top:16px">' + (S.gen.day ? 'Ta journée est en cours.' : 'Ton vol est prévu.') + ' Pour en choisir un autre, clique d’abord sur « ' + (S.gen.day ? 'Annuler la journée' : 'Annuler ce vol') + ' ».</p>'; return; }
   if (S.gen.mode === 'jour') { renderGenDay(cur, from); return; }

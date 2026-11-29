@@ -1,7 +1,7 @@
 'use strict';
 // Max aux commandes du FCU du Fenix A320 : paliers de montée et descente, pilote automatique engagé.
-// - cible : l'altitude donnée par le contrôle BeyondATC (si la synchro est active et que le contrôle a parlé),
-//   sinon le plan SimBrief (palier au point prévu, descente au TOD)
+// - cible : le plan SimBrief uniquement (palier au point prévu, descente au TOD), à la demande de la direction ;
+//   les altitudes données par BeyondATC ne sont pas suivies
 // - il règle l'altitude du FCU (bouton tourné cran par cran, 100 ft par cran), puis tire le bouton (montée)
 //   ou le pousse (descente gérée), et vérifie que l'avion part bien vers la cible
 // - il ne descend jamais sous le FL100 tout seul et rend la main au moindre doute (pilote automatique coupé…)
@@ -82,12 +82,12 @@ class AutoFcu extends EventEmitter {
     this.go(c.alt, 'contrôle');
   }
   onStep(st, phase) { // palier SimBrief atteint
-    if (!this.on_ || this.atcSeen || !st || this.done.has('step-' + st.ident)) return;
+    if (!this.on_ || !st || this.done.has('step-' + st.ident)) return;
     this.done.add('step-' + st.ident);
     this.go(st.alt, 'palier SimBrief à ' + st.ident, phase);
   }
   onTod(plan) { // TOD atteint
-    if (!this.on_ || this.atcSeen || this.done.has('tod')) return;
+    if (!this.on_ || this.done.has('tod')) return;
     this.done.add('tod');
     this.go(planDescentTarget(plan), 'TOD');
   }

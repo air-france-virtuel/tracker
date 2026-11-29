@@ -59,8 +59,8 @@ const make = (o) => { const sim = fakeFenix(o); const a = new AutoFcu(sim, { wai
   t = make({ react: false }); r = await t.a.go(37000, 'palier'); assert.ok(!r.ok && /n’a pas démarré/.test(t.said.join(' ')));
   const off = make(); off.a.setEnabled(false); r = await off.a.go(37000, 'palier'); assert.ok(!r.ok && !off.sim.st.writes.length && !off.said.length, 'réglage coupé : rien');
 
-  // avec BeyondATC, Max suit le contrôle et ignore le plan
-  t = make(); t.a.onAtc({ kind: 'climb', alt: 36000 }); await t.a.busy;
-  t.a.onStep({ ident: 'CASLU', alt: 37000 }); assert.strictEqual(t.a.busy, null, 'palier du plan ignoré'); assert.strictEqual(t.sim.st.fcuAlt, 36000);
+  // plan SimBrief uniquement : chaque palier une seule fois
+  t = make(); t.a.onStep({ ident: 'CASLU', alt: 37000 }); await t.a.busy; assert.strictEqual(t.sim.st.fcuAlt, 37000);
+  t.a.onStep({ ident: 'CASLU', alt: 37000 }); assert.strictEqual(t.a.busy, null, 'pas deux fois le même palier');
   console.log('MAX AU FCU DU FENIX : TOUS LES TESTS PASSENT');
 })().catch((e) => { console.error(e); process.exit(1); });

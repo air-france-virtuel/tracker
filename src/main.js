@@ -39,7 +39,7 @@ process.on('uncaughtException', (e) => {
 let win = null;
 const sim = new SimLink();
 // Max aux commandes du FCU du Fenix A320 (réglage « Max fait les paliers et la descente »)
-const { AutoFcu, parseAtcAltitude } = require('./autofcu');
+const { AutoFcu } = require('./autofcu'); // altitudes du plan SimBrief uniquement (pas celles de BeyondATC)
 const auto = new AutoFcu(sim);
 
 // ---------- sauvegarde locale (dossier de l'utilisateur) ----------
@@ -785,7 +785,6 @@ app.whenReady().then(() => {
   const batc = new (require('./beyondatc').BeyondAtc)();
   const batcApply = () => { if (store.settings.batcSync === false) batc.stop(); else batc.start(); };
   batc.on('taxi', (t) => send('batc:taxi', t));
-  batc.on('line', (l) => { const c = parseAtcAltitude(l); if (c && flight && flight.mode !== 'demo') { flight.log.push({ time: new Date().toISOString(), type: 'atc', text: c.text }); auto.onAtc(c); } });
   // Max aux commandes du FCU : réglage, messages, essai de la liaison avec le Fenix (lecture seule)
   const autoApply = () => auto.setEnabled(store.settings.autoFcu === true);
   auto.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'auto', text: m.text }); });

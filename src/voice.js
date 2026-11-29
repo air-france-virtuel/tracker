@@ -43,6 +43,7 @@ function speakable(text) {
     .replace(/(\d)\s?°/g, '$1 degrés')
     .replace(/(\d)\s?%/g, '$1 pour cent')
     .replace(/(\d)\s(?=\d{3}\b)/g, '$1') // 10 000 → 10000
+    .replace(/\bMETARS?\b/g, 'métar') // « métar », pas M-E-T-A-R
     .replace(/\bFMS\b/g, 'F M S')
     .replace(/\bTOD\b/g, 'tode') // « tod » en un seul mot, pas T-O-D
     .replace(/[→·•]/g, ',')

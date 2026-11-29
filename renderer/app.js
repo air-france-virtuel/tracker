@@ -1935,13 +1935,13 @@ function renderBriefing(pl, auto, quiet) {
   if (dep.gust || arr.gust) tips.push('Rafales annoncées : garde de la marge de vitesse en approche.');
   const xw = (met, rwy) => { const w = windOnRunway(met, rwy); const c = /travers (\d+)/.exec(w); return c ? +c[1] : 0; };
   if (xw(arr, rwArr) >= 15) tips.push('Vent de travers sensible à l’arrivée : prépare un atterrissage en crabe.');
-  if ((arr.wxTxt || '').match(/orage|neige|brouillard/) || (dep.wxTxt || '').match(/orage|neige|brouillard/)) tips.push('Phénomènes météo significatifs : vérifie bien le carburant de dégagement.');
+  if ((arr.wxTxt || '').match(/orage|neige|brouillard/) || (dep.wxTxt || '').match(/orage|neige|brouillard/)) tips.push('Phénomènes significatifs dans le METAR : vérifie bien le carburant de dégagement.');
   for (const [c, where] of [[CL && CL.dep, 'au départ'], [CL && CL.arr, 'à l’arrivée'], [CL && CL.altn, 'au dégagement']]) {
     const full = c ? c.list.filter((x) => !x.partial) : [];
     if (full.length) tips.push('Piste' + (full.length > 1 ? 's' : '') + ' fermée' + (full.length > 1 ? 's' : '') + ' ' + where + ' (' + c.icao + ') : ' + full.map((x) => x.rwy).join(', ') + '.');
   }
   if (dep.temp != null && dep.temp <= 3) tips.push('Températures basses au départ : pense à l’antigivrage.');
-  if (!tips.length) tips.push('Météo sans difficulté particulière. Je te préviens au TOD et à chaque palier.');
+  if (!tips.length) tips.push('METAR sans difficulté particulière. Je te préviens au TOD et à chaque palier.');
   $('briefSub').textContent = (pl.callsign || pl.flightNumber || '') + ' · ' + pl.origin.icao + ' → ' + pl.destination.icao + (pl.schedOut ? ' · départ prévu ' + new Date(pl.schedOut).toISOString().slice(11, 16) + 'Z' : '');
   // pendant le vol : situation de l'avion comparée au plan
   let liveSec = '';

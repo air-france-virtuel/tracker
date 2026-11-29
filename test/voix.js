@@ -9,4 +9,5 @@ assert.strictEqual(speakable('Il est 1h05 UTC.'), 'Il est 1 heure 5 UTC.');
 assert.strictEqual(speakable('vers 15h00 UTC'), 'vers 15 heures UTC');
 assert.strictEqual(speakable('Palier : monte au FL370.'), 'Palier : monte au niveau trois sept zéro.');
 assert.strictEqual(speakable('piste 27L'), 'piste deux sept gauche');
+assert.strictEqual(speakable('METAR de LFMN : CAVOK.'), 'métar de LFMN : CAVOK.');
 console.log('VOIX DE MAX : TOUS LES TESTS PASSENT');

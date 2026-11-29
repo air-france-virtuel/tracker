@@ -66,7 +66,8 @@
       "Planning du jour : l’étape 3 « Lance le vol » passe au vert dès que le tracker suit ton vol (« ✓ Vol lancé »), comme les étapes 1 et 2",
       "Paliers de montée SimBrief : Max te prévient environ 5 minutes avant (« Palier de montée dans environ 5 minutes : à CASLU, on monte au FL370 »), puis te dit de monter au point. L’annonce ne se perd plus si ta route passe un peu à côté du point, ni si tu es encore en montée",
       "Briefing de Max en direct : météo réelle actuelle des aéroports de départ, d’arrivée et de dégagement (mise à jour toutes les 10 minutes, avec l’heure d’observation), pistes en service maintenant (avec la raison : trafic réel, vent ou NOTAM, et ta piste SimBrief si elle est différente), et pendant le vol une partie « En direct » (altitude, vitesse, vent, distance restante, arrivée estimée, prochain point et palier, TOD, carburant à bord comparé au plan). Les conseils de Max suivent ces conditions",
-      "Pistes fermées par NOTAM : le briefing les affiche pour le départ, l’arrivée et le dégagement (fermeture complète, partielle ou à certaines heures, avec la date de fin), Max les signale dans ses conseils et répond à « quelles pistes sont fermées ? ». Ce sont les NOTAM réels en vigueur (site NOTAM de la FAA, mis à jour toutes les 30 minutes) ; sans connexion, ceux du dossier SimBrief. Ils servent aussi au choix de la piste en service"
+      "Pistes fermées par NOTAM : le briefing les affiche pour le départ, l’arrivée et le dégagement (fermeture complète, partielle ou à certaines heures, avec la date de fin), Max les signale dans ses conseils et répond à « quelles pistes sont fermées ? ». Ce sont les NOTAM réels en vigueur (site NOTAM de la FAA, mis à jour toutes les 30 minutes) ; sans connexion, ceux du dossier SimBrief. Ils servent aussi au choix de la piste en service",
+      "Nouvelle voix de Max : « Pierre 25 ans », une vraie voix d’homme français, jeune et dynamique, toujours sans internet. Plus légère : 80 Mo au lieu de 325 Mo. Si tu avais l’ancienne voix, la nouvelle s’installe toute seule et l’ancienne est supprimée"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",
@@ -79,7 +80,8 @@
       "Check-lists de Max (avant départ, roulage, montée…) : Max sert maintenant à répondre à tes questions et à t’alerter au TOD.",
       "Vol de démonstration retiré pour les pilotes : il n'est plus visible que pour la direction (admin du tracker)",
       "Mentions du vol de démonstration dans les pages pilotes, et vols de démonstration dans « Mes vols » (visibles seulement par la direction)",
-      "Annonces « Cent nœuds », « Train rentré » et « Altitude de transition, calage standard » de Max"
+      "Annonces « Cent nœuds », « Train rentré » et « Altitude de transition, calage standard » de Max",
+      "Ancienne voix de Max (voix grave Kokoro), remplacée par « Pierre 25 ans »"
     ],
     "fixed": [
       "Altitude : le tracker affiche maintenant la même altitude que l’écran de vol de l’avion (niveau de vol standard au-dessus de 18 000 ft, altitude au calage du pilote en dessous). Avant, il montrait l’altitude géométrique, qui pouvait différer de plus de 1 000 ft (ex. FL298 au lieu de FL310)",

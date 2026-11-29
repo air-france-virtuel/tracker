@@ -652,6 +652,8 @@ app.whenReady().then(() => {
   // ---------- voix de Max ----------
   const voice = new MaxVoice(path.join(dataDir(), 'voix'));
   voice.on('status', (s) => send('voice:status', s));
+  // Ancienne voix (Kokoro) installée : la nouvelle voix de Max (Pierre 25 ans) s'installe toute seule à sa place
+  try { if (!voice.status().installed && fs.existsSync(path.join(dataDir(), 'voix', 'kokoro-v1.0.onnx'))) setTimeout(() => voice.download(), 8000); } catch (e) { /* rien */ }
   ipcMain.handle('voice:status', () => voice.status());
   ipcMain.handle('voice:download', () => voice.download());
   // La voix tourne dans son propre processus, fermé après 3 minutes sans parler : la mémoire est rendue à Windows.

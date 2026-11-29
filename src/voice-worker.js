@@ -1,5 +1,5 @@
 'use strict';
-// Processus de la voix de Max : modèle Kokoro et phonèmes chargés ici, hors du tracker.
+// Processus de la voix de Max (Pierre 25 ans, sherpa-onnx) : chargée ici, hors du tracker.
 const { serve } = require('./proc');
 const { MaxVoice } = require('./voice');
 const voice = new MaxVoice(process.argv[2]);

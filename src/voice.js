@@ -1,26 +1,22 @@
 'use strict';
-// Voix de Max : synthèse vocale française hors ligne (modèle Kokoro, licence Apache 2.0).
-// - phonèmes : espeak-ng (WebAssembly, français)
-// - audio : modèle ONNX exécuté avec onnxruntime-node
-// Le modèle (environ 325 Mo) est téléchargé une seule fois dans le dossier de l'utilisateur.
+// Voix de Max : « Pierre 25 ans », synthèse vocale française hors ligne.
+// Voix Piper fr_FR « upmc » (locuteur Pierre), exécutée avec sherpa-onnx (déjà utilisé pour l'écoute).
+// L'archive (environ 80 Mo, 92 Mo une fois installée) est téléchargée une seule fois dans le dossier de l'utilisateur.
 
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
 
-const MODEL_URL = 'https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx';
-const MODEL_SIZE = 325532387;
-const MODEL_SHA256 = '7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5';
-const SAMPLE_RATE = 24000;
+const ARCHIVE_URL = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-fr_FR-upmc-medium.tar.bz2';
+const ARCHIVE_SIZE = 80422639;
+const ARCHIVE_SHA256 = 'e9830a331a16f6cc5ef3116a287065e015d3495c3f56b974889a266da7f89a7f';
+const MODEL = 'fr_FR-upmc-medium.onnx';
 const IDLE_MS = 3 * 60000;
 
-// Réglage « Max dynamique 1 » choisi par le pilote : voix française Siwis, plus grave et plus vive.
-// L'audio est joué à 0,82× (hauteur plus grave) ; on le génère donc plus vite pour garder du rythme.
-const VOICE = { speed: 1.3, playbackRate: 0.82 };
-
-const DATA = path.join(__dirname, 'voix-max');
-const VOCAB = JSON.parse(fs.readFileSync(path.join(DATA, 'vocab.json'), 'utf8'));
+// « Pierre 25 ans » : locuteur Pierre (n° 1), joué 10 % plus aigu et plus vif pour un copilote de 25 ans.
+const VOICE = { sid: 1, speed: 1.0, playbackRate: 1.10 };
+const OLD_KOKORO = 'kokoro-v1.0.onnx'; // ancienne voix (325 Mo) : supprimée à l'installation de Pierre
 
 // ---------- texte → phrase prononçable ----------
 const DIGITS = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf'];
@@ -46,29 +42,41 @@ function speakable(text) {
     .trim();
 }
 
-// ---------- phonèmes (espeak-ng, comme kokoro-onnx) ----------
-let espeakFactory = null;
-async function phonemize(text) {
-  if (!espeakFactory) espeakFactory = (await import('espeak-ng')).default;
-  const parts = text.split(/(\s*[.,;:!?…«»"“”()]+\s*)/);
-  const chunks = [];
-  for (let i = 0; i < parts.length; i += 2) chunks.push(parts[i].trim());
-  const todo = chunks.filter(Boolean);
-  if (!todo.length) return '';
-  const e = await espeakFactory({
-    arguments: ['--phonout', 'out.txt', '-q', '-b', '1', '--ipa=3', '-v', 'fr', '-f', 'in.txt'],
-    preRun: [(m) => m.FS.writeFile('in.txt', todo.join('.\n') + '.\n')],
-    print: () => {}, printErr: () => {}
+// ---------- installation : archive .tar.bz2 lue en flux, vérifiée, extraite dans le dossier de la voix ----------
+async function extractAll(input, dir, onBytes) {
+  const { Readable } = require('stream');
+  const bz2 = require('unbzip2-stream');
+  const tar = require('tar-stream');
+  const ex = tar.extract();
+  const hash = crypto.createHash('sha256');
+  let size = 0;
+  const done = new Promise((resolve, reject) => {
+    ex.on('entry', (h, stream, next) => {
+      stream.on('error', reject); // archive coupée : erreur propre, pas de plantage
+      // on enlève le premier dossier de l'archive (vits-piper-fr_FR-upmc-medium/)
+      const rel = h.name.split('/').slice(1).join('/');
+      if (!rel || h.type !== 'file' || rel.split('/').includes('..')) { stream.on('end', next); stream.resume(); return; }
+      if (!(rel === MODEL || rel === 'tokens.txt' || rel.startsWith('espeak-ng-data/'))) { stream.on('end', next); stream.resume(); return; }
+      const dest = path.join(dir, rel);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      const out = fs.createWriteStream(dest);
+      stream.pipe(out);
+      out.on('error', reject);
+      out.on('finish', next);
+    });
+    ex.on('finish', resolve);
+    ex.on('error', reject);
   });
-  const lines = e.FS.readFile('out.txt', { encoding: 'utf8' }).split('\n').map((l) => l.trim()).filter(Boolean);
-  let li = 0;
-  let out = '';
-  for (let i = 0; i < parts.length; i++) {
-    if (i % 2 === 1) { out += parts[i].replace(/\s+/g, ' '); continue; }
-    if (parts[i].trim()) out += lines[li++] || '';
-  }
-  out = out.replace(/\([‍]?[a-z‍-]+\)/gi, '');
-  return [...out].filter((c) => c in VOCAB).join('').replace(/\s+/g, ' ').trim();
+  const src = input.on ? input : Readable.from(input);
+  src.on('data', (c) => { hash.update(c); size += c.length; if (onBytes) onBytes(c.length); });
+  const unz = bz2();
+  let fail = null;
+  const stop = (e) => { if (!fail) { fail = e; ex.destroy(e); } };
+  unz.on('error', stop);
+  src.on('error', stop);
+  src.pipe(unz).pipe(ex);
+  try { await done; } catch (e) { throw new Error('Téléchargement de la voix interrompu. Réessaie.'); }
+  if (size !== ARCHIVE_SIZE || hash.digest('hex') !== ARCHIVE_SHA256) throw new Error('Fichier de voix incomplet ou modifié. Réessaie.');
 }
 
 // ---------- moteur ----------
@@ -77,44 +85,43 @@ class MaxVoice extends EventEmitter {
     super();
     this.dir = dir;
     this.voice = Object.assign({}, VOICE, opts || {});
-    this.modelPath = path.join(dir, 'kokoro-v1.0.onnx');
-    this.session = null;
-    this.ort = null;
-    this.style = null;
+    this.home = path.join(dir, 'pierre');
+    this.modelPath = path.join(this.home, MODEL);
+    this.okFile = path.join(this.home, 'installe.ok');
+    this.tts = null;
     this.downloading = null;
-    this.state = { installed: fs.existsSync(this.modelPath), downloading: false, percent: 0, error: '' };
+    this.state = { installed: this.isInstalled(), downloading: false, percent: 0, error: '' };
   }
 
-  status() { return Object.assign({}, this.state, { installed: fs.existsSync(this.modelPath), sizeMb: Math.round(MODEL_SIZE / 1e6) }); }
+  isInstalled() { return fs.existsSync(this.okFile) && fs.existsSync(this.modelPath); }
+  status() { return Object.assign({}, this.state, { installed: this.isInstalled(), sizeMb: Math.round(ARCHIVE_SIZE / 1e6), name: 'Pierre 25 ans' }); }
 
-  async download() {
-    if (this.status().installed) return this.status();
+  async download(url) {
+    if (this.isInstalled()) return this.status();
     if (this.downloading) return this.downloading;
     this.downloading = (async () => {
-      fs.mkdirSync(this.dir, { recursive: true });
-      const part = this.modelPath + '.part';
+      const tmp = this.home + '.part';
       Object.assign(this.state, { downloading: true, percent: 0, error: '' });
       this.emit('status', this.status());
       try {
-        const r = await fetch(MODEL_URL);
+        fs.rmSync(tmp, { recursive: true, force: true });
+        fs.mkdirSync(tmp, { recursive: true });
+        const r = await fetch(url || ARCHIVE_URL);
         if (!r.ok || !r.body) throw new Error('Téléchargement refusé (' + r.status + ').');
-        const total = +r.headers.get('content-length') || MODEL_SIZE;
-        const hash = crypto.createHash('sha256');
-        const out = fs.createWriteStream(part);
-        let got = 0; let lastPct = -1;
-        for await (const chunk of r.body) {
-          hash.update(chunk);
-          got += chunk.length;
-          if (!out.write(chunk)) await new Promise((res) => out.once('drain', res));
-          const pct = Math.floor((got / total) * 100);
+        const { Readable } = require('stream');
+        let got = 0, lastPct = -1;
+        await extractAll(Readable.fromWeb(r.body), tmp, (n) => {
+          got += n;
+          const pct = Math.min(99, Math.floor((got / ARCHIVE_SIZE) * 100));
           if (pct !== lastPct) { lastPct = pct; this.state.percent = pct; this.emit('status', this.status()); }
-        }
-        await new Promise((res, rej) => out.end((err) => (err ? rej(err) : res())));
-        if (hash.digest('hex') !== MODEL_SHA256) throw new Error('Fichier de voix incomplet ou modifié. Réessaie.');
-        fs.renameSync(part, this.modelPath);
+        });
+        fs.writeFileSync(path.join(tmp, 'installe.ok'), new Date().toISOString());
+        fs.rmSync(this.home, { recursive: true, force: true });
+        fs.renameSync(tmp, this.home);
+        try { fs.unlinkSync(path.join(this.dir, OLD_KOKORO)); } catch (e) { /* pas d'ancienne voix */ }
         Object.assign(this.state, { downloading: false, percent: 100 });
       } catch (e) {
-        try { fs.unlinkSync(part); } catch (x) { /* rien */ }
+        fs.rmSync(tmp, { recursive: true, force: true });
         Object.assign(this.state, { downloading: false, percent: 0, error: String((e && e.message) || e) });
       } finally {
         this.downloading = null;
@@ -125,68 +132,53 @@ class MaxVoice extends EventEmitter {
     return this.downloading;
   }
 
-  // Quand Max ne parle plus depuis quelques minutes (croisière), le modèle est retiré de la mémoire.
-  // Il revient tout seul à la phrase suivante (une à deux secondes de plus).
+  // Quand Max ne parle plus depuis quelques minutes (croisière), la voix est retirée de la mémoire.
   keepAlive() {
     clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => this.unload(), IDLE_MS);
     if (this.idleTimer.unref) this.idleTimer.unref();
   }
-  unload() {
-    clearTimeout(this.idleTimer);
-    const s = this.session; this.session = null;
-    if (s && s.release) s.release().catch(() => {});
-  }
+  unload() { clearTimeout(this.idleTimer); this.tts = null; }
 
   remove() {
     this.unload();
-    try { fs.unlinkSync(this.modelPath); } catch (e) { /* déjà supprimé */ }
+    fs.rmSync(this.home, { recursive: true, force: true });
+    try { fs.unlinkSync(path.join(this.dir, OLD_KOKORO)); } catch (e) { /* rien */ }
     this.state.percent = 0;
     return this.status();
   }
 
   async load() {
-    if (this.session) return;
-    if (!fs.existsSync(this.modelPath)) throw new Error('La voix de Max n’est pas installée.');
-    this.ort = require('onnxruntime-node');
-    // Sans réserve mémoire d'onnxruntime : environ 160 Mo de moins, même voix.
-    this.session = await this.ort.InferenceSession.create(this.modelPath, { graphOptimizationLevel: 'all', enableCpuMemArena: false, enableMemPattern: false });
-    const buf = fs.readFileSync(path.join(DATA, 'max-style.bin'));
-    this.style = new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4); // 510 × 256
+    if (this.tts) return;
+    if (!this.isInstalled()) throw new Error('La voix de Max n’est pas installée.');
+    const sherpa = require('sherpa-onnx-node');
+    this.tts = new sherpa.OfflineTts({
+      model: { vits: { model: this.modelPath, tokens: path.join(this.home, 'tokens.txt'), dataDir: path.join(this.home, 'espeak-ng-data') }, numThreads: 2, provider: 'cpu' },
+      maxNumSentences: 2
+    });
     this.keepAlive();
   }
 
-  // Renvoie l'audio (Float32, 24 kHz) et la vitesse de lecture à appliquer.
+  // Renvoie l'audio (Float32) et la vitesse de lecture à appliquer (Pierre rajeuni).
   async speak(text) {
     await this.load();
     this.keepAlive();
-    const session = this.session;
-    const phon = await phonemize(speakable(text));
-    if (!phon) return null;
-    const ids = [...phon].map((c) => VOCAB[c]).filter((x) => x != null).slice(0, 510);
-    const n = ids.length;
-    const tokens = BigInt64Array.from([0, ...ids, 0].map(BigInt));
-    const row = Math.min(n, 510) - 1;
-    const style = this.style.slice(row * 256, row * 256 + 256);
-    const ort = this.ort;
-    const res = await session.run({
-      tokens: new ort.Tensor('int64', tokens, [1, tokens.length]),
-      style: new ort.Tensor('float32', style, [1, 256]),
-      speed: new ort.Tensor('float32', Float32Array.from([this.voice.speed]), [1])
-    });
-    const audio = res[session.outputNames[0]].data;
-    return { sampleRate: SAMPLE_RATE, playbackRate: this.voice.playbackRate, samples: trim(audio) };
+    const t = speakable(text);
+    if (!t) return null;
+    const a = this.tts.generate({ text: t, sid: this.voice.sid, speed: this.voice.speed });
+    if (!a || !a.samples || !a.samples.length) return null;
+    return { sampleRate: a.sampleRate, playbackRate: this.voice.playbackRate, samples: trim(a.samples, a.sampleRate) };
   }
 }
 
 // Retire le silence au début et à la fin.
-function trim(a) {
-  const th = 0.01;
+function trim(a, rate) {
+  const th = 0.01, k = (rate || 22050) / 24000;
   let s = 0; let e = a.length - 1;
   while (s < e && Math.abs(a[s]) < th) s++;
   while (e > s && Math.abs(a[e]) < th) e--;
-  s = Math.max(0, s - 480); e = Math.min(a.length, e + 2400);
+  s = Math.max(0, s - Math.round(480 * k)); e = Math.min(a.length, e + Math.round(2400 * k));
   return Float32Array.from(a.subarray(s, e));
 }
 
-module.exports = { MaxVoice, speakable, phonemize };
+module.exports = { MaxVoice, speakable, extractAll, ARCHIVE_URL };

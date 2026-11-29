@@ -180,7 +180,7 @@ function playSamples(r) {
       buf.copyToChannel(r.samples instanceof Float32Array ? r.samples : Float32Array.from(r.samples), 0);
       const src = audioCtx.createBufferSource();
       src.buffer = buf;
-      src.playbackRate.value = r.playbackRate || 1; // voix plus grave
+      src.playbackRate.value = r.playbackRate || 1; // Pierre 25 ans : un peu plus aigu et plus vif
       const gain = audioCtx.createGain();
       gain.gain.value = S.store ? (S.store.settings.maxVolume != null ? S.store.settings.maxVolume : 0.9) : 0.9;
       src.connect(gain).connect(audioCtx.destination);
@@ -985,9 +985,9 @@ function renderVoice() {
   const v = S.voice || {};
   let h;
   if (v.downloading) h = '<p class="muted">Installation de la voix… ' + (v.percent || 0) + ' %</p><div class="progress"><i style="width:' + (v.percent || 0) + '%"></i></div>';
-  else if (v.installed) h = '<p class="muted"><b style="color:#1B5E32">Voix installée.</b> Max parle à chaque phase et pour ses alertes, sans connexion internet.</p>' +
+  else if (v.installed) h = '<p class="muted"><b style="color:#1B5E32">Voix installée' + (v.name ? ' : ' + esc(v.name) : '') + '.</b> Max parle à chaque phase et pour ses alertes, sans connexion internet.</p>' +
     '<div class="row wrap"><button class="btn ghost" id="btnVoiceTest">Écouter Max</button><button class="btn ghost" id="btnVoiceRemove">Supprimer la voix</button></div>';
-  else h = '<p class="muted">Pour que Max parle, installe sa voix une seule fois (' + (v.sizeMb || 326) + ' Mo à télécharger). Elle fonctionne ensuite sans internet.</p>' +
+  else h = '<p class="muted">Pour que Max parle, installe sa voix une seule fois (' + (v.name ? esc(v.name) + ', ' : '') + (v.sizeMb || 80) + ' Mo à télécharger). Elle fonctionne ensuite sans internet.</p>' +
     (v.error ? '<p class="muted" style="color:#8A1026">' + esc(v.error) + '</p>' : '') +
     '<button class="btn red" id="btnVoiceDl">Installer la voix de Max</button>';
   $('voiceCard').innerHTML = h;

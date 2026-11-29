@@ -529,6 +529,7 @@ async function startFlight(mode) {
   const missionId = mode === 'demo' ? null : ($('selMission').value || null);
   await afv.startFlight({ mode, plan: S.plan, aircraft, demoHard: $('demoHard').checked, speed: 20, missionId });
   S.flight = { mode, aircraft };
+  try { renderPlanning(); } catch (e) { /* planning pas encore prêt */ }
   S.phase = 0; S.trail = []; queue.length = 0;
   opsReset();
   $('alerts').innerHTML = '';
@@ -552,6 +553,7 @@ async function startFlight(mode) {
 async function resumeFlight(fl) {
   S.plan = fl.plan || S.plan;
   S.flight = { mode: fl.mode, aircraft: fl.aircraft };
+  try { renderPlanning(); } catch (e) { /* planning pas encore prêt */ }
   S.phase = fl.phase; S.trail = []; queue.length = 0;
   opsReset();
   $('alerts').innerHTML = '';
@@ -594,6 +596,7 @@ $('btnStop').addEventListener('click', async () => {
   maxStop();
   queue.length = 0;
   S.flight = null; S.phase = null;
+  try { renderPlanning(); } catch (e) { /* planning pas encore prêt */ }
   afv.maxClose();
   $('prep').hidden = false; $('live').hidden = true; $('btnStop').hidden = true;
   $('flightSub').textContent = 'Prépare ton vol pour commencer';
@@ -1578,6 +1581,7 @@ function renderPlanning() {
   if (g) {
     const done = !!g.doneAt;
     const planOk = S.plan && samePlan(S.plan, g);
+    const launched = !!(planOk && S.flight && S.flight.mode !== 'demo'); // étape 3 en vert dès que le tracker suit ce vol
     const di = S.gen.day ? S.gen.day.findIndex((l) => l.key === g.key) : -1;
     $('genMine').innerHTML = '<div class="row between"><h3 class="caps" style="margin:0">' + (done ? (S.gen.day ? '✓ Journée terminée' : '✓ Vol terminé') : S.gen.day ? 'Ta journée · vol ' + (di + 1) + ' sur ' + S.gen.day.length : 'Ton vol') + '</h3><button class="linkbtn" data-gencancel>' + (done ? 'Effacer' : S.gen.day ? 'Annuler la journée' : 'Annuler ce vol') + '</button></div>' +
       '<div class="gen-big"><b>' + esc(g.number) + '</b> ' + esc(g.from) + ' → ' + esc(g.to) + ' <span class="muted">' + esc((g.fromName || '') + ' – ' + (g.toName || '')) + '</span></div>' +
@@ -1587,7 +1591,7 @@ function renderPlanning() {
         : '<ol class="dg-steps">' +
         '<li class="ok-' + (planOk ? 1 : 0) + '"><span class="n">1</span><div><b>Prépare le vol dans SimBrief</b><div class="muted small">Le formulaire s’ouvre déjà rempli (LAT, ' + esc(g.reg || '') + ') : clique sur « Generate Flight ».</div></div><a class="btn small red" href="' + esc(planSimbrief(g)) + '" target="_blank" rel="noopener">Ouvrir SimBrief</a></li>' +
         '<li class="ok-' + (planOk ? 1 : 0) + '"><span class="n">2</span><div><b>Charge le plan dans le tracker</b><div class="muted small">' + (planOk ? '✓ Plan ' + esc(g.from) + ' → ' + esc(g.to) + ' chargé.' : S.plan2.dayErr ? '<span style="color:var(--red)">' + esc(S.plan2.dayErr) + '</span>' : S.plan && S.plan.origin ? '<span style="color:var(--red)">Le plan chargé est ' + esc(S.plan.origin.icao) + ' → ' + esc(S.plan.destination.icao) + '.</span>' : 'Le tracker récupère le plan que tu viens de générer.') + '</div></div><button class="btn small ' + (planOk ? 'ghost' : 'red') + '" data-dayload>' + (planOk ? 'Recharger' : 'Charger le plan') + '</button></li>' +
-        '<li><span class="n">3</span><div><b>Lance le vol</b><div class="muted small">Dans MSFS, place ' + esc(g.reg || 'ton avion') + ' à ' + esc(g.from) + ' et pars vers ' + hhZ(g.depEst) + ' pour être à l’heure (15 min de marge à l’arrivée).</div></div><button class="btn small ' + (planOk ? 'red' : 'ghost') + '" data-daygo>Aller au tracker</button></li></ol>');
+        '<li class="ok-' + (launched ? 1 : 0) + '"><span class="n">3</span><div><b>Lance le vol</b><div class="muted small">' + (launched ? '✓ Vol lancé : le tracker suit ' + esc(g.number) + ' ' + esc(g.from) + ' → ' + esc(g.to) + '.' : 'Dans MSFS, place ' + esc(g.reg || 'ton avion') + ' à ' + esc(g.from) + ' et pars vers ' + hhZ(g.depEst) + ' pour être à l’heure (15 min de marge à l’arrivée).') + '</div></div><button class="btn small ' + (planOk && !launched ? 'red' : 'ghost') + '" data-daygo>' + (launched ? 'Voir le vol' : 'Aller au tracker') + '</button></li></ol>');
   }
   if (g && !g.doneAt) { $('genList').innerHTML = '<p class="muted small" style="margin-top:16px">' + (S.gen.day ? 'Ta journée est en cours.' : 'Ton vol est prévu.') + ' Pour en choisir un autre, clique d’abord sur « ' + (S.gen.day ? 'Annuler la journée' : 'Annuler ce vol') + ' ».</p>'; return; }
   if (S.gen.mode === 'jour') { renderGenDay(cur, from); return; }

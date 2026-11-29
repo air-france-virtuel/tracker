@@ -22,6 +22,17 @@ t('c’est quoi le FL de croisière', 'croisiere', /FL350.*FL370 à BAXOD/);
 assert.ok(/FL350/.test(answer('altitude de croisière', Object.assign({}, c, { t: null })).text));
 assert.ok(/pas de plan SimBrief/.test(answer('altitude de croisière', Object.assign({}, c, { plan: null })).text));
 t('quelle altitude ?', 'altitude', /On est à niveau 350/);
+// conseil de piste : au sol on parle du départ ; réponse « je te conseille la … »
+{
+  const pistes = { dep: { icao: 'LFPG', kind: 'dep', rwy: '09R', source: 'trafic', planRwy: '27L', reversed: true }, arr: { icao: 'LFMN', kind: 'arr', rwy: '04R', source: 'vent', planRwy: '04R' } };
+  const sol = Object.assign({}, c, { pistes, phase: 0, t: { alt: 300, vs: 0 } }), air = Object.assign({}, c, { pistes, phase: 4 });
+  const P = (q, x) => answer(q, x).text;
+  assert.ok(/Je te conseille la 09R pour décoller de LFPG.*trafic réel.*27L, dans l’autre sens/.test(P('sur quelle piste tu me conseilles de décoller', sol)), P('sur quelle piste tu me conseilles de décoller', sol));
+  assert.ok(/09R pour décoller/.test(P('quelle piste tu me conseilles ?', sol)));
+  assert.ok(/04R pour atterrir à LFMN.*face au vent.*aussi celle de ton plan/.test(P('quelle piste tu me conseilles ?', air)));
+  assert.ok(/04R pour atterrir/.test(P('quelle piste pour atterrir', sol)));
+  assert.ok(/plan SimBrief prévoit la 27L pour décoller de LFPG.*ATIS/.test(P('piste de décollage ?', Object.assign({}, sol, { pistes: null }))));
+}
 t('Combien de temps reste-t-il ?', 'temps', /28 minutes/);
 t('on arrive quand ?', 'eta', /12h28 UTC/);
 t('quelle distance avant Nice', 'distance', /212 nautiques/);

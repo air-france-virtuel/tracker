@@ -90,7 +90,24 @@
     { id: 'vent', k: /\b(vent|wind)\b/, a: (c) => { const m = c.plan && (c.side === 'dep' ? c.plan.metarDep : c.plan.metarArr); const w = wind(m); return w ? (c.side === 'dep' ? 'Au départ : ' : 'À l’arrivée : ') + w + '.' : 'Je n’ai pas le vent dans le plan.'; } },
     { id: 'qnh', k: /\b(qnh|calage|altimetre|pression)/, a: (c) => { const m = c.plan && (c.side === 'dep' ? c.plan.metarDep : c.plan.metarArr); const q = qnh(m); return q ? (c.side === 'dep' ? 'Au départ : ' : 'À ' + (c.plan.destination.icao) + ' : ') + q + '.' + (c.plan.transLevel && c.side !== 'dep' ? ' Niveau de transition ' + fl(c.plan.transLevel) + '.' : '') : 'Je n’ai pas le QNH dans le plan.'; } },
     { id: 'meteo', k: /\b(meteo|metar|quel temps|temps qu il fait|ciel|temperature|pluie|nuage|orage)/, a: (c) => !c.plan ? 'Pas de météo sans plan SimBrief.' : c.side === 'dep' ? meteo(c.plan.metarDep, c.plan.origin.icao) : c.side === 'altn' ? meteo(c.plan.metarAltn, c.plan.alternate && c.plan.alternate.icao) : meteo(c.plan.metarArr, c.plan.destination.icao) },
-    { id: 'piste', k: /\b(piste|runway|rwy)/, a: (c) => c.pistes && c.pistes[c.side === 'dep' ? 'dep' : 'arr'] && c.pistes[c.side === 'dep' ? 'dep' : 'arr'].say ? c.pistes[c.side === 'dep' ? 'dep' : 'arr'].say : !c.plan ? 'Pas de piste sans plan SimBrief.' : c.side === 'dep' ? 'Départ ' + rwy(c.plan.origin) + ' à ' + c.plan.origin.icao + '.' : 'Arrivée ' + rwy(c.plan.destination) + ' à ' + c.plan.destination.icao + (c.side === 'dep' ? '' : ', départ ' + rwy(c.plan.origin) + ' à ' + c.plan.origin.icao) + '.' },
+    { id: 'piste', k: /\b(piste|runway|rwy)/, a: (c) => {
+      // conseil de piste : celle en service (NOTAM + trafic réel + vent), sinon celle du plan SimBrief
+      const side = c.side === 'dep' ? 'dep' : 'arr';
+      const ap = c.plan ? (side === 'dep' ? c.plan.origin : c.plan.destination) : null;
+      const d = c.pistes && c.pistes[side];
+      const verb = side === 'dep' ? 'pour décoller de ' : 'pour atterrir à ';
+      if (d && d.rwy) {
+        const why = d.source === 'trafic' ? 'c’est la piste en service, vue sur le trafic réel' : d.source === 'sens' ? 'c’est la piste en service' + (d.detail ? ' (' + d.detail + ')' : '') : d.source === 'vent' ? 'c’est la plus face au vent' : 'c’est la piste en service';
+        let t = 'Je te conseille la ' + d.rwy + ' ' + verb + (d.icao || (ap && ap.icao) || '') + ' : ' + why + '.';
+        if (d.planClosed) t += ' Attention : la ' + d.planRwy + ' de ton plan SimBrief est fermée par NOTAM.';
+        else if (d.reversed) t += ' Ton plan SimBrief prévoit la ' + d.planRwy + ', dans l’autre sens : refais le plan ou change la piste dans le FMS.';
+        else if (d.differs) t += ' Ton plan prévoit la ' + d.planRwy + ', parallèle : vérifie avec l’ATIS.';
+        else if (d.planRwy) t += ' C’est aussi celle de ton plan SimBrief.';
+        return t;
+      }
+      if (!c.plan) return 'Charge d’abord ton plan SimBrief : je te dirai ensuite quelle piste prendre.';
+      return ap && ap.rwy ? 'Ton plan SimBrief prévoit la ' + ap.rwy + ' ' + verb + ap.icao + '. Je n’ai pas pu vérifier la piste en service (NOTAM, trafic), confirme avec l’ATIS.' : 'Le plan SimBrief ne donne pas de piste ' + (side === 'dep' ? 'de départ' : 'd’arrivée') + ' pour ' + (ap ? ap.icao : 'cet aéroport') + '.';
+    } },
     { id: 'sid', k: /\bsid\b/, a: (c) => c.plan && c.plan.sid ? 'SID prévue : ' + c.plan.sid + ', ' + rwy(c.plan.origin) + '.' : 'Pas de SID dans le plan.' },
     { id: 'star', k: /\bstar\b|arrivee standard/, a: (c) => c.plan && c.plan.star ? 'STAR prévue : ' + c.plan.star + ', ' + rwy(c.plan.destination) + '.' : 'Pas de STAR dans le plan.' },
     { id: 'degagement', k: /\b(degagement|alternate|altn|deroutement)/, a: (c) => c.plan && c.plan.alternate && c.plan.alternate.icao ? 'Dégagement prévu : ' + c.plan.alternate.icao + (c.plan.alternate.name ? ', ' + c.plan.alternate.name : '') + (c.plan.alternate.rwy ? ', piste ' + c.plan.alternate.rwy : '') + '.' : 'Pas de dégagement dans le plan.' },
@@ -123,21 +140,22 @@
     if (ap.icao && new RegExp('\\b' + ap.icao.toLowerCase() + '\\b').test(q)) return true;
     return norm(ap.name || '').split(/[^a-z]+/).filter((w) => w.length >= 5 && !/^(international|airport|aeroport|charles|gaulle|regional)$/.test(w)).some((w) => q.includes(w));
   }
-  function sideOf(q, plan) {
+  function sideOf(q, plan, phase) {
     if (plan) {
       if (mentions(q, plan.origin)) return 'dep';
       if (mentions(q, plan.alternate)) return 'altn';
       if (mentions(q, plan.destination)) return 'arr';
     }
-    if (/(depart|decoll)/.test(q)) return 'dep';
+    if (/(depart|decoll|decolage|partir|on part|sortie)/.test(q)) return 'dep';
     if (/(degagement|alternate|altn|deroutement)/.test(q)) return 'altn';
-    return 'arr';
+    if (/(arrivee|atterr|poser|destination)/.test(q)) return 'arr';
+    return phase != null && phase <= 2 ? 'dep' : 'arr';                  // avant le décollage, on parle du départ
   }
   function answer(question, ctx) {
     const q = norm(question).trim();
     if (!q) return { id: 'vide', text: 'Pose-moi une question sur le vol, par exemple « combien de temps reste-t-il ? ».' };
     const c = Object.assign({ now: Date.now() }, ctx || {}, { q });
-    c.side = sideOf(q, c.plan);
+    c.side = sideOf(q, c.plan, c.phase);
     // aéroport cité qui n'est ni le départ, ni l'arrivée, ni le dégagement
     const COMMON = /^(dans|pour|avec|sous|vers|mais|donc|elle|nous|vous|sont|tout|plus|quel|fait|faut|peux|veux|vais|cest|leur|bien|tres|deja|ciel|vent|pres|loin|haut|long|lent|vite|pile|gros|meme|aussi|ceux|cela|ceci|elle|iles|lors|onze|deux|sept|neuf|cinq|zero|mode|pist|temp|taxi|gate|stop)$/;
     const other = (q.match(/\b[a-z]{4}\b/g) || []).filter((w) => !COMMON.test(w)).map((w) => [null, w])[0] || null;

@@ -29,12 +29,23 @@ const XVARS = [
 const DEF3 = 3;
 const REQ3 = 3;
 const FENIX = ['L:N_FCU_ALTITUDE', 'L:I_FCU_ALTITUDE_MANAGED', 'L:E_FCU_ALTITUDE', 'L:S_FCU_ALTITUDE', 'L:I_FCU_AP1', 'L:I_FCU_AP2',
-  // copilote d'approche : volets (0 à 4 = FULL), train (0 rentré, 1 sorti), spoilers (0 armés, 1 rentrés), phares d'atterrissage (2 allumés), autobrake (voyants)
+  // copilote d'approche : volets (0 à 4 = FULL), train (0 rentré, 1 sorti), spoilers (0 armés, 1 rentrés), phares d'atterrissage (0 rentrés, 1 éteints, 2 allumés), autobrake (voyants)
   'L:S_FC_FLAPS', 'L:S_MIP_GEAR', 'L:A_FC_SPEEDBRAKE', 'L:S_OH_EXT_LT_LANDING_L', 'L:S_OH_EXT_LT_LANDING_R', 'L:I_MIP_AUTOBRAKE_LO_L', 'L:I_MIP_AUTOBRAKE_MED_L',
   // frein de parking du Fenix (le frein « standard » de MSFS ne le voit pas toujours)
-  'L:S_MIP_PARKING_BRAKE'];
-// boutons du FCU que Max peut tourner, tirer ou pousser (un compteur par bouton, une définition chacun)
-const FENIX_WRITE = { E_FCU_ALTITUDE: 10, S_FCU_ALTITUDE: 11, S_FC_FLAPS: 12, S_MIP_GEAR: 13, A_FC_SPEEDBRAKE: 14, S_OH_EXT_LT_LANDING_L: 15, S_OH_EXT_LT_LANDING_R: 16, S_MIP_AUTOBRAKE_LO: 17, S_MIP_AUTOBRAKE_MED: 18 };
+  'L:S_MIP_PARKING_BRAKE',
+  // copilote complet : signes ceinture (0/1), beacon (0/1), strobes (0 off, 1 auto, 2 on), feu de nez (0 off, 1 taxi, 2 TO), turnoff (0/1),
+  // TCAS (0 STBY, 1 TA, 2 TA/RA), transpondeur (0 STBY, 1 AUTO, 2 ON), APU (master, AVAIL, bleed), autobrake MAX,
+  // altimètres : mode STD/QNH (voyant), boutons STD (compteurs), bouton de calage (compteur, 1 hPa par cran), calage affiché, unité (1 = hPa)
+  'L:S_OH_SIGNS', 'L:S_OH_EXT_LT_BEACON', 'L:S_OH_EXT_LT_STROBE', 'L:S_OH_EXT_LT_NOSE', 'L:S_OH_EXT_LT_RWY_TURNOFF',
+  'L:S_XPDR_MODE', 'L:S_XPDR_OPERATION', 'L:S_OH_ELEC_APU_MASTER', 'L:I_OH_ELEC_APU_START_U', 'L:S_OH_PNEUMATIC_APU_BLEED', 'L:I_MIP_AUTOBRAKE_MAX_L',
+  'L:I_FCU_EFIS1_QNH', 'L:I_FCU_EFIS2_QNH', 'L:S_FCU_EFIS1_BARO_STD', 'L:S_FCU_EFIS2_BARO_STD', 'L:E_FCU_EFIS1_BARO', 'L:E_FCU_EFIS2_BARO',
+  'L:N_FCU_EFIS1_BARO_HPA', 'L:N_FCU_EFIS2_BARO_HPA', 'L:S_FCU_EFIS1_BARO_MODE'];
+// commandes que Max peut actionner (une définition chacune) : positions écrites telles quelles, ou compteurs (boutons tournés / tirés)
+const FENIX_WRITE = {};
+['E_FCU_ALTITUDE', 'S_FCU_ALTITUDE', 'S_FC_FLAPS', 'S_MIP_GEAR', 'A_FC_SPEEDBRAKE', 'S_OH_EXT_LT_LANDING_L', 'S_OH_EXT_LT_LANDING_R', 'S_MIP_AUTOBRAKE_LO', 'S_MIP_AUTOBRAKE_MED',
+  'S_OH_SIGNS', 'S_OH_EXT_LT_BEACON', 'S_OH_EXT_LT_STROBE', 'S_OH_EXT_LT_NOSE', 'S_OH_EXT_LT_RWY_TURNOFF', 'S_XPDR_MODE', 'S_XPDR_OPERATION',
+  'S_OH_ELEC_APU_MASTER', 'S_OH_ELEC_APU_START', 'S_OH_PNEUMATIC_APU_BLEED', 'S_MIP_AUTOBRAKE_MAX',
+  'S_FCU_EFIS1_BARO_STD', 'S_FCU_EFIS2_BARO_STD', 'E_FCU_EFIS1_BARO', 'E_FCU_EFIS2_BARO'].forEach((n, i) => { FENIX_WRITE[n] = 10 + i; });
 
 const VARS = [
   ['PLANE LATITUDE', 'degrees'],
@@ -134,7 +145,7 @@ class SimLink extends EventEmitter {
           try { title = d.readString256(); this.title = title; } catch (e) { title = this.title; } // nom de l'avion tronqué : on garde le précédent
         } catch (e) { return; }
         if (v.some((x) => typeof x !== 'number' || Number.isNaN(x))) return;
-        this.lastData = { alt: v[2] + (this.altCorr || 0), vs: v[6], ias: v[4], agl: v[3], lat: v[0], lon: v[1], onGround: v[8] > 0.5, at: Date.now() };
+        this.lastData = { alt: v[2] + (this.altCorr || 0), vs: v[6], ias: v[4], agl: v[3], gs: v[5], lat: v[0], lon: v[1], onGround: v[8] > 0.5, engOn: v[10] > 0.5 || v[11] > 0.5, engBoth: v[10] > 0.5 && v[11] > 0.5, at: Date.now() };
         if (!this.fenixOn) this.watchFenix(); // le nom de l'avion n'est pas toujours donné par MSFS 2024 : on lit le FCU dans tous les cas
         this.emit('data', {
           lat: v[0], lon: v[1], alt: v[2] + (this.altCorr || 0), altTrue: v[2], agl: v[3], ias: v[4], gs: v[5], vs: v[6], hdg: v[7],
@@ -176,9 +187,17 @@ SimLink.prototype.fenix = function () {
   const x = this.fx, d = this.lastData;
   if (!x || !d || Date.now() - x.at > 4000 || Date.now() - d.at > 4000) return null;
   if (!(x.v[0] >= 100)) return null; // pas d'altitude au FCU : ce n'est pas le Fenix (ou il n'est pas chargé)
-  const [fcuAlt, managed, eAlt, sAlt, ap1, ap2, flaps, gear, spoil, llL, llR, abLo, abMed, pkb] = x.v;
-  return { at: x.at, fcuAlt, managed: managed > 0.5, eAlt, sAlt, ap: ap1 > 0.5 || ap2 > 0.5, alt: d.alt, vs: d.vs, ias: d.ias, agl: d.agl, lat: d.lat, lon: d.lon, onGround: d.onGround,
-    flaps: Math.round(flaps), gearDown: gear > 0.5, spoilersArmed: Math.round(spoil) === 0, landingLights: llL > 1.5 && llR > 1.5, autobrake: abMed > 0.5 ? 'MED' : abLo > 0.5 ? 'LO' : '', parkBrake: pkb > 0.5 };
+  const g = (n) => x.v[FENIX.indexOf('L:' + n)];
+  const on = (n) => g(n) > 0.5;
+  return { at: x.at, fcuAlt: g('N_FCU_ALTITUDE'), managed: on('I_FCU_ALTITUDE_MANAGED'), eAlt: g('E_FCU_ALTITUDE'), sAlt: g('S_FCU_ALTITUDE'), ap: on('I_FCU_AP1') || on('I_FCU_AP2'),
+    alt: d.alt, vs: d.vs, ias: d.ias, agl: d.agl, gs: d.gs, lat: d.lat, lon: d.lon, onGround: d.onGround, engOn: d.engOn, engBoth: d.engBoth,
+    flaps: Math.round(g('S_FC_FLAPS')), gearDown: on('S_MIP_GEAR'), spoilersArmed: Math.round(g('A_FC_SPEEDBRAKE')) === 0,
+    landingLights: g('S_OH_EXT_LT_LANDING_L') > 1.5 && g('S_OH_EXT_LT_LANDING_R') > 1.5, landingOff: g('S_OH_EXT_LT_LANDING_L') < 1.5 && g('S_OH_EXT_LT_LANDING_R') < 1.5,
+    autobrake: on('I_MIP_AUTOBRAKE_MAX_L') ? 'MAX' : on('I_MIP_AUTOBRAKE_MED_L') ? 'MED' : on('I_MIP_AUTOBRAKE_LO_L') ? 'LO' : '', parkBrake: on('S_MIP_PARKING_BRAKE'),
+    seatbelts: on('S_OH_SIGNS'), beacon: on('S_OH_EXT_LT_BEACON'), strobe: Math.round(g('S_OH_EXT_LT_STROBE')), nose: Math.round(g('S_OH_EXT_LT_NOSE')), turnoff: on('S_OH_EXT_LT_RWY_TURNOFF'),
+    tcas: Math.round(g('S_XPDR_MODE')), xpdr: Math.round(g('S_XPDR_OPERATION')), apuMaster: on('S_OH_ELEC_APU_MASTER'), apuAvail: on('I_OH_ELEC_APU_START_U'), apuBleed: on('S_OH_PNEUMATIC_APU_BLEED'),
+    baroStd: !on('I_FCU_EFIS1_QNH') && !on('I_FCU_EFIS2_QNH'), baroQnh: on('I_FCU_EFIS1_QNH') && on('I_FCU_EFIS2_QNH'), baroHpa: on('S_FCU_EFIS1_BARO_MODE'),
+    qnh1: Math.round(g('N_FCU_EFIS1_BARO_HPA')), qnh2: Math.round(g('N_FCU_EFIS2_BARO_HPA')) };
 };
 // Un cran (ou plusieurs) sur un bouton du FCU : nouvelle valeur = dernière valeur lue + delta
 SimLink.prototype.step = function (name, delta) {

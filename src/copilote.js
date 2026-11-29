@@ -1,0 +1,137 @@
+'use strict';
+// Copilote de Max sur le Fenix A320 : les gestes du pilote qui ne vole pas, phase par phase.
+// Chaque geste n'est fait qu'une fois par vol (si le pilote le défait, Max ne revient pas dessus),
+// il est vérifié dans le cockpit, et Max prévient si une commande ne répond pas.
+// Les volets et le train à l'approche, les phares et l'autobrake d'arrivée sont dans approche.js.
+//
+// Fenix : signes ceinture S_OH_SIGNS (0/1), beacon S_OH_EXT_LT_BEACON (0/1), strobes S_OH_EXT_LT_STROBE (0 off, 1 auto, 2 on),
+// feu de nez S_OH_EXT_LT_NOSE (0 off, 1 taxi, 2 TO), turnoff S_OH_EXT_LT_RWY_TURNOFF (0/1), phares S_OH_EXT_LT_LANDING_L/R (0 rentrés, 2 allumés),
+// TCAS S_XPDR_MODE (0 STBY, 1 TA, 2 TA/RA), transpondeur S_XPDR_OPERATION (0 STBY, 1 AUTO), APU S_OH_ELEC_APU_MASTER / S_OH_ELEC_APU_START (bouton),
+// APU bleed S_OH_PNEUMATIC_APU_BLEED, spoilers A_FC_SPEEDBRAKE (0 armés, 1 rentrés), autobrake MAX (bouton),
+// altimètres : boutons STD S_FCU_EFISn_BARO_STD (compteurs : +1 STD, −1 QNH), bouton de calage E_FCU_EFISn_BARO (compteur, 1 hPa par cran en hPa).
+
+const { EventEmitter } = require('events');
+
+const P = { BOARDING: 0, TAXI: 1, TAKEOFF: 2, CLIMB: 3, CRUISE: 4, DESCENT: 5, APPROACH: 6, LANDING: 7, PARKING: 8 };
+const GAP_MS = 3000; // entre deux gestes
+const CHECK_MS = 3500; // un geste doit se voir dans le cockpit dans ce délai
+
+class Copilote extends EventEmitter {
+  // sim : { fenix(), set(name, v), press(name), step(name, delta) }
+  constructor(sim, opts) {
+    super();
+    this.sim = sim;
+    this.opts = Object.assign({ gap: GAP_MS, check: CHECK_MS }, opts || {});
+    this.on_ = false;
+    this.reset();
+  }
+  setEnabled(on) { this.on_ = !!on; }
+  reset() { this.did = new Set(); this.failed = new Set(); this.pending = null; this.last = 0; this.since = {}; this.phase = null; this.retries = {}; }
+  say(text, level) { this.emit('say', { text, level: level || '' }); }
+
+  // depuis combien de temps (ms) une condition est vraie
+  held(key, cond, now) { if (!cond) { delete this.since[key]; return 0; } if (this.since[key] == null) this.since[key] = now; return now - this.since[key]; }
+
+  // Gestes possibles maintenant. ctx : { phase, transAlt, transLevel, qnh (QNH réel à l'arrivée), lineup }
+  actions(f, ctx, now) {
+    const ph = ctx.phase, A = [];
+    const add = (key, when, done, act, text) => { if (when && !this.did.has(key) && !this.failed.has(key)) A.push({ key, done, act, text }); };
+    const set = (n, v) => () => this.sim.set(n, v);
+    const ground = f.onGround;
+    // --- avant le départ et roulage
+    if (ph != null && ph <= P.TAXI && ground) {
+      add('belts-on', true, (g) => g.seatbelts, set('S_OH_SIGNS', 1), 'Signes ceinture allumés.');
+      add('beacon-on', !f.parkBrake || f.engOn, (g) => g.beacon, set('S_OH_EXT_LT_BEACON', 1), 'Beacon allumé.');
+      const both = this.held('engBoth', f.engBoth, now);
+      add('apu-bleed-off', both > 30000 && f.apuBleed, (g) => !g.apuBleed, set('S_OH_PNEUMATIC_APU_BLEED', 0), 'APU bleed coupé.');
+      add('apu-off', both > 60000 && !f.apuBleed && f.apuMaster, (g) => !g.apuMaster, set('S_OH_ELEC_APU_MASTER', 0), 'APU coupé.');
+      const taxiing = ph === P.TAXI || f.gs > 3;
+      add('xpdr-auto', taxiing && f.xpdr === 0, (g) => g.xpdr >= 1, set('S_XPDR_OPERATION', 1), 'Transpondeur en AUTO.');
+      add('nose-taxi', taxiing && f.nose < 1, (g) => g.nose >= 1, set('S_OH_EXT_LT_NOSE', 1), 'Feu de roulage allumé.');
+      add('turnoff-on', taxiing && !f.turnoff, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'Feux de virage allumés.');
+      add('spoilers-arm', taxiing && f.engOn && !f.spoilersArmed, (g) => g.spoilersArmed, set('A_FC_SPEEDBRAKE', 0), 'Spoilers armés pour le décollage.');
+      add('ab-max', taxiing && f.engOn && f.autobrake !== 'MAX', (g) => g.autobrake === 'MAX', () => this.sim.press('S_MIP_AUTOBRAKE_MAX'), 'Autobrake MAX armé.');
+    }
+    // --- alignement / décollage : strobes, phares, feu de nez TO, TCAS
+    const lineup = (ph === P.TAXI && (ctx.lineup || f.gs > 25)) || ph === P.TAKEOFF;
+    if (lineup) {
+      add('strobe-on', f.strobe < 2, (g) => g.strobe === 2, set('S_OH_EXT_LT_STROBE', 2), 'Strobes allumés.');
+      add('landing-on-to', !f.landingLights, (g) => g.landingLights, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 2); this.sim.set('S_OH_EXT_LT_LANDING_R', 2); }, 'Phares d’atterrissage allumés.');
+      add('nose-to', f.nose < 2, (g) => g.nose === 2, set('S_OH_EXT_LT_NOSE', 2), 'Feu de décollage allumé.');
+      add('tcas-tara', f.tcas < 2, (g) => g.tcas === 2, set('S_XPDR_MODE', 2), 'TCAS en TA/RA.');
+    }
+    // --- après le décollage et en montée
+    if (!ground && ph >= P.CLIMB && ph <= P.CRUISE) {
+      add('nose-off', f.agl > 1500 && f.nose > 0, (g) => g.nose === 0, set('S_OH_EXT_LT_NOSE', 0), 'Feu de nez éteint.');
+      add('turnoff-off', f.agl > 1500 && f.turnoff, (g) => !g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 0), 'Feux de virage éteints.');
+      if (ctx.transAlt) add('baro-std', f.vs > 0 && f.alt >= ctx.transAlt - 100 && !f.baroStd, (g) => g.baroStd, () => { this.sim.step('S_FCU_EFIS1_BARO_STD', 1); this.sim.step('S_FCU_EFIS2_BARO_STD', 1); }, 'Calage standard.');
+      add('landing-off', ph === P.CLIMB && f.vs > 0 && f.alt > 10300 && !f.landingOff, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Niveau cent : phares rentrés.');
+    }
+    if (ph === P.CRUISE) add('belts-off', this.held('cruise', true, now) > 5 * 60000 && f.seatbelts, (g) => !g.seatbelts, set('S_OH_SIGNS', 0), 'Croisière : signes ceinture éteints.');
+    // --- descente : ceintures, niveau de transition (QNH réel de l'arrivée)
+    if (!ground && ph >= P.DESCENT && ph <= P.APPROACH) {
+      add('belts-on-desc', !f.seatbelts, (g) => g.seatbelts, set('S_OH_SIGNS', 1), 'Descente : signes ceinture allumés.');
+      const tl = ctx.transLevel || 0;
+      if (tl && f.vs < 0 && f.alt <= tl + 100) {
+        add('baro-qnh', !f.baroQnh, (g) => g.baroQnh, () => { this.sim.step('S_FCU_EFIS1_BARO_STD', -1); this.sim.step('S_FCU_EFIS2_BARO_STD', -1); }, 'Calage QNH.');
+        const q = ctx.qnh;
+        if (q && f.baroHpa && f.baroQnh && this.did.has('baro-qnh')) {
+          // bouton de calage tourné de la différence (1 hPa par cran), vérifié ; un essai de plus tant qu'il avance
+          const step = (n, cur) => () => { const d = Math.max(-30, Math.min(30, q - cur)); if (d) this.sim.step(n, d); };
+          add('qnh1', f.qnh1 !== q, (g) => g.qnh1 === q, step('E_FCU_EFIS1_BARO', f.qnh1), 'QNH ' + q + ' réglé.');
+          add('qnh2', f.qnh1 === q && f.qnh2 !== q, (g) => g.qnh2 === q, step('E_FCU_EFIS2_BARO', f.qnh2), 'QNH ' + q + ' réglé des deux côtés.');
+        }
+      }
+    }
+    // --- après l'atterrissage (piste dégagée : moins de 30 kt depuis 5 s)
+    if (ground && ph === P.LANDING && this.held('slow', f.gs < 30, now) > 5000) {
+      add('flaps-up', f.flaps > 0, (g) => g.flaps === 0, set('S_FC_FLAPS', 0), 'Volets rentrés.');
+      add('spoilers-disarm', f.spoilersArmed, (g) => !g.spoilersArmed, set('A_FC_SPEEDBRAKE', 1), 'Spoilers désarmés.');
+      add('strobe-auto', f.strobe === 2, (g) => g.strobe === 1, set('S_OH_EXT_LT_STROBE', 1), 'Strobes en AUTO.');
+      add('landing-off-ld', !f.landingOff, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Phares rentrés.');
+      add('nose-taxi-in', f.nose !== 1, (g) => g.nose === 1, set('S_OH_EXT_LT_NOSE', 1), 'Feu de roulage.');
+      add('turnoff-on-in', !f.turnoff, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'Feux de virage allumés.');
+      add('tcas-stby', f.tcas !== 0, (g) => g.tcas === 0, set('S_XPDR_MODE', 0), 'TCAS en veille.');
+      add('apu-master', !f.apuMaster && !f.apuAvail, (g) => g.apuMaster, set('S_OH_ELEC_APU_MASTER', 1), 'APU master sur ON.');
+      add('apu-start', this.did.has('apu-master') && f.apuMaster && !f.apuAvail, () => true, () => this.sim.press('S_OH_ELEC_APU_START'), 'Démarrage de l’APU.');
+    }
+    // --- à la porte, moteurs coupés depuis 10 s
+    if (ground && (ph === P.LANDING || ph === P.PARKING) && this.held('engOff', !f.engOn && f.gs < 1, now) > 10000) {
+      add('beacon-off', f.beacon, (g) => !g.beacon, set('S_OH_EXT_LT_BEACON', 0), 'Beacon éteint.');
+      add('belts-off-gate', f.seatbelts, (g) => !g.seatbelts, set('S_OH_SIGNS', 0), 'Signes ceinture éteints. Bienvenue à destination !');
+      add('nose-off-gate', f.nose > 0, (g) => g.nose === 0, set('S_OH_EXT_LT_NOSE', 0), 'Feu de nez éteint.');
+      add('turnoff-off-gate', f.turnoff, (g) => !g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 0), 'Feux de virage éteints.');
+    }
+    return A;
+  }
+
+  // À chaque paquet du simulateur. ctx : { phase, transAlt, transLevel, qnh, lineup }
+  tick(ctx, now) {
+    now = now || Date.now();
+    if (!this.on_ || !ctx || ctx.phase == null) return;
+    const f = this.sim.fenix();
+    if (!f) return;
+    if (ctx.phase !== this.phase) { this.phase = ctx.phase; delete this.since.cruise; }
+    if (this.pending) {
+      const p = this.pending;
+      if (p.done(f)) { this.did.add(p.key); this.say(p.text); this.pending = null; this.last = now; return; }
+      if (now - p.at > this.opts.check) {
+        this.pending = null; this.last = now;
+        this.retries[p.key] = (this.retries[p.key] || 0) + 1;
+        if (this.retries[p.key] >= (/^qnh/.test(p.key) ? 4 : 1)) { this.failed.add(p.key); this.say('Je n’arrive pas à faire « ' + p.text.replace(/\.$/, '') + ' » : fais-le toi-même.', 'red'); }
+      }
+      return;
+    }
+    if (now - this.last < this.opts.gap) return;
+    const list = this.actions(f, ctx, now);
+    // déjà dans le bon état : rien à faire, le geste est considéré comme fait
+    for (const a of list) if (a.done(f) && a.key !== 'apu-start') this.did.add(a.key);
+    const a = list.find((x) => !this.did.has(x.key) && !this.failed.has(x.key));
+    if (!a) return;
+    a.act();
+    this.pending = Object.assign(a, { at: now });
+    if (a.key === 'apu-start') { this.did.add(a.key); this.say(a.text); this.pending = null; this.last = now; }
+  }
+}
+
+module.exports = { Copilote, P };

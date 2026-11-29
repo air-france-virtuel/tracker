@@ -44,6 +44,16 @@ const auto = new AutoFcu(sim);
 // Copilote d'approche (Fenix A320) : phares, autobrake, volets, train, spoilers
 const { Approche } = require('./approche');
 const approche = new Approche(sim);
+// Copilote complet (Fenix A320) : gestes du pilote qui ne vole pas, du départ à la porte
+const { Copilote } = require('./copilote');
+const copilote = new Copilote(sim);
+let copiloteQnh = null, copiloteLineup = false; // QNH réel à l'arrivée (envoyé par le tracker), alignement autorisé par BeyondATC
+function copiloteTick() {
+  if (!sim.fenix()) return;
+  const ph = flight && flight.mode !== 'demo' ? flight.engine.phase : (copilote.phase >= 7 ? 8 : null); // après la fin du vol : gestes de la porte
+  const p = flight && flight.plan;
+  try { copilote.tick({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup }); } catch (err) { console.error('copilote :', err); }
+}
 
 // ---------- sauvegarde locale (dossier de l'utilisateur) ----------
 const dataDir = () => app.getPath('userData');
@@ -140,6 +150,7 @@ function handleTelemetry(t) {
   lastTelemetry = Date.now();
   if (flight && flight.mode !== 'demo') { const fx = sim.fenix(); if (fx && fx.parkBrake) t.parkBrake = true; } // frein de parking du Fenix
   if (flightPaused) setPaused(false);
+  copiloteTick();
   if (!flight) {
     const now = Date.now();
     if (now - lastSent > 500) { lastSent = now; send('flight:tick', { t, phase: null }); }
@@ -276,6 +287,7 @@ function finishFlight() {
 
 function stopFlight(keep) {
   flightPaused = false;
+  if (!keep) { copilote.reset(); copiloteLineup = false; }
   auto.reset(); approche.reset();
   if (flight && flight.timer) clearInterval(flight.timer);
   if (keep) saveFlightState(true); else clearFlightState();
@@ -832,15 +844,18 @@ app.whenReady().then(() => {
   const batc = new (require('./beyondatc').BeyondAtc)();
   const batcApply = () => { if (store.settings.batcSync === false) batc.stop(); else batc.start(); };
   batc.on('taxi', (t) => send('batc:taxi', t));
+  batc.on('line', (l) => { if (/^\[Instruction\]\s*[^,]+,.*\b(line up|cleared for take-?off)\b/i.test(l)) copiloteLineup = true; });
   // Max aux commandes du FCU : réglage, messages, essai de la liaison avec le Fenix (lecture seule)
-  const autoApply = () => { auto.setEnabled(store.settings.autoFcu === true); approche.setEnabled(store.settings.autoApproach === true); approche.opts.autobrake = ['LO', 'MED'].includes(store.settings.autobrake) ? store.settings.autobrake : 'AUTO'; };
+  const autoApply = () => { auto.setEnabled(store.settings.autoFcu === true); approche.setEnabled(store.settings.autoApproach === true); copilote.setEnabled(store.settings.autoApproach === true); approche.opts.autobrake = ['LO', 'MED'].includes(store.settings.autobrake) ? store.settings.autobrake : 'AUTO'; };
   // autobrake conseillé : calculé ici d'après la piste choisie et le METAR d'arrivée envoyés par le tracker
   ipcMain.handle('approche:advice', (_e, x) => { const a = require('./approche').autobrakeAdvice(x || {}); approche.setAdvice(a); return a; });
+  copilote.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'copilote', text: m.text }); });
+  ipcMain.handle('copilote:qnh', (_e, q) => { copiloteQnh = Number.isFinite(+q) && +q > 900 && +q < 1100 ? Math.round(+q) : null; return true; });
   approche.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'approche', text: m.text }); });
   auto.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'auto', text: m.text }); });
   ipcMain.handle('auto:test', () => {
     const f = sim.fenix();
-    return { connected: sim.connected, title: sim.title || '', dataAge: sim.dataAge(), fenix: f ? { fcuAlt: Math.round(f.fcuAlt), ap: f.ap, managed: f.managed, alt: Math.round(f.alt), counters: [f.eAlt, f.sAlt], flaps: f.flaps, gearDown: f.gearDown, spoilersArmed: f.spoilersArmed, landingLights: f.landingLights, autobrake: f.autobrake } : null, on: store.settings.autoFcu === true };
+    return { connected: sim.connected, title: sim.title || '', dataAge: sim.dataAge(), fenix: f ? { fcuAlt: Math.round(f.fcuAlt), ap: f.ap, managed: f.managed, alt: Math.round(f.alt), counters: [f.eAlt, f.sAlt], flaps: f.flaps, gearDown: f.gearDown, spoilersArmed: f.spoilersArmed, landingLights: f.landingLights, autobrake: f.autobrake, seatbelts: f.seatbelts, beacon: f.beacon, strobe: f.strobe, nose: f.nose, tcas: f.tcas, apu: f.apuAvail, baro: f.baroStd ? 'STD' : f.baroQnh ? 'QNH ' + f.qnh1 : 'mixte', parkBrake: f.parkBrake } : null, on: store.settings.autoFcu === true };
   });
   autoApply();
   ipcMain.handle('batc:status', () => ({ on: store.settings.batcSync !== false, found: batc.exists(), last: batc.last }));

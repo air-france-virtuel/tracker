@@ -1,0 +1,72 @@
+'use strict';
+// Copilote complet de Max (Fenix A320) : un vol entier, de l'embarquement à la porte
+const assert = require('assert');
+const { Copilote } = require('../src/copilote');
+
+function fake() {
+  const st = { alt: 0, agl: 0, vs: 0, gs: 0, ias: 0, onGround: true, engOn: false, engBoth: false, parkBrake: true,
+    flaps: 0, gearDown: true, spoilersArmed: false, landingLights: false, landingOff: true, autobrake: '', seatbelts: false, beacon: false, strobe: 1, nose: 0, turnoff: false,
+    tcas: 0, xpdr: 0, apuMaster: true, apuAvail: true, apuBleed: true, baroStd: false, baroQnh: true, baroHpa: true, qnh1: 1018, qnh2: 1018, std1: 5, std2: 5, acts: [] };
+  return {
+    st,
+    fenix: () => Object.assign({}, st),
+    set(n, v) {
+      st.acts.push(n + '=' + v);
+      const map = { S_OH_SIGNS: ['seatbelts', v === 1], S_OH_EXT_LT_BEACON: ['beacon', v === 1], S_OH_EXT_LT_STROBE: ['strobe', v], S_OH_EXT_LT_NOSE: ['nose', v], S_OH_EXT_LT_RWY_TURNOFF: ['turnoff', v === 1],
+        S_XPDR_MODE: ['tcas', v], S_XPDR_OPERATION: ['xpdr', v], S_OH_ELEC_APU_MASTER: ['apuMaster', v === 1], S_OH_PNEUMATIC_APU_BLEED: ['apuBleed', v === 1], A_FC_SPEEDBRAKE: ['spoilersArmed', v === 0], S_FC_FLAPS: ['flaps', v] };
+      if (map[n]) st[map[n][0]] = map[n][1];
+      if (/LANDING_R/.test(n)) { st.landingLights = v === 2; st.landingOff = v < 2; }
+      return true;
+    },
+    press(n) { st.acts.push('press ' + n); if (/AUTOBRAKE_MAX/.test(n)) st.autobrake = 'MAX'; if (/APU_START/.test(n)) st.apuAvail = true; return true; },
+    step(n, d) {
+      st.acts.push(n + (d > 0 ? '+' : '') + d);
+      if (n === 'S_FCU_EFIS1_BARO_STD' || n === 'S_FCU_EFIS2_BARO_STD') { const k = n.includes('EFIS1') ? 'std1' : 'std2'; st[k] += d; }
+      if (n.startsWith('S_FCU_EFIS')) { st.baroStd = d > 0; st.baroQnh = d < 0; }
+      if (n === 'E_FCU_EFIS1_BARO') st.qnh1 += d; if (n === 'E_FCU_EFIS2_BARO') st.qnh2 += d;
+      return true;
+    }
+  };
+}
+const sim = fake(); const cp = new Copilote(sim, { gap: 1000, check: 3000 }); cp.setEnabled(true);
+const said = []; cp.on('say', (m) => said.push(m.text));
+let now = 0;
+const ctx = { transAlt: 5000, transLevel: 7000, qnh: 1022 };
+function fly(phase, set, secs) { Object.assign(sim.st, set || {}); for (let i = 0; i < secs; i++) { now += 1000; cp.tick(Object.assign({ phase }, ctx), now); } }
+
+fly(0, {}, 5);                                          // embarquement : ceintures
+fly(0, { parkBrake: false, engOn: true }, 5);          // repoussage, moteurs : beacon
+fly(0, { engBoth: true }, 70);                         // APU bleed puis APU coupés
+fly(1, { gs: 12 }, 20);                                // roulage : transpondeur, feux, spoilers, autobrake MAX
+fly(1, { gs: 30 }, 20);                                // alignement : strobes, phares, TO, TCAS
+fly(2, { onGround: false, agl: 800, alt: 900, vs: 2500, gs: 160 }, 5);
+fly(3, { agl: 2000, alt: 2100 }, 10);                  // feux éteints
+fly(3, { alt: 5200, agl: 5000 }, 6);                   // calage standard
+fly(3, { alt: 10500, agl: 10300 }, 6);                 // phares rentrés
+fly(4, { alt: 35000, vs: 0 }, 320);                    // croisière : ceintures éteintes
+fly(5, { alt: 20000, vs: -2000 }, 6);                  // descente : ceintures
+fly(5, { alt: 6900 }, 25);                             // niveau de transition : QNH 1022
+fly(7, { onGround: true, agl: 0, alt: 200, vs: 0, gs: 60, flaps: 4, spoilersArmed: true, landingLights: true, landingOff: false, apuMaster: false, apuAvail: false }, 3);
+fly(7, { gs: 20, strobe: 2, nose: 2, tcas: 2 }, 40);  // piste dégagée : after landing
+fly(8, { gs: 0, engOn: false, engBoth: false, parkBrake: true }, 40); // porte, moteurs coupés
+
+const order = ['Signes ceinture allumés.', 'Beacon allumé.', 'APU bleed coupé.', 'APU coupé.', 'Transpondeur en AUTO.', 'Feu de roulage allumé.', 'Feux de virage allumés.', 'Spoilers armés pour le décollage.', 'Autobrake MAX armé.',
+  'Strobes allumés.', 'Phares d’atterrissage allumés.', 'Feu de décollage allumé.', 'TCAS en TA/RA.', 'Feu de nez éteint.', 'Feux de virage éteints.', 'Calage standard.', 'Niveau cent : phares rentrés.',
+  'Croisière : signes ceinture éteints.', 'Descente : signes ceinture allumés.', 'Calage QNH.', 'QNH 1022 réglé.', 'QNH 1022 réglé des deux côtés.',
+  'Volets rentrés.', 'Spoilers désarmés.', 'Strobes en AUTO.', 'Phares rentrés.', 'Feu de roulage.', 'Feux de virage allumés.', 'TCAS en veille.', 'APU master sur ON.', 'Démarrage de l’APU.',
+  'Beacon éteint.', 'Signes ceinture éteints. Bienvenue à destination !', 'Feu de nez éteint.', 'Feux de virage éteints.'];
+assert.deepStrictEqual(said, order, '\n' + said.join('\n'));
+assert.strictEqual(sim.st.qnh1, 1022); assert.strictEqual(sim.st.qnh2, 1022);
+assert.ok(!said.some((x) => /n’arrive pas/.test(x)));
+
+// une fois fait, Max ne revient pas dessus (le pilote rallume les ceintures en croisière)
+const n = said.length; sim.st.seatbelts = true; fly(4, { onGround: false, alt: 35000 }, 400); assert.strictEqual(said.length, n, 'pas deux fois le même geste');
+// commande qui ne répond pas : prévenu une fois
+const dead = fake(); dead.set = (nm) => { dead.st.acts.push(nm); return true; };
+const c2 = new Copilote(dead, { gap: 1000, check: 3000 }); c2.setEnabled(true); const s2 = []; c2.on('say', (m) => s2.push(m.text));
+let t2 = 0; for (let i = 0; i < 10; i++) { t2 += 1000; c2.tick({ phase: 0 }, t2); }
+assert.ok(/n’arrive pas à faire « Signes ceinture allumés »/.test(s2[0]), s2.join(' | '));
+assert.strictEqual(dead.st.acts.filter((a) => a === 'S_OH_SIGNS').length, 1);
+// réglage coupé : rien
+const off = fake(); const c3 = new Copilote(off); c3.tick({ phase: 0 }, 1e6); assert.strictEqual(off.st.acts.length, 0);
+console.log('COPILOTE COMPLET : TOUS LES TESTS PASSENT');

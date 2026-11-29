@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('afv', {
   batcStatus: () => ipcRenderer.invoke('batc:status'),
   autoTest: () => ipcRenderer.invoke('auto:test'),
   launchSim: () => ipcRenderer.invoke('sim:launch'),
+  copiloteQnh: (q) => ipcRenderer.invoke('copilote:qnh', q),
   autobrakeAdvice: (a) => ipcRenderer.invoke('approche:advice', a),
   notamsClosed: (plan) => ipcRenderer.invoke('notams:closed', plan),
   openFolder: (w) => ipcRenderer.invoke('folder:open', w),

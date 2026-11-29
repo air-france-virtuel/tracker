@@ -230,7 +230,11 @@ async function refreshAutobrake() {
   try { S.abAdvice = await afv.autobrakeAdvice({ metar: W || '', lengthM: e && e.lengthFt ? e.lengthFt * 0.3048 : null, rwyHdg: e ? e.hdg : (/^(\d{2})/.test(r) ? +r.slice(0, 2) * 10 : null) }); } catch (err) { S.abAdvice = null; }
   return S.abAdvice;
 }
-setInterval(() => { if (S.plan && !S.plan.demo) { refreshBriefWx(S.plan, false); if (S.flight) refreshAutobrake(); } }, 30000);
+setInterval(() => {
+  if (!S.plan || S.plan.demo) return;
+  refreshBriefWx(S.plan, false);
+  if (S.flight) { refreshAutobrake(); const q = /\bQ(\d{4})\b/.exec(livePlan().metarArr || ''); afv.copiloteQnh(q ? +q[1] : null); } // QNH réel de l'arrivée pour le copilote
+}, 30000);
 // Piste d'arrivée choisie par le pilote (entre celle en service et celle du plan SimBrief)
 S.arrChoice = null;
 function arrChoice() { return S.arrChoice && S.plan && S.arrChoice.key === planKey(S.plan) ? S.arrChoice.rwy : ''; }
@@ -2873,7 +2877,7 @@ $('btnAutoTest').addEventListener('click', async () => {
   if (!r.connected) el.textContent = 'Lance MSFS avec le Fenix A320, puis réessaie.';
   else if (r.dataAge == null || r.dataAge > 5000) el.textContent = 'MSFS est lancé mais aucun avion n’est chargé (tu es dans le menu ?). Charge ton vol avec le Fenix A320, puis réessaie.';
   else if (!r.fenix) el.textContent = 'Avion chargé, mais je ne lis pas de FCU de Fenix' + (r.title ? ' (avion : ' + r.title + ')' : '') + '. Vérifie que c’est bien le Fenix A320 et que l’avion est sous tension (batteries), puis réessaie.';
-  else el.textContent = '✓ FCU lu : altitude ' + r.fenix.fcuAlt.toLocaleString('fr-FR') + ' ft · pilote automatique ' + (r.fenix.ap ? 'engagé' : 'coupé') + ' · avion à ' + r.fenix.alt.toLocaleString('fr-FR') + ' ft · volets ' + (['0', '1', '2', '3', 'FULL'][r.fenix.flaps] || r.fenix.flaps) + ' · train ' + (r.fenix.gearDown ? 'sorti' : 'rentré') + ' · spoilers ' + (r.fenix.spoilersArmed ? 'armés' : 'non armés') + ' · phares ' + (r.fenix.landingLights ? 'allumés' : 'éteints') + ' · autobrake ' + (r.fenix.autobrake || 'non armé') + '. Change une de ces commandes dans le cockpit puis reteste : la valeur doit suivre.';
+  else el.textContent = '✓ FCU lu : altitude ' + r.fenix.fcuAlt.toLocaleString('fr-FR') + ' ft · pilote automatique ' + (r.fenix.ap ? 'engagé' : 'coupé') + ' · avion à ' + r.fenix.alt.toLocaleString('fr-FR') + ' ft · volets ' + (['0', '1', '2', '3', 'FULL'][r.fenix.flaps] || r.fenix.flaps) + ' · train ' + (r.fenix.gearDown ? 'sorti' : 'rentré') + ' · spoilers ' + (r.fenix.spoilersArmed ? 'armés' : 'non armés') + ' · phares ' + (r.fenix.landingLights ? 'allumés' : 'éteints') + ' · autobrake ' + (r.fenix.autobrake || 'non armé') + ' · ceintures ' + (r.fenix.seatbelts ? 'ON' : 'OFF') + ' · beacon ' + (r.fenix.beacon ? 'ON' : 'OFF') + ' · strobes ' + (['OFF', 'AUTO', 'ON'][r.fenix.strobe] || '?') + ' · feu de nez ' + (['OFF', 'TAXI', 'TO'][r.fenix.nose] || '?') + ' · TCAS ' + (['STBY', 'TA', 'TA/RA'][r.fenix.tcas] || '?') + ' · APU ' + (r.fenix.apu ? 'disponible' : 'arrêté') + ' · altimètre ' + r.fenix.baro + ' · frein de parking ' + (r.fenix.parkBrake ? 'serré' : 'desserré') + '. Change une de ces commandes dans le cockpit puis reteste : la valeur doit suivre.';
 });
 // Synchro BeyondATC : le contrôle vient de donner le roulage → Max ouvre la carte avec ce chemin
 S.batc = null;

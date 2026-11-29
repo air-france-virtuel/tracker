@@ -168,6 +168,7 @@ h3.caps{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:upperc
 .navlog table{border:none;border-radius:0;font-size:12.5px}.navlog td,.navlog th{padding:6px 6px}
 .navlog tr.past td{color:#9AA3B5}.navlog tr.cur td{background:#FFF4F5;color:var(--red);font-weight:700}
 .navlog .scroll{max-height:236px;overflow:auto}
+.navlog.all .scroll{max-height:none}
 #profile{width:100%;height:auto}
 .newslist{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin:8px 0}
 .nw{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-left:3px solid var(--red);border-radius:10px;padding:10px 12px;text-decoration:none;color:inherit;background:#fff}

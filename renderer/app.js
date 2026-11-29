@@ -1350,8 +1350,23 @@ function renderNavlog() {
       const eta = gs && dist > 0 ? utc(Date.now() + dist / gs * 3600000) : '—';
       return '<tr class="' + cls + '"><td>' + esc(p.ident) + '</td><td>' + lvl(p.alt || 0) + '</td><td>' + (dist > 0 ? fmt(dist) : '—') + '</td><td>' + eta + '</td><td>' + (p.fuelKg != null ? fmt(p.fuelKg / 1000, 1) + ' t' : '—') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
-  const cur = el.querySelector('tr.cur'); if (cur) { const sc = el.querySelector('.scroll'); sc.scrollTop = Math.max(0, cur.offsetTop - 60); }
+  // on garde la position de lecture du pilote ; on ne recentre sur le prochain point que lorsqu'il change
+  // (et pas s'il vient de faire défiler la liste lui-même)
+  const sc = el.querySelector('.scroll'), cur = el.querySelector('tr.cur');
+  const N = S.navlogView || (S.navlogView = { top: 0, next: null, userAt: 0 });
+  sc.scrollTop = N.top;
+  if (cur && N.next !== nextIdx && Date.now() - N.userAt > 20000 && !el.classList.contains('all')) sc.scrollTop = Math.max(0, cur.offsetTop - 60);
+  N.next = nextIdx; N.top = sc.scrollTop;
+  sc.addEventListener('scroll', () => { N.top = sc.scrollTop; }, { passive: true });
+  sc.addEventListener('wheel', () => { N.userAt = Date.now(); }, { passive: true });
+  sc.addEventListener('pointerdown', () => { N.userAt = Date.now(); }, { passive: true });
 }
+$('btnNavlogAll').addEventListener('click', () => {
+  const on = !$('navlog').classList.contains('all');
+  $('navlog').classList.toggle('all', on);
+  $('btnNavlogAll').textContent = on ? 'Réduire' : 'Tout afficher';
+  $('btnNavlogAll').setAttribute('aria-pressed', String(on));
+});
 function renderProfile() {
   const svg = $('profile'), R = S.route;
   if (!R) { svg.innerHTML = '<text x="320" y="85" text-anchor="middle" fill="#5B667D" font-size="13">Profil disponible avec un plan SimBrief</text>'; return; }

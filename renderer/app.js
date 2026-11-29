@@ -117,7 +117,8 @@ async function askMax(q) {
   if (/\b(piste|runway|rwy)/.test(AskMax.norm(q)) && S.plan && !S.plan.demo && (!S.pistes || S.pistes.for !== planKey(S.plan))) {
     try { await Promise.race([refreshPistes(false, false), new Promise((r) => setTimeout(r, 8000))]); } catch (e) { /* on répond avec le plan */ }
   }
-  const r = AskMax.answer(q, { pistes: S.pistes, t: S.lastT, plan: S.plan, route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
+  let vol = null; try { const nx = nextDayLeg(); vol = nx && nx.f; } catch (e) { vol = null; }
+  const r = AskMax.answer(q, { vol, pistes: S.pistes, t: S.lastT, plan: S.plan, route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
   S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text: 'Toi : ' + q }]).slice(-4);
   maxStop(); maxSays(r.text);
 }

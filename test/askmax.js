@@ -87,4 +87,18 @@ const vol = (q, d) => answer(q, Object.assign({}, c, { phase: 4, pistes: { arr: 
 assert.ok(/conseille la piste 04R pour atterrir à LFMN.*trafic réel.*plan SimBrief/.test(vol('sur quelle piste tu me conseilles d’atterrir', { rwy: '04R', source: 'trafic' })));
 assert.ok(/conseille la piste 22L pour atterrir.*autre sens/.test(vol('quelle piste à l’arrivez', { rwy: '22L', source: 'vent', reversed: true })));
 assert.ok(/pour atterrir à LFMN/.test(answer('piste à l arrivez', Object.assign({}, c, { phase: 0 })).text));
+// heures de décollage et d'atterrissage (vol du Planning du jour, sinon SimBrief)
+{
+  const n0 = Date.parse('2026-11-29T12:00:00Z');
+  const pl = { callsign: 'LAT5719', origin: { icao: 'LFPG' }, destination: { icao: 'LICJ' }, schedOut: n0 + 30 * 60000, schedOff: n0 + 45 * 60000, schedOn: n0 + 170 * 60000, schedIn: n0 + 178 * 60000, taxiInSec: 480 };
+  const vol = { number: 'LAT5719', from: 'LFPG', to: 'LICJ', depEst: n0 + 25 * 60000, arrEst: n0 + 180 * 60000 };
+  const sol = { plan: pl, vol, phase: 0, now: n0 };
+  for (const q of ['à quelle heure je dois décollez ?', 'on part à quelle heure', 'quand est-ce qu on décolle']) { const r = answer(q, sol); assert.strictEqual(r.id, 'heuredep', q); assert.ok(/LAT5719.*parking prévu à 12h25 UTC.*25 minutes.*décollage vers 12h40 UTC/.test(r.text), r.text); }
+  assert.ok(/atterrissage prévu vers 14h52 UTC.*parking à 15h00 UTC/.test(answer('à quelle heure je dois atterrir', sol).text));
+  const air = Object.assign({}, sol, { phase: 4, ops: { eta: n0 + 170 * 60000 } });
+  assert.ok(/on se pose vers 14h50 UTC.*dans les temps/.test(answer('heure d atterrissage', air).text));
+  assert.ok(/pas à l’heure/.test(answer('à quelle heure on se pose', Object.assign({}, air, { ops: { eta: n0 + 200 * 60000 } })).text));
+  assert.ok(/déjà en vol/.test(answer('à quelle heure on décolle', air).text));
+  assert.ok(/Planning du jour/.test(answer('à quelle heure on décolle', { now: n0 }).text));
+}
 console.log('askmax croisière + piste ok');

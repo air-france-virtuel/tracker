@@ -51,7 +51,7 @@
   // Chaque sujet : mots-clés reconnus et réponse (les sujets précis d'abord : « météo à l'arrivée » est une question météo)
   const TOPICS = [
     { id: 'pointroute', k: { test: () => false }, a: () => '' }, // remplacé par la recherche d'un point de la route (voir answer)
-    { id: 'aide', k: /\b(aide|help|que (peux|sais)|quoi demander|questions?)\b/, a: () => 'Tu peux me demander : temps restant, distance, heure d’arrivée, altitude, vitesse, carburant (et le détail prévu : bloc, réserve, extra), TOD (distance, temps et heure), route, position, cap, vario, pistes, météo et TAF, QNH, vent (à l’arrivée ou actuel), SID, STAR, dégagement, cost index, temps de vol prévu, prochain point, paliers, transition, passagers, masses ou phase. Tu peux aussi citer un point de la route, par exemple « carburant à BAXOD ».' },
+    { id: 'aide', k: /\b(aide|help|que (peux|sais)|quoi demander|questions?)\b/, a: () => 'Tu peux me demander : temps restant, distance, heure de décollage, heure d’atterrissage, altitude, vitesse, carburant (et le détail prévu : bloc, réserve, extra), TOD (distance, temps et heure), route, position, cap, vario, pistes, météo et TAF, QNH, vent (à l’arrivée ou actuel), SID, STAR, dégagement, cost index, temps de vol prévu, prochain point, paliers, transition, passagers, masses ou phase. Tu peux aussi citer un point de la route, par exemple « carburant à BAXOD ».' },
     { id: 'fuelplan', k: /\b(carburant|fuel|kerosene)\b.*\b(prevu|bloc|block|plan|depart|decollage|atterrissage|arrivee|reserve|extra|contingence|delestage|trip|detail)|\b(reserve finale|carburant de reserve|bloc carburant|block fuel|contingence|extra fuel|trip fuel)\b/, a: (c) => {
       const F = c.plan && c.plan.fuel; if (!F) return 'Je n’ai pas le détail du carburant dans le plan.';
       const parts = [['au bloc', F.ramp], ['roulage', F.taxi], ['délestage du vol', F.trip], ['contingence', F.contingency], ['dégagement', F.alternate], ['réserve finale', F.reserve], ['extra', F.extra], ['prévu à l’atterrissage', F.landing]].filter((x) => x[1] != null && x[1] > 0);
@@ -104,7 +104,8 @@
       }
       if (c.phase != null && c.phase < 3) return 'Je calcule le TOD dès qu’on est en montée.';
       return c.plan ? 'Je calcule le TOD une fois en vol.' : 'Pour le TOD, il me faut un plan SimBrief chargé (je dois connaître l’arrivée).'; } },
-    { id: 'eta', k: /\b(arrive|arrivee prevue|eta|heure d arrivee|quand.*(arriv|atterri|pose))/, a: (c) => c.ops && c.ops.eta ? 'Arrivée prévue vers ' + hhmm(c.ops.eta) + ', dans ' + dur((c.ops.eta - c.now) / 60000) + '.' : 'Je calcule l’heure d’arrivée une fois en vol avec un plan SimBrief.' },
+    { id: 'heuredep', k: /(a quelle heure|quelle heure|heure|quand|horaire).*(decoll|depart|partir|\bpart\b|off ?block|repousse|push)|(decoll|depart|partir|\bpart\b|off ?block|repousse).*(heure|horaire|quand)/, a: (c) => departTime(c) },
+    { id: 'eta', k: /\b(arrive|arrivee prevue|eta|heure d arrivee|quand.*(arriv|atterri|pose)|(heure|horaire).*(atterri|arriv|pose|on ?block)|(atterri|arriv|pose).*(heure|horaire))/, a: (c) => arriveTime(c) },
     { id: 'temps', k: /\b(combien de temps|temps restant|reste.*(temps|minutes|heure)|encore long|duree)/, a: (c) => c.ops && c.ops.eta ? 'Il reste environ ' + dur((c.ops.eta - c.now) / 60000) + ' de vol, arrivée vers ' + hhmm(c.ops.eta) + '.' : 'Je n’ai pas encore le temps restant : il faut un plan SimBrief et être en vol.' },
     { id: 'distance', k: /\b(distance|combien de (miles|nautiques|nm|km)|loin|nautique)/, a: (c) => c.ops && c.ops.remaining != null ? 'Il reste ' + fmt(c.ops.remaining) + ' nautiques jusqu’à ' + (c.plan ? c.plan.destination.icao : 'l’arrivée') + '.' : 'Je n’ai pas la distance restante sans plan SimBrief.' },
     { id: 'phase', k: /\b(phase|ou (en )?(est|sommes)|on en est|statut)/, a: (c) => c.phaseName ? 'Phase actuelle : ' + c.phaseName.toLowerCase() + (c.ops && c.ops.remaining != null ? ', ' + fmt(c.ops.remaining) + ' nautiques avant l’arrivée' : '') + '.' : 'Aucun vol en cours.' },
@@ -130,6 +131,38 @@
     if (/(depart|decoll)/.test(q)) return 'dep';
     if (/(degagement|alternate|altn|deroutement)/.test(q)) return 'altn';
     return 'arr';
+  }
+  // Horaires du vol : vol pris dans le Planning du jour (c.vol) sinon horaires du plan SimBrief
+  const rel = (ms, now) => { const m = Math.round((ms - now) / 60000); return m > 0 ? 'dans ' + dur(m) : m < 0 ? 'il y a ' + dur(-m) : 'maintenant'; };
+  function sched(c) {
+    const p = c.plan || {}, v = c.vol || null;
+    const same = v && (!c.plan || !p.origin || !p.destination || (v.from === p.origin.icao && v.to === p.destination.icao));
+    const out = (same && v.depEst) || p.schedOut || null;
+    const inb = (same && v.arrEst) || p.schedIn || null;
+    const taxiOut = (p.taxiOutSec ? p.taxiOutSec * 1000 : 15 * 60000), taxiIn = (p.taxiInSec ? p.taxiInSec * 1000 : 8 * 60000);
+    const off = !same && p.schedOff ? p.schedOff : out ? out + taxiOut : null;
+    const on = !same && p.schedOn ? p.schedOn : inb ? inb - taxiIn : null;
+    return { out, off, on, inb, taxiIn, num: same ? v.number : (p.callsign || ''), prog: !!same };
+  }
+  function departTime(c) {
+    const h = sched(c);
+    if (!h.out && !h.off) return 'Je n’ai pas d’horaire de départ : prends un vol dans le Planning du jour ou charge ton plan SimBrief.';
+    if (c.phase != null && c.phase >= 3) return 'On est déjà en vol. Le décollage était prévu vers ' + hhmm(h.off) + '.';
+    let s = h.out ? (h.num ? 'Pour le ' + h.num + ', d' : 'D') + 'épart du parking prévu à ' + hhmm(h.out) + ' (' + rel(h.out, c.now) + '), décollage vers ' + hhmm(h.off) + '.' : 'Décollage prévu vers ' + hhmm(h.off) + ' (' + rel(h.off, c.now) + ').';
+    if (h.out && c.now > h.out + 60000 && (c.phase == null || c.phase < 1)) s += ' Tu es en retard de ' + dur((c.now - h.out) / 60000) + ' sur l’horaire' + (h.prog ? ' : pour être à l’heure, il faut arriver au parking au plus 15 minutes après l’horaire.' : '.');
+    return s;
+  }
+  function arriveTime(c) {
+    const h = sched(c);
+    const live = c.ops && c.ops.eta && c.phase != null && c.phase >= 2 && c.phase < 8;
+    const parts = [];
+    if (live) parts.push('D’après notre vitesse, on se pose vers ' + hhmm(c.ops.eta) + ', dans ' + dur((c.ops.eta - c.now) / 60000) + '.');
+    if (h.on && h.inb) parts.push((live ? 'À l’horaire : a' : (h.num ? 'Pour le ' + h.num + ', a' : 'A')) + 'tterrissage prévu vers ' + hhmm(h.on) + ', arrivée au parking à ' + hhmm(h.inb) + '.');
+    if (live && h.inb) {
+      const late = Math.round((c.ops.eta + h.taxiIn - h.inb) / 60000);
+      parts.push(late <= 0 ? 'On est dans les temps' + (late < -2 ? ', avec ' + dur(-late) + ' d’avance' : '') + '.' : late <= 15 ? 'Environ ' + dur(late) + ' de retard au parking, mais on reste à l’heure (15 minutes de marge).' : 'Environ ' + dur(late) + ' de retard au parking : on ne sera pas à l’heure.');
+    }
+    return parts.length ? parts.join(' ') : 'Je n’ai pas d’horaire d’arrivée : prends un vol dans le Planning du jour ou charge ton plan SimBrief. En vol, je calcule l’heure d’arrivée avec ta vitesse.';
   }
   // Piste conseillée : pistes en service (trafic réel, NOTAM, vent) comparées au plan SimBrief.
   // Sans précision, avant le décollage on parle du départ, après de l'arrivée.

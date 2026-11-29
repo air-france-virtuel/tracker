@@ -720,6 +720,7 @@ function setSim(ok, name) {
   $('simText').textContent = ok ? 'Simulateur connecté' + (name ? ' (' + name + ')' : '') : 'Simulateur non connecté';
 }
 afv.on('flight:tick', (d) => {
+  if (d.t) S.posT = d.t; // position de l'avion, même avant le suivi (carte de roulage au repoussage)
   if (!S.flight && S.waitStart && d.t) { waitTick(d.t); return; }
   if (!S.flight || !d.t) return;
   const t = d.t;
@@ -2732,7 +2733,8 @@ function taxiInfo(side) {
   const ap = p && (side === 'arr' ? p.destination : p.origin); if (!ap || !ap.icao) return null;
   const atc = S.taxi.atc && S.taxi.atc.kind === side ? S.taxi.atc : null;
   const rwy = side === 'arr' ? '' : (atc && atc.rwy) || (S.pistes && S.pistes.dep && S.pistes.dep.rwy) || p.origin.rwy || '';
-  const t = S.lastT && S.lastT.lat != null ? { lat: S.lastT.lat, lon: S.lastT.lon } : null;
+  const T = (S.flight && S.lastT) || S.posT || S.lastT;
+  const t = T && T.lat != null ? { lat: T.lat, lon: T.lon } : null;
   return { side, atc, ap: { icao: ap.icao, lat: ap.lat, lon: ap.lon }, rwy, pos: t };
 }
 async function loadTaxi(o) {
@@ -2878,6 +2880,16 @@ $('btnAutoTest').addEventListener('click', async () => {
   else if (r.dataAge == null || r.dataAge > 5000) el.textContent = 'MSFS est lancé mais aucun avion n’est chargé (tu es dans le menu ?). Charge ton vol avec le Fenix A320, puis réessaie.';
   else if (!r.fenix) el.textContent = 'Avion chargé, mais je ne lis pas de FCU de Fenix' + (r.title ? ' (avion : ' + r.title + ')' : '') + '. Vérifie que c’est bien le Fenix A320 et que l’avion est sous tension (batteries), puis réessaie.';
   else el.textContent = '✓ FCU lu : altitude ' + r.fenix.fcuAlt.toLocaleString('fr-FR') + ' ft · pilote automatique ' + (r.fenix.ap ? 'engagé' : 'coupé') + ' · avion à ' + r.fenix.alt.toLocaleString('fr-FR') + ' ft · volets ' + (['0', '1', '2', '3', 'FULL'][r.fenix.flaps] || r.fenix.flaps) + ' · train ' + (r.fenix.gearDown ? 'sorti' : 'rentré') + ' · spoilers ' + (r.fenix.spoilersArmed ? 'armés' : 'non armés') + ' · phares ' + (r.fenix.landingLights ? 'allumés' : 'éteints') + ' · autobrake ' + (r.fenix.autobrake || 'non armé') + ' · ceintures ' + (r.fenix.seatbelts ? 'ON' : 'OFF') + ' · beacon ' + (r.fenix.beacon ? 'ON' : 'OFF') + ' · strobes ' + (['OFF', 'AUTO', 'ON'][r.fenix.strobe] || '?') + ' · feu de nez ' + (['OFF', 'TAXI', 'TO'][r.fenix.nose] || '?') + ' · TCAS ' + (['STBY', 'TA', 'TA/RA'][r.fenix.tcas] || '?') + ' · APU ' + (r.fenix.apu ? 'disponible' : 'arrêté') + ' · altimètre ' + r.fenix.baro + ' · frein de parking ' + (r.fenix.parkBrake ? 'serré' : 'desserré') + '. Change une de ces commandes dans le cockpit puis reteste : la valeur doit suivre.';
+});
+// Synchro BeyondATC : dès la demande de repoussage, Max affiche la carte de roulage jusqu'à la piste de départ
+// (le chemin exact du contrôle la remplace quand il donne le roulage)
+afv.on('batc:push', async (p) => {
+  if (!S.plan || S.plan.demo || S.store.settings.batcSync === false) return;
+  const key = planKey(S.plan) + (p && p.gate ? '-' + p.gate : '');
+  if (S.pushMapKey === key || (S.taxiMax && S.taxi.atc)) return; // déjà affichée, ou roulage du contrôle déjà là
+  S.pushMapKey = key;
+  const d = await showTaxiMap({ side: 'dep' });
+  if (d && d.ok) { maxStop(); maxSays('Voici ta carte de roulage jusqu’à la piste ' + (d.rwy || '') + '. Je mettrai le chemin du contrôle dès qu’il te donnera le roulage.'); }
 });
 // Synchro BeyondATC : le contrôle vient de donner le roulage → Max ouvre la carte avec ce chemin
 S.batc = null;

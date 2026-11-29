@@ -39,4 +39,10 @@ fs.writeFileSync(file, '[Instruction] LFV 2211, taxi to Stand 30 via M, F, A2, c
 w.poll();
 assert.strictEqual(got.length, 2); assert.strictEqual(got[1].stand, '30');
 fs.rmSync(dir, { recursive: true, force: true });
+// demande de repoussage (lignes réelles)
+assert.deepStrictEqual(B.parsePush('[Instruction] Lebanese Air 6537, Gate F82, request push and start.'), { gate: 'F82', approved: false });
+assert.deepStrictEqual(B.parsePush('[Instruction] LFV 2211, Gate U16, request pushback and engine start.'), { gate: 'U16', approved: false });
+assert.deepStrictEqual(B.parsePush('[Instruction] LFV 2211, De Gaulle Ground, pushback and engine start approved. Face northwest.'), { gate: '', approved: true });
+assert.strictEqual(B.parsePush('[Instruction] Lebanese Air 6537, readback correct. Contact ground 121.980 when ready for pushback or engine start.'), null);
+assert.strictEqual(B.parsePush('[Instruction] Ground 121.610 when ready for pushback or engine start, Lebanese Air 6537.'), null);
 console.log('BEYONDATC : TOUS LES TESTS PASSENT');

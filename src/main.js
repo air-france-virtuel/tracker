@@ -844,6 +844,7 @@ app.whenReady().then(() => {
   const batc = new (require('./beyondatc').BeyondAtc)();
   const batcApply = () => { if (store.settings.batcSync === false) batc.stop(); else batc.start(); };
   batc.on('taxi', (t) => send('batc:taxi', t));
+  batc.on('push', (p) => send('batc:push', p));
   batc.on('line', (l) => { if (/^\[Instruction\]\s*[^,]+,.*\b(line up|cleared for take-?off)\b/i.test(l)) copiloteLineup = true; });
   // Max aux commandes du FCU : réglage, messages, essai de la liaison avec le Fenix (lecture seule)
   const autoApply = () => { auto.setEnabled(store.settings.autoFcu === true); approche.setEnabled(store.settings.autoApproach === true); copilote.setEnabled(store.settings.autoApproach === true); approche.opts.autobrake = ['LO', 'MED'].includes(store.settings.autobrake) ? store.settings.autobrake : 'AUTO'; };

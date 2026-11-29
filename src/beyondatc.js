@@ -41,6 +41,18 @@ function parseLine(line) {
   return out;
 }
 
+// Demande de repoussage du pilote (« LFV 2211, Gate U16, request pushback and engine start. ») ou accord du sol
+// (« …, pushback and engine start approved. Face north. ») → { gate, approved }, sinon null
+function parsePush(line) {
+  const m = /^\[Instruction\]\s*(.+)$/.exec(String(line || '').trim());
+  if (!m) return null;
+  const t = m[1];
+  const req = /\brequest push(?:back)?\b/i.test(t), ok = /\bpush(?:back)?(?: and (?:engine )?start)? approved\b/i.test(t);
+  if (!req && !ok) return null;
+  const g = /\b(?:gate|stand)\s+([A-Z0-9]+)/i.exec(t);
+  return { gate: g ? g[1].toUpperCase() : '', approved: ok };
+}
+
 // Dernière instruction de roulage d'un texte (journal entier ou morceau)
 function lastTaxi(text) {
   let last = null;
@@ -73,11 +85,11 @@ class BeyondAtc extends EventEmitter {
     const lines = (this.rest + chunk).split(/\r?\n/);
     this.rest = lines.pop();
     for (const l of lines) {
-      if (/^\[Instruction\]/.test(l)) this.emit('line', l.trim());
+      if (/^\[Instruction\]/.test(l)) { this.emit('line', l.trim()); const pu = parsePush(l); if (pu) this.emit('push', pu); }
       const t = parseLine(l);
       if (t) { t.at = Date.now(); this.last = t; this.emit('taxi', t); }
     }
   }
 }
 
-module.exports = { BeyondAtc, parseLine, lastTaxi, LOG };
+module.exports = { BeyondAtc, parseLine, parsePush, lastTaxi, LOG };

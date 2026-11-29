@@ -754,9 +754,13 @@ app.whenReady().then(() => {
   ipcMain.handle('settings:set', (_e, s) => { store.settings = Object.assign({}, store.settings, s); saveStore(); discordApply(); trayRefresh(); chatUpdate(); return store.settings; });
   ipcMain.handle('fleet:set', (_e, fleet) => { store.fleet = Array.isArray(fleet) ? fleet : []; saveStore(); return store.fleet; });
   ipcMain.handle('simbrief:load', async () => fetchOfp(store.settings.simbrief));
-  ipcMain.handle('demo:plan', () => demoPlan());
+  // vol de démonstration : réservé à la direction (admin du tracker), vérifié auprès du serveur
+  const adminNow = async () => { try { chatProfile(); await chat.session(); return !!(chat.me && chat.me.admin); } catch (e) { return false; } };
+  ipcMain.handle('app:isAdmin', () => adminNow());
+  ipcMain.handle('demo:plan', async () => ((await adminNow()) ? demoPlan() : null));
 
-  ipcMain.handle('flight:start', (_e, o) => {
+  ipcMain.handle('flight:start', async (_e, o) => {
+    if (o && o.mode === 'demo' && !(await adminNow())) return { ok: false, error: 'Le vol de démonstration est réservé à la direction.' };
     stopFlight();
     const plan = o.plan || null;
     flight = {

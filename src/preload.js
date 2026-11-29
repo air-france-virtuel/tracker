@@ -80,6 +80,7 @@ contextBridge.exposeInMainWorld('afv', {
   chatReports: () => ipcRenderer.invoke('chat:reports'),
   liveGet: () => ipcRenderer.invoke('live:get'),
   hangarGet: () => ipcRenderer.invoke('hangar:get'),
+  isAdmin: () => ipcRenderer.invoke('app:isAdmin'),
   hangarFinish: (o) => ipcRenderer.invoke('hangar:finish', o),
   hangarAdmin: (a, reg, v, t) => ipcRenderer.invoke('hangar:admin', a, reg, v, t),
   fleetBookings: () => ipcRenderer.invoke('fleet:bookings'),

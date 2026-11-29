@@ -66,7 +66,8 @@
       "Page séparée « Pilotes en vol » (tout est maintenant dans Infos du jour)",
       "Les vols fictifs : le Planning du jour et la rubrique « Vols de la compagnie » n’affichent plus d’avions de la compagnie « en vol » d’après le programme. Seuls les pilotes qui volent vraiment avec le tracker apparaissent, sur la carte « Pilotes en vol » des Infos du jour",
       "Rubrique « Vols de la compagnie » (programme fixe) et « Ma journée » : remplacées par le générateur du Planning du jour",
-      "Check-lists de Max (avant départ, roulage, montée…) : Max sert maintenant à répondre à tes questions et à t’alerter au TOD."
+      "Check-lists de Max (avant départ, roulage, montée…) : Max sert maintenant à répondre à tes questions et à t’alerter au TOD.",
+      "Vol de démonstration retiré pour les pilotes : il n'est plus visible que pour la direction (admin du tracker)"
     ],
     "fixed": [
       "Altitude : le tracker affiche maintenant la même altitude que l’écran de vol de l’avion (niveau de vol standard au-dessus de 18 000 ft, altitude au calage du pilote en dessous). Avant, il montrait l’altitude géométrique, qui pouvait différer de plus de 1 000 ft (ex. FL298 au lieu de FL310)",

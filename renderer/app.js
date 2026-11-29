@@ -505,7 +505,10 @@ $('btnSimbrief').addEventListener('click', async () => {
 async function startFlight(mode) {
   S.waitStart = null;
   if (mode === 'sim' && !S.simOk) { $('startMsg').textContent = 'Lance d’abord Microsoft Flight Simulator.'; return; }
-  if (mode === 'demo') S.plan = await afv.demoPlan();
+  if (mode === 'demo') {
+    S.plan = await afv.demoPlan();
+    if (!S.plan) { $('startMsg').textContent = 'Le vol de démonstration est réservé à la direction.'; return; }
+  }
   const aircraft = $('selAircraft').value;
   const missionId = mode === 'demo' ? null : ($('selMission').value || null);
   await afv.startFlight({ mode, plan: S.plan, aircraft, demoHard: $('demoHard').checked, speed: 20, missionId });
@@ -561,7 +564,14 @@ function resumeWhere() {
   maxSays(parts.join(' '));
 }
 $('btnStart').addEventListener('click', async () => { if (!S.simOk) { await loadPlanForStart(); waitForSim(); return; } $('btnStart').disabled = true; try { await loadPlanForStart(); await startFlight('sim'); } finally { $('btnStart').disabled = false; } });
-$('btnDemo').addEventListener('click', () => startFlight('demo'));
+$('btnDemo').addEventListener('click', () => { if (S.isAdmin) startFlight('demo'); });
+// le vol de démonstration n'est visible que pour la direction (admin du tracker)
+S.isAdmin = false;
+async function refreshDemoAccess() {
+  let a = false; try { a = !!(await afv.isAdmin()); } catch (e) { a = false; }
+  S.isAdmin = a; const b = $('demoBox'); if (b) b.hidden = !a;
+}
+refreshDemoAccess();
 $('btnStop').addEventListener('click', async () => {
   await afv.stopFlight();
   if (curAudio) curAudio.pause();
@@ -1936,7 +1946,7 @@ async function chatLoad() {
   $('chatRules').textContent = d.rules || ''; $('chatRules').hidden = !d.rules;
   renderChatStatus(); renderChatList();
 }
-afv.on('chat:status', (st) => { const was = CH.status && CH.status.me && CH.status.me.admin; CH.status = st; renderChatStatus(); if (st.me && st.me.admin !== was) renderChatList(true); });
+afv.on('chat:status', (st) => { const was = CH.status && CH.status.me && CH.status.me.admin; CH.status = st; renderChatStatus(); if (st.me && st.me.admin !== was) { renderChatList(true); refreshDemoAccess(); } });
 afv.on('chat:history', (list) => { CH.msgs = list; renderChatList(); });
 afv.on('chat:message', (m) => {
   if (CH.msgs.some((x) => x.id === m.id)) return;

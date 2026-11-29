@@ -798,7 +798,9 @@ app.whenReady().then(() => {
   const batcApply = () => { if (store.settings.batcSync === false) batc.stop(); else batc.start(); };
   batc.on('taxi', (t) => send('batc:taxi', t));
   // Max aux commandes du FCU : réglage, messages, essai de la liaison avec le Fenix (lecture seule)
-  const autoApply = () => { auto.setEnabled(store.settings.autoFcu === true); approche.setEnabled(store.settings.autoApproach === true); approche.opts.autobrake = store.settings.autobrake === 'MED' ? 'MED' : 'LO'; };
+  const autoApply = () => { auto.setEnabled(store.settings.autoFcu === true); approche.setEnabled(store.settings.autoApproach === true); approche.opts.autobrake = ['LO', 'MED'].includes(store.settings.autobrake) ? store.settings.autobrake : 'AUTO'; };
+  // autobrake conseillé : calculé ici d'après la piste choisie et le METAR d'arrivée envoyés par le tracker
+  ipcMain.handle('approche:advice', (_e, x) => { const a = require('./approche').autobrakeAdvice(x || {}); approche.setAdvice(a); return a; });
   approche.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'approche', text: m.text }); });
   auto.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'auto', text: m.text }); });
   ipcMain.handle('auto:test', () => {

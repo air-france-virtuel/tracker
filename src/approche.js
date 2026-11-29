@@ -1,4 +1,20 @@
 'use strict';
+// Autobrake conseillé pour l'atterrissage, comme un équipage : MEDIUM si la piste est courte (moins de 2 500 m),
+// mouillée ou glissante (pluie, neige, orage…), avec du vent arrière, des rafales fortes ou peu de visibilité ; sinon LOW.
+// lengthM : longueur de la piste choisie ; met : METAR décodé { raw, windDir, windKt, gust } ; rwyHdg : cap de la piste
+function autobrakeAdvice(o) {
+  const why = [];
+  const raw = String((o && o.metar) || '');
+  if (o && o.lengthM && o.lengthM < 2500) why.push('piste courte, ' + Math.round(o.lengthM) + ' m');
+  if (/(^|\s)[-+]?(VC)?(TS|SH)?(RA|DZ|SN|SG|PL|GR|GS|UP)\b|(^|\s)[-+]?(TS|FZ)[A-Z]*/.test(raw)) why.push(/SN|SG|PL|FZ/.test(raw) ? 'piste glissante' : 'piste mouillée');
+  const w = /\b(\d{3})(\d{2,3})(?:G(\d{2,3}))?KT\b/.exec(raw);
+  if (w && o.rwyHdg != null) { const head = Math.round(+w[2] * Math.cos((+w[1] - o.rwyHdg) * Math.PI / 180)); if (head <= -5) why.push('vent arrière ' + (-head) + ' kt'); }
+  if (w && w[3] && +w[3] >= 25) why.push('rafales ' + +w[3] + ' kt');
+  const vis = /\s(\d{4})\s/.exec(' ' + raw + ' ');
+  if (vis && +vis[1] < 1500) why.push('visibilité ' + +vis[1] + ' m');
+  return why.length ? { level: 'MED', why: why.join(', ') } : { level: 'LO', why: 'piste longue et sèche' };
+}
+
 // Copilote d'approche de Max sur le Fenix A320 (réglage « Max copilote d'approche ») : comme le pilote qui ne vole pas,
 // il allume les phares d'atterrissage et arme l'autobrake sous le FL100, puis à l'approche sort les volets
 // cran par cran aux bonnes vitesses, sort le train et arme les spoilers. Le pilote reste aux commandes :
@@ -24,11 +40,12 @@ class Approche extends EventEmitter {
   constructor(sim, opts) {
     super();
     this.sim = sim;
-    this.opts = Object.assign({ gap: GAP_MS, check: CHECK_MS, autobrake: 'LO' }, opts || {});
+    this.opts = Object.assign({ gap: GAP_MS, check: CHECK_MS, autobrake: 'AUTO' }, opts || {});
     this.on_ = false;
     this.reset();
   }
   setEnabled(on) { this.on_ = !!on; }
+  setAdvice(a) { this.advice = a && (a.level === 'MED' || a.level === 'LO') ? { level: a.level, why: String(a.why || '').slice(0, 120) } : null; }
   reset() { this.last = 0; this.pending = null; this.failed = new Set(); this.stopped = false; this.said = new Set(); }
   say(text, level) { this.emit('say', { text, level: level || '' }); }
 
@@ -37,8 +54,11 @@ class Approche extends EventEmitter {
     const below100 = f.alt < 10000 && ctx.phase >= 5;
     if (below100 && !f.landingLights && !this.failed.has('lights')) return { key: 'lights', text: 'Phares d’atterrissage allumés.', act: () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 2); this.sim.set('S_OH_EXT_LT_LANDING_R', 2); }, done: (g) => g.landingLights };
     if (below100 && !f.autobrake && !this.failed.has('autobrake')) {
-      const ab = this.opts.autobrake === 'MED' ? 'MED' : 'LO';
-      return { key: 'autobrake', text: 'Autobrake ' + (ab === 'MED' ? 'MEDIUM' : 'LOW') + ' armé.', act: () => this.sim.press('S_MIP_AUTOBRAKE_' + ab), done: (g) => !!g.autobrake };
+      // Automatique : choix du tracker d'après la piste et la météo (this.advice), LOW par défaut
+      const auto = this.opts.autobrake === 'AUTO';
+      const ab = auto ? (this.advice && this.advice.level === 'MED' ? 'MED' : 'LO') : this.opts.autobrake === 'MED' ? 'MED' : 'LO';
+      const why = auto && this.advice && this.advice.why ? ' (' + this.advice.why + ')' : '';
+      return { key: 'autobrake', text: 'Autobrake ' + (ab === 'MED' ? 'MEDIUM' : 'LOW') + ' armé' + why + '.', act: () => this.sim.press('S_MIP_AUTOBRAKE_' + ab), done: (g) => !!g.autobrake };
     }
     const near = ctx.distNm != null && ctx.distNm < 20 && f.agl < 6000 && ctx.phase >= 5;
     if (!near) return null;
@@ -84,4 +104,4 @@ class Approche extends EventEmitter {
   }
 }
 
-module.exports = { Approche, FLAP_SPEED, distNm };
+module.exports = { Approche, FLAP_SPEED, distNm, autobrakeAdvice };

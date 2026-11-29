@@ -217,6 +217,19 @@ function playPhaseAnnouncements(phase) {
 
 // ---------------- conseils de Max ----------------
 function rwy(side) { const ch = side === 'destination' ? arrChoice() : ''; return ch ? 'piste ' + ch : S.plan && S.plan[side] && S.plan[side].rwy ? 'piste ' + S.plan[side].rwy : 'la piste en service'; }
+// Autobrake conseillé (mode Automatique du copilote d'approche) : piste d'arrivée retenue + météo réelle à l'arrivée
+S.abAdvice = null;
+async function refreshAutobrake() {
+  const pl = S.plan; if (!pl || !pl.destination || pl.demo) return null;
+  const key = planKey(pl);
+  const PS = S.pistes && S.pistes.for === key ? S.pistes : null;
+  const r = arrChoice() || (PS && PS.arr && PS.arr.rwy) || pl.destination.rwy || '';
+  const e = PS && PS.arr && PS.arr.endsInfo ? PS.arr.endsInfo.find((x) => x.ident === r) : null;
+  const W = S.briefWx && S.briefWx.key === key && S.briefWx.arr ? S.briefWx.arr.raw : pl.metarArr;
+  try { S.abAdvice = await afv.autobrakeAdvice({ metar: W || '', lengthM: e && e.lengthFt ? e.lengthFt * 0.3048 : null, rwyHdg: e ? e.hdg : (/^(\d{2})/.test(r) ? +r.slice(0, 2) * 10 : null) }); } catch (err) { S.abAdvice = null; }
+  return S.abAdvice;
+}
+setInterval(() => { if (S.flight && S.plan && !S.plan.demo) { refreshBriefWx(S.plan, false); refreshAutobrake(); } }, 30000);
 // Piste d'arrivée choisie par le pilote (entre celle en service et celle du plan SimBrief)
 S.arrChoice = null;
 function arrChoice() { return S.arrChoice && S.plan && S.arrChoice.key === planKey(S.plan) ? S.arrChoice.rwy : ''; }
@@ -235,6 +248,7 @@ function askArrRunway(d) {
 function chooseArr(r, d, quiet) {
   const pl = S.plan; if (!pl || !r) return;
   S.arrChoice = { key: planKey(pl), rwy: r };
+  refreshAutobrake();
   if (quiet) return;
   const W = S.briefWx && S.briefWx.key === planKey(pl) && S.briefWx.arr ? S.briefWx.arr.raw : pl.metarArr;
   const met = decodeMetar(W);
@@ -1013,7 +1027,7 @@ function renderSettings() {
   const s = S.store.settings;
   $('sPilot').value = s.pilot; $('sSimbrief').value = s.simbrief; $('sAnn').checked = s.announcements;
   $('sVol').value = s.volume; $('sHard1').value = s.hard1; $('sHard2').value = s.hard2;
-  $('sMaxVoice').checked = s.maxVoice !== false; $('sDiscord').checked = s.discord !== false; $('sChat').checked = s.chat !== false; $('sMaxOverlay').checked = s.maxOverlay !== false; $('sLive').checked = s.liveShare !== false; $('sBatc').checked = s.batcSync !== false; $('sAutoFcu').checked = s.autoFcu === true; $('sAutoApproach').checked = s.autoApproach === true; $('sAutobrake').value = s.autobrake === 'MED' ? 'MED' : 'LO'; $('sTray').checked = s.closeToTray !== false; $('sMaxVol').value = s.maxVolume != null ? s.maxVolume : 0.9;
+  $('sMaxVoice').checked = s.maxVoice !== false; $('sDiscord').checked = s.discord !== false; $('sChat').checked = s.chat !== false; $('sMaxOverlay').checked = s.maxOverlay !== false; $('sLive').checked = s.liveShare !== false; $('sBatc').checked = s.batcSync !== false; $('sAutoFcu').checked = s.autoFcu === true; $('sAutoApproach').checked = s.autoApproach === true; $('sAutobrake').value = ['LO', 'MED'].includes(s.autobrake) ? s.autobrake : 'AUTO'; $('sTray').checked = s.closeToTray !== false; $('sMaxVol').value = s.maxVolume != null ? s.maxVolume : 0.9;
 }
 
 // ---------------- voix de Max (réglages) ----------------
@@ -1829,6 +1843,7 @@ function showBriefing(pl, auto) {
   if (!pl) return;
   renderBriefing(pl, auto);
   loadClosed(pl).then((c) => { if (c && !$('briefModal').hidden) renderBriefing(S.plan, false, true); });
+  refreshAutobrake().then((a) => { if (a && !$('briefModal').hidden) renderBriefing(S.plan, false, true); });
   refreshBriefWx(pl, false);
   if (!pl.demo && (!S.pistes || S.pistes.for !== planKey(pl))) refreshPistes(false, false).then(() => { if (!$('briefModal').hidden) renderBriefing(S.plan, false, true); });
 }
@@ -1885,7 +1900,7 @@ function renderBriefing(pl, auto, quiet) {
     '<div class="sec"><h4>Le vol</h4>' + li('Indicatif', pl.callsign) + li('Appareil', [pl.aircraft, pl.registration].filter(Boolean).join(' · ')) + li('Passagers', pl.pax) + li('Masse sans carburant', t(pl.zfwKg)) + li('Masse au décollage', t(pl.towKg)) + li('Cost index', pl.costIndex) + '</div>' +
     '<div class="sec"><h4>Route et carburant</h4>' + li('Croisière', fl) + li('Paliers', steps) + li('Distance', pl.distanceNm ? fmt(pl.distanceNm) + ' NM' : '') + li('Temps de vol', ete) + li('Vent en route', wind) + li('Carburant au départ', t(pl.fuelPlanKg)) + '</div>' +
     '<div class="sec"><h4>Départ · ' + esc(pl.origin.icao) + '</h4>' + li('Aéroport', pl.origin.name) + li('Météo', src(W && W.dep)) + li('Piste', rwTxt(rwDep, pl.origin.rwy, PS && PS.dep)) + li('Pistes fermées (NOTAM)', closedTxt(CL && CL.dep)) + li('Vent', dep.windTxt) + li('Sur la piste', windOnRunway(dep, rwDep)) + li('Visibilité', dep.visTxt) + li('Nuages', dep.cloudTxt) + li('Temps présent', dep.wxTxt) + li('Température', dep.temp != null ? dep.temp + ' °C' : '') + li('Pression', dep.qnh) + '</div>' +
-    '<div class="sec"><h4>Arrivée · ' + esc(pl.destination.icao) + '</h4>' + li('Aéroport', pl.destination.name) + li('Météo', src(W && W.arr)) + li('Piste', arrChoice() ? arrChoice() + ' (ton choix' + (PS && PS.arr && PS.arr.rwy && PS.arr.rwy !== arrChoice() ? ', en service : ' + PS.arr.rwy : '') + (pl.destination.rwy && pl.destination.rwy !== arrChoice() ? ', plan SimBrief : ' + pl.destination.rwy : '') + ')' : rwTxt(rwArr, pl.destination.rwy, PS && PS.arr)) + li('Pistes fermées (NOTAM)', closedTxt(CL && CL.arr)) + li('Vent', arr.windTxt) + li('Sur la piste', windOnRunway(arr, rwArr)) + li('Visibilité', arr.visTxt) + li('Nuages', arr.cloudTxt) + li('Temps présent', arr.wxTxt) + li('Température', arr.temp != null ? arr.temp + ' °C' : '') + li('Pression', arr.qnh) + '</div>' +
+    '<div class="sec"><h4>Arrivée · ' + esc(pl.destination.icao) + '</h4>' + li('Aéroport', pl.destination.name) + li('Météo', src(W && W.arr)) + li('Piste', arrChoice() ? arrChoice() + ' (ton choix' + (PS && PS.arr && PS.arr.rwy && PS.arr.rwy !== arrChoice() ? ', en service : ' + PS.arr.rwy : '') + (pl.destination.rwy && pl.destination.rwy !== arrChoice() ? ', plan SimBrief : ' + pl.destination.rwy : '') + ')' : rwTxt(rwArr, pl.destination.rwy, PS && PS.arr)) + li('Pistes fermées (NOTAM)', closedTxt(CL && CL.arr)) + li('Autobrake conseillé', S.abAdvice ? (S.abAdvice.level === 'MED' ? 'MEDIUM' : 'LOW') + ' (' + S.abAdvice.why + ')' : '') + li('Vent', arr.windTxt) + li('Sur la piste', windOnRunway(arr, rwArr)) + li('Visibilité', arr.visTxt) + li('Nuages', arr.cloudTxt) + li('Temps présent', arr.wxTxt) + li('Température', arr.temp != null ? arr.temp + ' °C' : '') + li('Pression', arr.qnh) + '</div>' +
     (pl.alternate && pl.alternate.icao ? '<div class="sec full"><h4>Dégagement · ' + esc(pl.alternate.icao) + '</h4>' + li('Aéroport', pl.alternate.name) + li('Météo', [alt.windTxt, alt.visTxt, alt.cloudTxt, alt.wxTxt].filter(Boolean).join(' · ')) + li('Pistes fermées (NOTAM)', closedTxt(CL && CL.altn)) + li('Source', src(W && W.alt)) + '</div>' : '') +
     '<div class="sec full"><h4>Le conseil de Max</h4><div class="say">' + tips.map(esc).join('<br>') + '</div></div>';
   // texte lu par Max

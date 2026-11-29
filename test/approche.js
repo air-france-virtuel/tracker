@@ -1,7 +1,7 @@
 'use strict';
 // Copilote d'approche de Max (Fenix A320) : phares, autobrake, volets, train, spoilers, dans l'ordre et aux bonnes vitesses
 const assert = require('assert');
-const { Approche } = require('../src/approche');
+const { Approche, autobrakeAdvice } = require('../src/approche');
 
 function fake(o) {
   const st = Object.assign({ alt: 12000, agl: 11500, ias: 250, vs: -1500, onGround: false, lat: 28.2, lon: -16.4, flaps: 0, gearDown: false, spoilersArmed: false, landingLights: false, autobrake: '', works: true }, o || {});
@@ -60,4 +60,17 @@ const g = run(ga, [{ ticks: 4 }]); assert.ok(/Remise des gaz/.test(g.said[0])); 
 
 // réglage coupé : rien
 const off = fake({ alt: 9000 }); const ao = new Approche(off); ao.tick({ phase: 5, dest }, 1e6); assert.strictEqual(off.st.acts.length, 0);
+// autobrake automatique : comme un équipage
+assert.deepStrictEqual(autobrakeAdvice({ metar: 'GCTS 291630Z 23005KT CAVOK 23/14 Q1025', lengthM: 3200, rwyHdg: 250 }), { level: 'LO', why: 'piste longue et sèche' });
+assert.strictEqual(autobrakeAdvice({ metar: 'LFPG 291630Z 27012KT 4000 -RA BKN010 08/06 Q1018', lengthM: 4200, rwyHdg: 270 }).why, 'piste mouillée');
+assert.strictEqual(autobrakeAdvice({ metar: 'X 05008KT 9999 FEW030 15/08 Q1020', lengthM: 2200, rwyHdg: 40 }).why, 'piste courte, 2200 m');
+assert.strictEqual(autobrakeAdvice({ metar: 'X 07010KT 9999 FEW030 15/08 Q1020', lengthM: 3200, rwyHdg: 250 }).why, 'vent arrière 10 kt');
+assert.strictEqual(autobrakeAdvice({ metar: 'X 25018G30KT 9999 15/08 Q1020', lengthM: 3200, rwyHdg: 250 }).why, 'rafales 30 kt');
+assert.ok(/glissante/.test(autobrakeAdvice({ metar: 'X 36005KT 2000 -SN OVC005 M02/M03 Q1010', lengthM: 3000, rwyHdg: 360 }).why));
+assert.strictEqual(autobrakeAdvice({ metar: 'X 27005KT 0800 FG VV002 10/10 Q1020', lengthM: 3500, rwyHdg: 270 }).why, 'visibilité 800 m');
+// mode Automatique : MEDIUM armé avec sa raison
+const am = fake({ alt: 9000, agl: 8500, landingLights: true }); const aa = new Approche(am, { gap: 0, check: 3000 }); aa.setEnabled(true);
+aa.setAdvice(autobrakeAdvice({ metar: 'X 27012KT 4000 -RA BKN010 08/06 Q1018', lengthM: 4200, rwyHdg: 270 }));
+const said2 = []; aa.on('say', (m) => said2.push(m.text)); aa.tick({ phase: 5, dest }, 1000); aa.tick({ phase: 5, dest }, 2000);
+assert.deepStrictEqual(am.st.acts, ['press S_MIP_AUTOBRAKE_MED']); assert.strictEqual(said2[0], 'Autobrake MEDIUM armé (piste mouillée).');
 console.log('COPILOTE D’APPROCHE : TOUS LES TESTS PASSENT');

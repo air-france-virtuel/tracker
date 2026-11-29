@@ -1,0 +1,82 @@
+'use strict';
+// Synchro avec BeyondATC : le tracker lit le journal de BeyondATC (Player.log) pendant le vol.
+// Quand le contrôle donne le roulage (« taxi to holding point R1, runway 26R, via G4, G, GE6, E, RP11, R »
+// ou « taxi to Stand 30 via M, F, A2, cross runway 16R »), Max trace ce chemin sur la carte de roulage.
+// Le fichier est seulement lu, jamais modifié.
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { EventEmitter } = require('events');
+
+const LOG = path.join(os.homedir(), 'AppData', 'LocalLow', 'Skirmish Mode Games, Inc', 'BeyondATC', 'Player.log');
+
+// Une ligne « [Instruction] … » du contrôleur → instruction de roulage, sinon null.
+// On ne garde que la phrase du contrôleur (« LFV 2211, taxi to … »), pas le collationnement du pilote (« Taxi to …, LFV 2211. »).
+function parseLine(line) {
+  const m = /^\[Instruction\]\s*(.+?),\s*taxi to\s+(.+?)\.?\s*$/i.exec(String(line || '').trim());
+  if (!m) return null;
+  const callsign = m[1].trim();
+  if (/\b(taxi|runway|via)\b/i.test(callsign)) return null; // collationnement
+  let rest = m[2];
+  const out = { callsign, kind: 'dep', rwy: '', holding: '', stand: '', gate: false, via: [], crossings: [], holdShort: [] };
+  const st = /^(stand|gate|parking)\s+([A-Z0-9]+)\s*(?:,\s*)?(?:via\s+)?(.*)$/i.exec(rest);
+  if (st) {
+    out.kind = 'arr'; out.stand = st[2].toUpperCase(); out.gate = /gate/i.test(st[1]); rest = st[3];
+  } else {
+    const hp = /^holding point\s+([A-Z0-9]+)\s*,\s*/i.exec(rest);
+    if (hp) { out.holding = hp[1].toUpperCase(); rest = rest.slice(hp[0].length); }
+    const rw = /^runway\s+(\d{1,2}[LRC]?)\s*,?\s*(?:via\s+)?/i.exec(rest);
+    if (!rw) return null; // « taxi to … » sans piste ni parking : pas une instruction de roulage complète
+    out.rwy = rw[1].toUpperCase(); if (/^\d[LRC]?$/.test(out.rwy)) out.rwy = '0' + out.rwy;
+    rest = rest.slice(rw[0].length);
+  }
+  for (const part of rest.split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean)) {
+    let r;
+    if ((r = /^cross(?:ing)?\s+runway\s+(\S+)/i.exec(part))) out.crossings.push(r[1].toUpperCase());
+    else if ((r = /^hold short(?: of)?(?: runway)?\s+(\S+)/i.exec(part))) out.holdShort.push(r[1].toUpperCase());
+    else if (/^[A-Z]{1,3}\d{0,3}$/i.test(part)) out.via.push(part.toUpperCase());
+    // le reste (« expect … », phrases libres) est ignoré
+  }
+  if (!out.via.length && !out.stand) return null;
+  return out;
+}
+
+// Dernière instruction de roulage d'un texte (journal entier ou morceau)
+function lastTaxi(text) {
+  let last = null;
+  for (const l of String(text || '').split(/\r?\n/)) { const t = parseLine(l); if (t) last = t; }
+  return last;
+}
+
+class BeyondAtc extends EventEmitter {
+  constructor(file) { super(); this.file = file || LOG; this.pos = 0; this.timer = null; this.rest = ''; this.last = null; }
+  exists() { try { return fs.statSync(this.file).isFile(); } catch (e) { return false; } }
+  start() {
+    if (this.timer) return;
+    // au démarrage : on mémorise la dernière instruction déjà donnée (sans l'annoncer) et on lit la suite
+    try { const st = fs.statSync(this.file); this.pos = st.size; this.last = lastTaxi(this.readRange(Math.max(0, st.size - 400000), st.size)); } catch (e) { this.pos = 0; }
+    this.timer = setInterval(() => this.poll(), 1500);
+  }
+  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
+  readRange(a, b) {
+    if (b <= a) return '';
+    const fd = fs.openSync(this.file, 'r');
+    try { const buf = Buffer.alloc(b - a); fs.readSync(fd, buf, 0, b - a, a); return buf.toString('utf8'); } finally { fs.closeSync(fd); }
+  }
+  poll() {
+    let st; try { st = fs.statSync(this.file); } catch (e) { return; }
+    if (st.size < this.pos) { this.pos = 0; this.rest = ''; } // BeyondATC relancé : nouveau journal
+    if (st.size === this.pos) return;
+    let chunk = '';
+    try { chunk = this.readRange(this.pos, Math.min(st.size, this.pos + 2000000)); } catch (e) { return; }
+    this.pos += Buffer.byteLength(chunk, 'utf8');
+    const lines = (this.rest + chunk).split(/\r?\n/);
+    this.rest = lines.pop();
+    for (const l of lines) {
+      const t = parseLine(l);
+      if (t) { t.at = Date.now(); this.last = t; this.emit('taxi', t); }
+    }
+  }
+}
+
+module.exports = { BeyondAtc, parseLine, lastTaxi, LOG };

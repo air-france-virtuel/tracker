@@ -90,6 +90,30 @@ function dijkstra(G, from, to, info) {
   return steps.reverse();
 }
 
+// Suite des taxiways empruntés (noms regroupés), traversées de piste signalées
+function legsOf(G, startId, steps) {
+  const s = { id: startId };
+  const legs = [];
+  let lenM = 0, prevPos = G.pos.get(s.id);
+  for (const st of steps) {
+    const p = G.pos.get(st.node), d = distM(prevPos, p); prevPos = p; lenM += d;
+    const name = st.e.k === 'rwy' ? 'piste ' + (st.e.ref || '') : st.e.ref || '';
+    const last = legs[legs.length - 1];
+    if (last && last.name === name) last.m += d; else legs.push({ name, m: d, rwy: st.e.k === 'rwy', lane: st.e.k === 'lane' });
+  }
+  // les petits bouts sans nom (moins de 120 m) ne sont pas annoncés
+  let said = legs.filter((l) => l.name && (l.m >= 60 || l.rwy)).map((l) => l.name).filter((n, i, a) => n !== a[i - 1]);
+  // suites de lignes numérotées de la même famille (P50, P55, P60…) : « P50 à P101 »
+  const fam = (n) => (/^([A-Z]+)\d+$/.exec(n) || [])[1] || null;
+  const grouped = [];
+  for (let i = 0; i < said.length;) {
+    let j = i; while (j + 1 < said.length && fam(said[i]) && fam(said[j + 1]) === fam(said[i])) j++;
+    grouped.push(j - i >= 2 ? said[i] + ' à ' + said[j] : said.slice(i, j + 1).join(', ')); i = j + 1;
+  }
+  said = grouped;
+  return { lenM, said, legs };
+}
+
 // Place de parking demandée (« F23 », « 23 ») ou, sans précision, la plus proche du centre de l'aéroport
 function findPark(data, ref, center) {
   const parks = (data && data.parks) || []; if (!parks.length) return null;
@@ -125,25 +149,7 @@ function route(data, start, thr, opts) {
   if (!end) return { ok: false, error: park ? 'Je ne trouve pas d’accès au parking ' + park.ref + ' dans les données.' : 'Je ne trouve pas d’accès à la piste ' + (thr.ident || '') + ' dans les données.' };
   const steps = s.id === end.id ? [] : dijkstra(G, s.id, end.id);
   if (!steps) return { ok: false, error: 'Je ne trouve pas de chemin jusqu’' + (park ? 'au parking ' + park.ref : 'à la piste ' + (thr.ident || '')) + '.' };
-  // suite des taxiways empruntés (noms regroupés), traversées de piste signalées
-  const legs = [];
-  let lenM = 0, prevPos = G.pos.get(s.id);
-  for (const st of steps) {
-    const p = G.pos.get(st.node), d = distM(prevPos, p); prevPos = p; lenM += d;
-    const name = st.e.k === 'rwy' ? 'piste ' + (st.e.ref || '') : st.e.ref || '';
-    const last = legs[legs.length - 1];
-    if (last && last.name === name) last.m += d; else legs.push({ name, m: d, rwy: st.e.k === 'rwy', lane: st.e.k === 'lane' });
-  }
-  // les petits bouts sans nom (moins de 120 m) ne sont pas annoncés
-  let said = legs.filter((l) => l.name && (l.m >= 60 || l.rwy)).map((l) => l.name).filter((n, i, a) => n !== a[i - 1]);
-  // suites de lignes numérotées de la même famille (P50, P55, P60…) : « P50 à P101 »
-  const fam = (n) => (/^([A-Z]+)\d+$/.exec(n) || [])[1] || null;
-  const grouped = [];
-  for (let i = 0; i < said.length;) {
-    let j = i; while (j + 1 < said.length && fam(said[i]) && fam(said[j + 1]) === fam(said[i])) j++;
-    grouped.push(j - i >= 2 ? said[i] + ' à ' + said[j] : said.slice(i, j + 1).join(', ')); i = j + 1;
-  }
-  said = grouped;
+  const { lenM, said, legs } = legsOf(G, s.id, steps);
   const path = [G.pos.get(s.id)].concat(steps.map((st) => G.pos.get(st.node)));
   return {
     ok: true, path, lengthM: Math.round(lenM), legs: said, crossings: legs.filter((l) => l.rwy).map((l) => l.name),
@@ -151,9 +157,84 @@ function route(data, start, thr, opts) {
   };
 }
 
+// Route imposée par le contrôle (BeyondATC) : « via G4, G, GE6, E, RP11, R » jusqu'au point d'arrêt R1 de la 26R
+// ou jusqu'au Stand 30. Le chemin suit les taxiways dans l'ordre ; les petits raccords sans nom sont permis,
+// les autres taxiways seulement si OpenStreetMap ne permet pas mieux (le tracé le signale).
+const refNorm = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function routeVia(data, start, o) {
+  const G = graph(data);
+  if (!G.pos.size) return { ok: false, error: 'Pas de taxiways connus pour cet aéroport dans OpenStreetMap.' };
+  const s = nearest(G, start, (id) => G.taxiNodes.has(id), 800);
+  if (!s) return { ok: false, error: 'L’avion est trop loin des taxiways connus (plus de 800 m).' };
+  const V = (o.via || []).map(refNorm).filter(Boolean), n = V.length;
+  // arrivée : point d'arrêt nommé (R1) près de la piste, sinon le plus proche du seuil, ou la place de parking
+  let end = null, holding = '';
+  if (o.park) end = nearest(G, o.park, (id) => G.taxiNodes.has(id), 400);
+  else {
+    const hr = refNorm(o.holding);
+    const named = hr ? (data.holds || []).filter((h) => refNorm(h.ref) === hr && G.taxiNodes.has(h.id)) : [];
+    const pick = named.sort((a, b) => (o.thr ? distM(a, o.thr) - distM(b, o.thr) : 0))[0];
+    if (pick && (!o.thr || distM(pick, o.thr) < 4000)) { end = { id: pick.id }; holding = pick.ref; }
+    if (!end && o.thr) {
+      const holdIds = new Set((data.holds || []).map((h) => h.id));
+      const h = nearest(G, o.thr, (id) => holdIds.has(id) && G.taxiNodes.has(id), 400);
+      if (h) { end = h; holding = o.holding || 'point d’arrêt'; }
+      else end = nearest(G, o.thr, (id) => G.taxiNodes.has(id), 500);
+    }
+    // pas de seuil connu : la fin du dernier taxiway cité
+    if (!end && n) { const last = data.ways.filter((w) => refNorm(w.ref) === V[n - 1]); if (last.length) end = { id: last[0].n[last[0].n.length - 1] }; }
+  }
+  if (!end) return { ok: false, error: 'Je ne trouve pas ' + (o.park ? 'le parking ' + o.park.ref : 'le point d’arrêt ' + (o.holding || '')) + ' sur le plan.' };
+  // Dijkstra sur (nœud, prochain taxiway attendu)
+  const SKIP = 400, key = (u, i) => u + '|' + i;
+  const XR = (o.crossings || []).map(refNorm).filter(Boolean);
+  const dist = new Map([[key(s.id, 0), 0]]), prev = new Map(), heap = [[0, s.id, 0]];
+  const push = (x) => { heap.push(x); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  let best = null;
+  while (heap.length) {
+    const [d, u, i] = pop();
+    if (best && d >= best.cost) break;
+    if (d > (dist.get(key(u, i)) ?? Infinity)) continue;
+    if (u === end.id) { const c = d + (n - i) * SKIP; if (!best || c < best.cost) best = { cost: c, k: key(u, i) }; continue; }
+    for (const e of G.adj.get(u) || []) {
+      const r = refNorm(e.ref);
+      let ni = i, w;
+      const cur = i > 0 && r === V[i - 1];
+      const k = r ? V.indexOf(r, i) : -1;
+      if (cur) w = e.w;
+      else if (k >= 0) { ni = k + 1; w = e.w + (k - i) * SKIP; }
+      else if (e.k === 'rwy') w = XR.some((x) => r.includes(x)) ? e.w : e.w * 4; // piste : traversée annoncée par le contrôle, sinon à éviter
+      else if (!r) w = e.w * 1.5; // raccord sans nom
+      else w = e.w * 15; // autre taxiway : évité
+      const nd = d + w, kk = key(e.to, ni);
+      if (nd < (dist.get(kk) ?? Infinity)) { dist.set(kk, nd); prev.set(kk, { k: key(u, i), e, off: !cur && k < 0 && !!r && (e.k !== 'rwy' || !XR.some((x) => r.includes(x))) }); push([nd, e.to, ni]); }
+    }
+  }
+  if (!best) return { ok: false, error: 'Je ne trouve pas de chemin par ' + (o.via || []).join(', ') + ' sur le plan OpenStreetMap.' };
+  const steps = []; let offM = 0, offRwy = false;
+  for (let k = best.k; prev.has(k); k = prev.get(k).k) { const st = prev.get(k); steps.push({ node: st.e.to, e: st.e }); if (st.off) offM += st.e.k === 'rwy' ? 0 : st.e.w / 15; if (st.off && st.e.k === 'rwy') offRwy = true; }
+  steps.reverse();
+  const { lenM, legs } = legsOf(G, s.id, steps);
+  const path = [G.pos.get(s.id)].concat(steps.map((st) => G.pos.get(st.node)));
+  const known = new Set(data.ways.map((w) => refNorm(w.ref)));
+  const missing = (o.via || []).filter((v) => !known.has(refNorm(v)));
+  return {
+    missing, ok: true, path, lengthM: Math.round(lenM), legs: o.via.slice(), crossings: (o.crossings || []).map((c) => 'piste ' + c).concat(legs.filter((l) => l.rwy && !(o.crossings || []).some((c) => l.name.includes(c))).map((l) => l.name)),
+    start: G.pos.get(s.id), startGap: Math.round(s.d), end: G.pos.get(end.id), holding, thr: o.thr || null, park: o.park || null, atc: true, approx: offM > 80 || offRwy
+  };
+}
+
 // Phrase de Max
 function sentence(r, rwy) {
   if (!r.ok) return r.error;
+  if (r.atc) {
+    const to = r.park ? (r.park.gate ? 'à la porte ' : 'au parking ') + r.park.ref : r.holding ? 'au point d’arrêt ' + (r.holding !== 'point d’arrêt' ? r.holding + ' ' : '') + 'de la piste ' + rwy : 'à la piste ' + rwy;
+    return 'Roulage donné par le contrôle : via ' + r.legs.join(', ') + ' jusqu’' + to + '. Je te l’ai tracé sur la carte, environ ' + (r.lengthM >= 1000 ? (r.lengthM / 1000).toFixed(1).replace('.', ',') + ' km' : r.lengthM + ' m') + '.' +
+      (r.crossings.length ? ' Attention : tu traverses ' + r.crossings.join(', ') + ', attends l’autorisation.' : '') +
+      (r.missing && r.missing.length ? ' ' + r.missing.join(', ') + (r.missing.length > 1 ? ' ne sont' : ' n’est') + ' pas sur le plan OpenStreetMap.' : '') +
+      (r.approx ? ' Le plan OpenStreetMap ne colle pas partout aux noms du contrôle : suis la signalisation au sol.' : '');
+  }
   const via = r.legs.length ? 'Roule via ' + r.legs.join(', ') : 'Roule tout droit';
   const len = r.lengthM >= 1000 ? (r.lengthM / 1000).toFixed(1).replace('.', ',') + ' km' : r.lengthM + ' m';
   const cross = r.crossings.length ? ' Attention : tu traverses ' + r.crossings.join(', ') + ', attends l’autorisation.' : '';
@@ -196,4 +277,4 @@ class Roulage {
   }
 }
 
-module.exports = { Roulage, query, compact, graph, route, findPark, sentence, distM };
+module.exports = { Roulage, query, compact, graph, route, routeVia, findPark, sentence, distM };

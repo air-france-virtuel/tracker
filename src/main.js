@@ -676,6 +676,15 @@ app.whenReady().then(() => {
       const data = await roulage.airport(ap.icao, +ap.lat, +ap.lon);
       if (opts && opts.to === 'park') {
         const base = { ok: true, icao: ap.icao, rwy: '', thr: null, toPark: true, ways: data.ways.map((w) => ({ k: w.k, ref: w.ref, g: w.g })), center: { lat: +ap.lat, lon: +ap.lon } };
+        if (opts.atc && opts.atc.kind === 'arr') {
+          const park = opts.atc.stand ? roulageMod.findPark(data, opts.atc.stand, null) : null;
+          if (park) park.gate = park.gate || !!opts.atc.gate;
+          base.park = park || null;
+          if (!pos || !isFinite(pos.lat)) return Object.assign(base, { route: null, say: 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’au ' + (opts.atc.gate ? 'gate ' : 'stand ') + opts.atc.stand + '.' });
+          const r = roulageMod.routeVia(data, pos, { via: opts.atc.via, crossings: opts.atc.crossings, park: park || null });
+          if (r.ok && !park) r.park = { ref: opts.atc.stand, gate: !!opts.atc.gate };
+          return Object.assign(base, { route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, '') : 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’au stand ' + opts.atc.stand + '. ' + r.error });
+        }
         const park = roulageMod.findPark(data, opts.park, { lat: +ap.lat, lon: +ap.lon });
         if (!park) return Object.assign(base, { route: null, say: opts.park ? 'Je ne trouve pas le parking ' + opts.park + ' sur le plan de ' + ap.icao + '.' : 'OpenStreetMap ne connaît pas les places de parking de ' + ap.icao + '. Voici le plan des taxiways.' });
         base.park = park;
@@ -699,6 +708,12 @@ app.whenReady().then(() => {
         }
       }
       const base = { ok: true, icao: ap.icao, rwy, thr, ways: data.ways.map((w) => ({ k: w.k, ref: w.ref, g: w.g })), center: { lat: +ap.lat, lon: +ap.lon } };
+      if (opts && opts.atc && opts.atc.kind === 'dep') {
+        const said = 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’au point d’arrêt ' + (opts.atc.holding || '') + ' de la piste ' + rwy + '.';
+        if (!pos || !isFinite(pos.lat)) return Object.assign(base, { route: null, atc: opts.atc, say: said });
+        const r = roulageMod.routeVia(data, pos, { via: opts.atc.via, crossings: opts.atc.crossings, holding: opts.atc.holding, thr });
+        return Object.assign(base, { route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, rwy) : said + ' ' + r.error });
+      }
       if (!rwy || !thr) return Object.assign(base, { route: null, say: rwy ? 'Je ne trouve pas la piste ' + rwy + ' sur le plan de ' + ap.icao + '.' : 'Je ne connais pas encore ta piste de départ.' });
       if (!pos || !isFinite(pos.lat) || roulageMod.distM(pos, { lat: +ap.lat, lon: +ap.lon }) > 6000) {
         return Object.assign(base, { route: null, say: 'Place l’avion au parking de ' + ap.icao + ' et je te montre le chemin jusqu’à la piste ' + rwy + '.' });
@@ -707,6 +722,13 @@ app.whenReady().then(() => {
       return Object.assign(base, { route: r.ok ? r : null, say: roulageMod.sentence(r, rwy) });
     } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
   });
+
+  // ---------- synchro BeyondATC : roulage donné par le contrôle ----------
+  const batc = new (require('./beyondatc').BeyondAtc)();
+  const batcApply = () => { if (store.settings.batcSync === false) batc.stop(); else batc.start(); };
+  batc.on('taxi', (t) => send('batc:taxi', t));
+  ipcMain.handle('batc:status', () => ({ on: store.settings.batcSync !== false, found: batc.exists(), last: batc.last }));
+  batcApply();
 
   // ---------- écoute de Max (micro) ----------
   const ecoute = new MaxEcoute(path.join(dataDir(), 'ecoute'));
@@ -764,7 +786,7 @@ app.whenReady().then(() => {
     store.settings.wallpaper = { kind: 'photo', veil: (store.settings.wallpaper || {}).veil || 0.8 }; saveStore();
     return Object.assign({ ok: true }, store.settings.wallpaper, { photo: wallData(), hasPhoto: true });
   });
-  ipcMain.handle('settings:set', (_e, s) => { store.settings = Object.assign({}, store.settings, s); saveStore(); discordApply(); trayRefresh(); chatUpdate(); return store.settings; });
+  ipcMain.handle('settings:set', (_e, s) => { store.settings = Object.assign({}, store.settings, s); saveStore(); discordApply(); trayRefresh(); chatUpdate(); try { batcApply(); } catch (e) { /* pas encore prêt */ } return store.settings; });
   ipcMain.handle('fleet:set', (_e, fleet) => { store.fleet = Array.isArray(fleet) ? fleet : []; saveStore(); return store.fleet; });
   ipcMain.handle('simbrief:load', async () => fetchOfp(store.settings.simbrief));
   // vol de démonstration : réservé à la direction (admin du tracker), vérifié auprès du serveur

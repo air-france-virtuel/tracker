@@ -1,0 +1,42 @@
+'use strict';
+// Synchro BeyondATC : lecture du journal Player.log (lignes réelles de BeyondATC) et suivi du fichier pendant le vol
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const B = require('../src/beyondatc');
+
+const dep = B.parseLine('[Instruction] Lebanese Air 6537, taxi to holding point R1, runway 26R, via G4, G, GE6, E, RP11, R.');
+assert.deepStrictEqual([dep.kind, dep.holding, dep.rwy, dep.via.join(' ')], ['dep', 'R1', '26R', 'G4 G GE6 E RP11 R']);
+const d1 = B.parseLine('[Instruction] LFV 2211, taxi to holding point D1, runway 09R, via A, B, BD1, D1.');
+assert.strictEqual(d1.rwy, '09R'); assert.deepStrictEqual(d1.via, ['A', 'B', 'BD1', 'D1']);
+const arr = B.parseLine('[Instruction] LFV 2211, taxi to Stand 30 via M, F, A2, cross runway 16R.');
+assert.deepStrictEqual([arr.kind, arr.stand, arr.via.join(' '), arr.crossings.join(' ')], ['arr', '30', 'M F A2', '16R']);
+const g = B.parseLine('[Instruction] AFR123, taxi to gate K45 via N, NB1, hold short of runway 27R.');
+assert.ok(g.gate && g.stand === 'K45' && g.holdShort[0] === '27R');
+assert.strictEqual(B.parseLine('[Instruction] Taxi to holding point R1, runway 26R, via G4, G, Lebanese Air 6537.'), null, 'collationnement ignoré');
+assert.strictEqual(B.parseLine('[Instruction] LFV 2211, taxi for departure.'), null, 'demande du pilote ignorée');
+assert.strictEqual(B.parseLine('[LocalVoiceInput] sid=131 ls=1.050 | "Shamrock five delta romeo, taxi to holding point delta one, runway zero niner right, via alpha tree."'), null, 'trafic IA ignoré');
+assert.strictEqual(B.parseLine('[Instruction] LFV 2211, cross BJ567 at or above 9,000, then descend to altitude 5,000.'), null);
+assert.strictEqual(B.lastTaxi([d1, arr].map(() => '').join('\n') + '[Instruction] LFV 2211, taxi to holding point D1, runway 09R, via A, B, BD1, D1.\n[Instruction] LFV 2211, taxi to Stand 30 via M, F, A2, cross runway 16R.\n').stand, '30');
+
+// suivi du fichier : seules les nouvelles instructions sont annoncées, et un nouveau journal repart de zéro
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'batc-'));
+const file = path.join(dir, 'Player.log');
+fs.writeFileSync(file, '[Instruction] LFV 2211, taxi to holding point D1, runway 09R, via A, B, BD1, D1.\n');
+const w = new B.BeyondAtc(file);
+const got = [];
+w.on('taxi', (t) => got.push(t));
+w.start(); w.stop();
+assert.strictEqual(w.last.holding, 'D1', 'dernière instruction mémorisée');
+fs.appendFileSync(file, '[Info] bla\n[Instruction] Lebanese Air 6537, taxi to holding point R1, runway 26R, via G4, G');
+w.poll();
+assert.strictEqual(got.length, 0, 'ligne pas encore finie');
+fs.appendFileSync(file, ', GE6, E, RP11, R.\r\n');
+w.poll();
+assert.strictEqual(got.length, 1); assert.strictEqual(got[0].holding, 'R1'); assert.strictEqual(got[0].via.length, 6);
+fs.writeFileSync(file, '[Instruction] LFV 2211, taxi to Stand 30 via M, F, A2, cross runway 16R.\n');
+w.poll();
+assert.strictEqual(got.length, 2); assert.strictEqual(got[1].stand, '30');
+fs.rmSync(dir, { recursive: true, force: true });
+console.log('BEYONDATC : TOUS LES TESTS PASSENT');

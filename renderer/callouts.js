@@ -18,12 +18,10 @@
     const crossDn = (v, a, b) => a > v && b <= v;
 
     // ----- décollage -----
-    if (phase <= P.TO && t.onGround && !st.airborne) {
-      if (crossUp(100, prev.ias, t.ias)) once('100kt', 'Cent nœuds.');
-    }
+    // (« Cent nœuds » retiré à la demande de la direction)
     if (!t.onGround && prev.onGround && !st.landed) st.airborne = true;
     if (st.airborne && !st.landed && t.vs > 300 && t.agl > 20 && t.agl < 1500) once('posrate', 'Vario positif.');
-    if (st.said.posrate && prev.gearDown === true && t.gearDown === false) once('gearup', 'Train rentré.');
+    // (« Train rentré » retiré à la demande de la direction)
 
     // ----- montée -----
     const ta = plan && plan.transAlt;

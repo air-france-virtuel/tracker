@@ -13,13 +13,14 @@ for (let i = 0; i < 200000 && !demo.done; i++) {
   for (const c of C.update(st, t, eng.phase, plan)) said.push(c);
 }
 console.log(said.join(' | '));
-const order = ['Cent nœuds.', 'Vario positif.', 'Altitude de transition, calage standard.', 'Niveau cent.', 'Mille pieds avant le niveau.',
+const order = ['Vario positif.', 'Altitude de transition, calage standard.', 'Niveau cent.', 'Mille pieds avant le niveau.',
   'Niveau cent, phares allumés.', 'Niveau de transition, calage QNH.', 'Deux mille cinq cents.', 'Cinq cents.', 'Cent au-dessus.', 'Minimums.', 'Soixante-dix nœuds.'];
 let k = -1;
 for (const o of order) { const j = said.indexOf(o); assert.ok(j > k, 'annonce manquante ou dans le désordre : ' + o); k = j; }
 assert.ok(said.some((s) => /^Mille, /.test(s)), 'annonce des 1 000 ft');
 assert.strictEqual(new Set(said).size, said.length, 'aucune annonce répétée');
 assert.ok(!said.some((s) => /250/.test(s)));
+assert.ok(!said.includes('Cent nœuds.') && !said.includes('Train rentré.'), 'plus de « Cent nœuds » ni de « Train rentré »');
 
 // remise des gaz : annoncée, puis les annonces d'approche repartent pour la nouvelle approche
 const g = C.create(); const out = [];

@@ -85,7 +85,7 @@ function todLine() {
   const at = m != null ? new Date(Date.now() + m * 60000).toISOString().slice(11, 16).replace(':', 'h') + ' UTC' : '';
   return { text: fmt(d.distNm) + ' NM' + (m != null ? ' · ' + (m >= 60 ? Math.floor(m / 60) + ' h ' + String(Math.round(m % 60)).padStart(2, '0') : Math.round(m) + ' min') + ' · vers ' + at : '') };
 }
-// Annonces de copilote (cent nœuds, vario positif, transition, mille pieds avant le niveau, 2 500 / 1 000 / 500 / minimums…) :
+// Annonces de copilote (vario positif, transition, mille pieds avant le niveau, 2 500 / 1 000 / 500 / minimums…) :
 // elles passent avant tout le reste, comme dans un vrai cockpit.
 function tickCallouts(t) {
   if (!S.co) return;
@@ -124,7 +124,8 @@ async function askMax(q) {
   if (r.action === 'taxi') {
     maxSays(r.text);
     try { await afv.showMain(); } catch (e) { /* fenêtre déjà devant */ }
-    const d = await openTaxi({ side: r.side, park: r.park });
+    const atc = !r.park && S.batc && S.batc.kind === r.side && Date.now() - S.batc.at < 40 * 60000 ? S.batc : null;
+    const d = await openTaxi({ side: r.side, park: r.park, atc });
     if (d) { maxStop(); maxSays(d.ok ? d.say : d.error); }
     return;
   }
@@ -965,7 +966,7 @@ function renderSettings() {
   const s = S.store.settings;
   $('sPilot').value = s.pilot; $('sSimbrief').value = s.simbrief; $('sAnn').checked = s.announcements;
   $('sVol').value = s.volume; $('sHard1').value = s.hard1; $('sHard2').value = s.hard2;
-  $('sMaxVoice').checked = s.maxVoice !== false; $('sDiscord').checked = s.discord !== false; $('sChat').checked = s.chat !== false; $('sMaxOverlay').checked = s.maxOverlay !== false; $('sLive').checked = s.liveShare !== false; $('sTray').checked = s.closeToTray !== false; $('sMaxVol').value = s.maxVolume != null ? s.maxVolume : 0.9;
+  $('sMaxVoice').checked = s.maxVoice !== false; $('sDiscord').checked = s.discord !== false; $('sChat').checked = s.chat !== false; $('sMaxOverlay').checked = s.maxOverlay !== false; $('sLive').checked = s.liveShare !== false; $('sBatc').checked = s.batcSync !== false; $('sTray').checked = s.closeToTray !== false; $('sMaxVol').value = s.maxVolume != null ? s.maxVolume : 0.9;
 }
 
 // ---------------- voix de Max (réglages) ----------------
@@ -991,7 +992,7 @@ afv.on('voice:status', (v) => { S.voice = v; renderVoice(); renderMaxVoiceHint()
 $('btnSaveSettings').addEventListener('click', async () => {
   const h1 = Math.max(200, +$('sHard1').value || 600);
   const h2 = Math.max(h1 + 50, +$('sHard2').value || 900);
-  S.store.settings = await afv.setSettings({ pilot: $('sPilot').value.trim(), simbrief: $('sSimbrief').value.trim(), announcements: $('sAnn').checked, volume: +$('sVol').value, hard1: h1, hard2: h2, maxVoice: $('sMaxVoice').checked, maxVolume: +$('sMaxVol').value, discord: $('sDiscord').checked, chat: $('sChat').checked, maxOverlay: $('sMaxOverlay').checked, liveShare: $('sLive').checked, closeToTray: $('sTray').checked });
+  S.store.settings = await afv.setSettings({ pilot: $('sPilot').value.trim(), simbrief: $('sSimbrief').value.trim(), announcements: $('sAnn').checked, volume: +$('sVol').value, hard1: h1, hard2: h2, maxVoice: $('sMaxVoice').checked, maxVolume: +$('sMaxVol').value, discord: $('sDiscord').checked, chat: $('sChat').checked, maxOverlay: $('sMaxOverlay').checked, liveShare: $('sLive').checked, batcSync: $('sBatc').checked, closeToTray: $('sTray').checked });
   $('setMsg').textContent = 'Réglages enregistrés.';
   if (!S.store.settings.maxVoice) maxStop();
   renderSettings(); renderFleet(); renderMaxVoiceHint();
@@ -2478,23 +2479,24 @@ setTimeout(loadAchievements, 2000);
 setTimeout(loadLive, 1500);
 
 // ---------------- carte de roulage de Max ----------------
-S.taxi = { data: null, vb: null, saidFor: '', side: 'dep', park: '' };
+S.taxi = { data: null, vb: null, saidFor: '', side: 'dep', park: '', atc: null };
 // side : 'dep' (parking → piste de départ) ou 'arr' (piste d'arrivée → parking, park = place demandée)
 function taxiInfo(side) {
   const p = S.plan; side = side || S.taxi.side || 'dep';
   const ap = p && (side === 'arr' ? p.destination : p.origin); if (!ap || !ap.icao) return null;
-  const rwy = side === 'arr' ? '' : (S.pistes && S.pistes.dep && S.pistes.dep.rwy) || p.origin.rwy || '';
+  const atc = S.taxi.atc && S.taxi.atc.kind === side ? S.taxi.atc : null;
+  const rwy = side === 'arr' ? '' : (atc && atc.rwy) || (S.pistes && S.pistes.dep && S.pistes.dep.rwy) || p.origin.rwy || '';
   const t = S.lastT && S.lastT.lat != null ? { lat: S.lastT.lat, lon: S.lastT.lon } : null;
-  return { side, ap: { icao: ap.icao, lat: ap.lat, lon: ap.lon }, rwy, pos: t };
+  return { side, atc, ap: { icao: ap.icao, lat: ap.lat, lon: ap.lon }, rwy, pos: t };
 }
 async function loadTaxi(o) {
-  if (o && o.side) { S.taxi.side = o.side; S.taxi.park = o.park || ''; }
+  if (o && o.side) { S.taxi.side = o.side; S.taxi.park = o.park || ''; S.taxi.atc = o.atc || null; }
   const i = taxiInfo();
-  $('taxiTitle').textContent = S.taxi.side === 'arr' ? 'Carte de roulage · arrivée' : 'Carte de roulage';
+  $('taxiTitle').textContent = (S.taxi.side === 'arr' ? 'Carte de roulage · arrivée' : 'Carte de roulage') + (S.taxi.atc ? ' · contrôle BeyondATC' : '');
   if (!i) { const m = 'Charge d’abord ton plan SimBrief : je trouverai ' + (S.taxi.side === 'arr' ? 'ton aéroport d’arrivée.' : 'ta piste de départ.'); $('taxiSay').textContent = m; $('taxiMap').innerHTML = ''; return { ok: false, error: m }; }
   $('taxiSub').textContent = i.ap.icao + (i.rwy ? ' · piste ' + i.rwy : S.taxi.park ? ' · parking ' + S.taxi.park : '');
   $('taxiSay').textContent = 'Je regarde le plan de ' + i.ap.icao + '…';
-  const d = await afv.getRoulage(i.ap, i.rwy, i.pos, i.side === 'arr' ? { to: 'park', park: S.taxi.park } : null);
+  const d = await afv.getRoulage(i.ap, i.rwy, i.pos, i.side === 'arr' ? { to: 'park', park: S.taxi.park, atc: i.atc } : i.atc ? { atc: i.atc } : null);
   S.taxi.data = d; S.taxi.vb = null;
   $('taxiSay').textContent = d.ok ? d.say : d.error;
   if (d.ok && d.park) $('taxiSub').textContent = i.ap.icao + ' · ' + (d.park.gate ? 'porte ' : 'parking ') + d.park.ref;
@@ -2574,6 +2576,16 @@ $('btnTaxiListen').addEventListener('click', () => { const d = S.taxi.data; if (
   svg.addEventListener('pointermove', (ev) => { if (!drag) return; const r = svg.getBoundingClientRect(); S.taxi.vb = [drag.vb[0] - ((ev.clientX - drag.x) / r.width) * drag.vb[2], drag.vb[1] - ((ev.clientY - drag.y) / r.height) * drag.vb[3], drag.vb[2], drag.vb[3]]; renderTaxi(); });
   svg.addEventListener('pointerup', () => { drag = null; });
 })();
+// Synchro BeyondATC : le contrôle vient de donner le roulage → Max ouvre la carte avec ce chemin
+S.batc = null;
+afv.on('batc:taxi', async (t) => {
+  S.batc = Object.assign({ at: Date.now() }, t);
+  if (!S.plan || S.plan.demo) return;
+  if (t.kind === 'dep') S.taxi.saidFlight = S.flight; // pas de deuxième annonce « maison » au roulage
+  try { await afv.showMain(); } catch (e) { /* déjà devant */ }
+  const d = await openTaxi({ side: t.kind, atc: S.batc });
+  if (d) { maxStop(); maxSays(d.ok ? d.say : d.error); }
+});
 // Au roulage, Max annonce une fois le chemin jusqu'à la piste (vol réel, pas en démo)
 setInterval(async () => {
   if (!S.flight || !S.plan || S.plan.demo || S.phase !== 1) return;

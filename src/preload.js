@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('afv', {
   getPistes: (plan, force) => ipcRenderer.invoke('pistes:get', plan, !!force),
   sidFor: (plan, rwy) => ipcRenderer.invoke('sid:for', plan, rwy),
   starFor: (plan, rwy) => ipcRenderer.invoke('star:for', plan, rwy),
+  gateFor: (icao, aircraft) => ipcRenderer.invoke('gate:for', icao, aircraft),
   ecouteStatus: () => ipcRenderer.invoke('ecoute:status'),
   ecouteDownload: () => ipcRenderer.invoke('ecoute:download'),
   ecouteRemove: () => ipcRenderer.invoke('ecoute:remove'),

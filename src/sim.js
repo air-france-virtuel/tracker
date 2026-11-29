@@ -60,6 +60,22 @@ class SimLink extends EventEmitter {
     this.facReq = 5000;
   }
 
+  // postes de stationnement d'un aéroport (avec les compagnies qui les utilisent, si la scène les donne)
+  async parkings(icao) {
+    icao = String(icao || '').toUpperCase();
+    const key = 'P' + icao; const c = this.depCache.get(key);
+    if (c && Date.now() - c.at < 3600000) return c.list;
+    if (!this.handle) throw new Error('simulateur non connecté');
+    let list = [];
+    if (this.parkAirlines !== false) {
+      try { if (!this.parkDefA) { procs.defineParking(this.handle, true); this.parkDefA = true; } list = await procs.readParking(this.handle, icao, ++this.facReq, true, 8000); } catch (e) { list = []; }
+      if (!list.length) this.parkAirlines = false;         // simulateur qui ne connaît pas les compagnies des postes
+    }
+    if (!list.length) { if (!this.parkDefB) { procs.defineParking(this.handle, false); this.parkDefB = true; } list = await procs.readParking(this.handle, icao, ++this.facReq, false, 8000); }
+    if (list.length) this.depCache.set(key, { at: Date.now(), list });
+    return list;
+  }
+
   // SID, STAR et approches d'un aéroport, lues dans le simulateur (gardées 1 h)
   async procedures(icao) {
     icao = String(icao || '').toUpperCase();
@@ -102,7 +118,7 @@ class SimLink extends EventEmitter {
     try {
       const { recvOpen, handle } = await open('Les Ailes Tricolores Tracker', Protocol.KittyHawk);
       this.handle = handle;
-      this.facDefined = false;
+      this.facDefined = false; this.parkDefA = false; this.parkDefB = false; this.parkAirlines = undefined;
       this.setConnected(true, recvOpen.applicationName);
       VARS.forEach(([name, unit]) => handle.addToDataDefinition(DEF, name, unit, SimConnectDataType.FLOAT64));
       handle.addToDataDefinition(DEF, 'TITLE', null, SimConnectDataType.STRING256);

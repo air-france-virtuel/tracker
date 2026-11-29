@@ -128,4 +128,63 @@ function readProcedures(h, icao, reqId, timeoutMs) {
   });
 }
 
-module.exports = { pickSid, pickStar, pickApproach, exitFixOf, entryFixOf, normRwy, rwyName, defineFacility, readProcedures, FAC_DEF };
+// ---------- postes de stationnement (gates) ----------
+const PARK_DEF = 31;
+const T_PARK = 15, T_AIRLINE = 28;   // TAXI_PARKING, TAXI_PARKING_AIRLINE (FacilityDataType)
+function defineParking(h, withAirlines) {
+  const f = (x) => h.addToFacilityDefinition(PARK_DEF + (withAirlines ? 0 : 1), x);
+  f('OPEN AIRPORT');
+  f('OPEN TAXI_PARKING'); f('TYPE'); f('NAME'); f('SUFFIX'); f('NUMBER'); f('RADIUS');
+  if (withAirlines) { f('N_AIRLINES'); f('OPEN AIRLINE'); f('NAME'); f('CLOSE AIRLINE'); }
+  f('CLOSE TAXI_PARKING');
+  f('CLOSE AIRPORT');
+}
+const sfx = (v) => (v >= 65 && v <= 90 ? String.fromCharCode(v) : v >= 1 && v <= 26 ? String.fromCharCode(64 + v) : '');
+function parkingLabel(name, number, suffix) {
+  const n = String(number || '') + sfx(suffix);
+  if (name >= 12 && name <= 37) return 'Gate ' + String.fromCharCode(53 + name) + n;     // GATE_A … GATE_Z
+  if (name === 10) return 'Gate ' + n;
+  if (name === 11) return 'Dock ' + n;
+  return 'Parking ' + n;
+}
+function readParking(h, icao, reqId, withAirlines, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const byId = new Map(); const list = [];
+    const done = (err) => { h.removeListener('facilityData', onData); h.removeListener('facilityDataEnd', onEnd); clearTimeout(timer); if (err) reject(err); else resolve(list); };
+    const onData = (r) => {
+      if (r.userRequestId !== reqId) return;
+      try {
+        const d = r.data;
+        if (r.type === T_PARK) {
+          const type = d.readInt32(), name = d.readInt32(), suffix = d.readInt32(), number = d.readUint32(), radius = d.readFloat32();
+          if (withAirlines) d.readInt32();
+          const o = { type, label: parkingLabel(name, number, suffix), radius: Math.round(radius * 10) / 10, airlines: [] };
+          list.push(o); byId.set(r.uniqueRequestId, o);
+        } else if (r.type === T_AIRLINE) { const o = byId.get(r.parentUniqueRequestId); const a = d.readString8().trim().toUpperCase(); if (o && a) o.airlines.push(a); }
+      } catch (e) { /* élément illisible : ignoré */ }
+    };
+    const onEnd = (r) => { if (r.userRequestId === reqId) done(); };
+    const timer = setTimeout(() => done(new Error('pas de réponse du simulateur')), timeoutMs || 8000);
+    h.on('facilityData', onData); h.on('facilityDataEnd', onEnd);
+    try { h.requestFacilityData(PARK_DEF + (withAirlines ? 0 : 1), reqId, String(icao).toUpperCase()); } catch (e) { done(e); }
+  });
+}
+// Rayon mini du poste selon l'avion (demi-envergure + marge) : A320 ~18 m, 777 ~33 m
+function needRadius(aircraft) {
+  const a = String(aircraft || '').toUpperCase();
+  if (/77|78[789]|B78|A33|A34|A35|A38|74[78]|B74/.test(a)) return 32;
+  if (/A321|A32|A31|A20N|A21N|B73|B38|B39|E19|E29|CS3|BCS/.test(a)) return 17.5;
+  return 17.5;
+}
+// Gates conseillés : postes « gate » assez grands, ceux de la compagnie (AFR / AF) d'abord, les plus justes en taille
+function pickGates(list, aircraft, airlines) {
+  const want = (airlines || ['AFR', 'AF']).map((x) => x.toUpperCase());
+  const need = needRadius(aircraft);
+  const gates = (list || []).filter((p) => [8, 9, 10, 15].includes(p.type) && p.radius >= need);
+  const mine = gates.filter((p) => p.airlines.some((a) => want.includes(a)));
+  const pool = mine.length ? mine : gates.filter((p) => !p.airlines.length);
+  const best = pool.slice().sort((a, b) => a.radius - b.radius || a.label.localeCompare(b.label, 'fr', { numeric: true })).slice(0, 3);
+  return { gates: best.map((p) => p.label), company: mine.length > 0, anyAirlineData: list.some((p) => p.airlines.length > 0), need };
+}
+
+module.exports = { pickGates, needRadius, parkingLabel, defineParking, readParking, PARK_DEF, pickSid, pickStar, pickApproach, exitFixOf, entryFixOf, normRwy, rwyName, defineFacility, readProcedures, FAC_DEF };

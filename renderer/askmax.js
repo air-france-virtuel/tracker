@@ -90,6 +90,16 @@
     { id: 'vent', k: /\b(vent|wind)\b/, a: (c) => { const m = c.plan && (c.side === 'dep' ? c.plan.metarDep : c.plan.metarArr); const w = wind(m); return w ? (c.side === 'dep' ? 'Au départ : ' : 'À l’arrivée : ') + w + '.' : 'Je n’ai pas le vent dans le plan.'; } },
     { id: 'qnh', k: /\b(qnh|calage|altimetre|pression)/, a: (c) => { const m = c.plan && (c.side === 'dep' ? c.plan.metarDep : c.plan.metarArr); const q = qnh(m); return q ? (c.side === 'dep' ? 'Au départ : ' : 'À ' + (c.plan.destination.icao) + ' : ') + q + '.' + (c.plan.transLevel && c.side !== 'dep' ? ' Niveau de transition ' + fl(c.plan.transLevel) + '.' : '') : 'Je n’ai pas le QNH dans le plan.'; } },
     { id: 'meteo', k: /\b(meteo|metar|quel temps|temps qu il fait|ciel|temperature|pluie|nuage|orage)/, a: (c) => !c.plan ? 'Pas de météo sans plan SimBrief.' : c.side === 'dep' ? meteo(c.plan.metarDep, c.plan.origin.icao) : c.side === 'altn' ? meteo(c.plan.metarAltn, c.plan.alternate && c.plan.alternate.icao) : meteo(c.plan.metarArr, c.plan.destination.icao) },
+    { id: 'gate', k: /\b(gate|gates|parking|stand|poste de stationnement|ou (je )?(me )?gare|ou (on )?se gare|ou stationner|ou me garer|terminal)\b/, a: (c) => {
+      const g = c.pistes && c.pistes.gates; const icao = c.plan && c.plan.destination ? c.plan.destination.icao : '';
+      if (g && g.ok) {
+        const list = g.gates.length > 1 ? g.gates.slice(0, -1).join(', ') + ' ou ' + g.gates[g.gates.length - 1] : g.gates[0];
+        return (g.company ? 'À ' + icao + ', je te conseille ' + (g.gates.length > 1 ? 'un des postes Air France' : 'le poste Air France') + ' adaptés à ton avion : ' : 'Je n’ai pas trouvé de poste réservé à Air France à ' + icao + ' dans la scène. Postes libres d’accès à la bonne taille : ') + list + '. Prends celui qui est libre.';
+      }
+      if (!c.plan) return 'Charge d’abord ton plan SimBrief : je te dirai à quel gate aller à l’arrivée.';
+      if (g && g.error && /simulateur|connect/.test(g.error)) return 'Lance le simulateur : je lis les postes de stationnement de ' + icao + ' dans sa scène pour te conseiller un gate Air France.';
+      return 'Je n’ai pas trouvé de gate adapté à ton avion à ' + icao + ' dans la scène du simulateur. Regarde la carte de l’aéroport ou demande au sol.';
+    } },
     { id: 'piste', k: /\b(piste|runway|rwy)/, a: (c) => {
       // conseil de piste : celle en service (NOTAM + trafic réel + vent), sinon celle du plan SimBrief
       const side = c.side === 'dep' ? 'dep' : 'arr';

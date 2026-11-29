@@ -663,6 +663,17 @@ app.whenReady().then(() => {
       return pick ? Object.assign({ ok: true, rwy: procs.normRwy(rwy), planned: plan.sid || '' }, pick) : { ok: false, error: 'aucune SID de la ' + rwy + ' vers ' + (exitFix || 'ta route'), exitFix };
     } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
   });
+  // gates conseillés à l'arrivée (postes de la compagnie Air France dans la scène, à la taille de l'avion)
+  ipcMain.handle('gate:for', async (_e, icao, aircraft) => {
+    const procs = require('./procedures');
+    if (!icao) return { ok: false, error: 'plan' };
+    try {
+      const list = await sim.parkings(icao);
+      if (!list.length) return { ok: false, error: 'aucun poste de stationnement pour ' + icao + ' dans le simulateur' };
+      const r = procs.pickGates(list, aircraft);
+      return Object.assign({ ok: r.gates.length > 0, icao: String(icao).toUpperCase() }, r);
+    } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  });
   // STAR et approche pour la piste d'arrivée en service
   ipcMain.handle('star:for', async (_e, plan, rwy) => {
     const procs = require('./procedures');

@@ -60,6 +60,20 @@ P.readProcedures(h, 'lfpg', 77, 2000).then((all) => {
   assert.ok(/MERL1E/.test(answer('quelle STAR ?', ca).text));
   assert.ok(/Approche RNAV 22L à LFMN/.test(answer('quelle approche ?', ca).text));
 
+  // gates : postes Air France à la taille de l'avion
+  const parks = [
+    { type: 9, label: 'Gate E12', radius: 20, airlines: ['AFR'] }, { type: 10, label: 'Gate E30', radius: 36, airlines: ['AFR', 'KLM'] },
+    { type: 9, label: 'Gate F21', radius: 19, airlines: ['AFR'] }, { type: 9, label: 'Gate A5', radius: 20, airlines: ['EZY'] },
+    { type: 9, label: 'Gate B2', radius: 20, airlines: [] }, { type: 5, label: 'Parking 101', radius: 40, airlines: ['AFR'] }];
+  assert.deepStrictEqual(P.pickGates(parks, 'A320').gates, ['Gate F21', 'Gate E12', 'Gate E30']);
+  assert.deepStrictEqual(P.pickGates(parks, 'B77W').gates, ['Gate E30']);
+  const noAf = P.pickGates(parks.filter((p) => !p.airlines.includes('AFR')), 'A320');
+  assert.ok(!noAf.company && noAf.gates[0] === 'Gate B2');
+  assert.strictEqual(P.parkingLabel(16, 34, 0), 'Gate E34');
+  const gc = { plan: { destination: { icao: 'LFPG' }, origin: { icao: 'LFMN' } }, pistes: { gates: Object.assign({ ok: true }, P.pickGates(parks, 'A320')) } };
+  assert.ok(/postes Air France.*Gate F21, Gate E12 ou Gate E30/.test(answer('à quel gate je dois aller ?', gc).text), answer('à quel gate je dois aller ?', gc).text);
+  assert.ok(/Lance le simulateur/.test(answer('où je me gare ?', { plan: gc.plan, pistes: { gates: { ok: false, error: 'simulateur non connecté' } } }).text));
+
   // Max : piste en service + SID
   const pistes = { dep: { icao: 'LFPG', kind: 'dep', rwy: '26R', source: 'trafic', planRwy: '27L', differs: true, sid: { ok: true, name: 'OPAL5B', same: false, exitFix: 'OPALE', planned: 'OPAL5A' } } };
   const c = { plan: Object.assign({ destination: { icao: 'LEBL' } }, plan), pistes, phase: 0 };
@@ -68,5 +82,17 @@ P.readProcedures(h, 'lfpg', 77, 2000).then((all) => {
   assert.ok(/OPAL5B/.test(answer('quelle SID ?', c).text));
   const noSid = { plan: c.plan, phase: 0, pistes: { dep: Object.assign({}, pistes.dep, { sid: { ok: false, error: 'simulateur non connecté' } }) } };
   assert.ok(/pas pu trouver la SID de la 26R : lance le simulateur/.test(answer('quelle SID ?', noSid).text));
-  console.log('SID / STAR / APPROCHE DE LA PISTE EN SERVICE : TOUS LES TESTS PASSENT');
-}).catch((e) => { console.error(e); process.exit(1); });
+  // lecture des postes dans le simulateur
+  const h2 = new EventEmitter(); h2.addToFacilityDefinition = () => {};
+  const b2 = (vals) => { const v = vals.slice(); return { readInt32: () => v.shift(), readUint32: () => v.shift(), readFloat32: () => v.shift(), readString8: () => v.shift() }; };
+  h2.requestFacilityData = (def, req) => setImmediate(() => {
+    const e = (type, uid, parent, vals) => h2.emit('facilityData', { userRequestId: req, type, uniqueRequestId: uid, parentUniqueRequestId: parent, data: b2(vals) });
+    e(0, 1, 0, []); e(15, 2, 1, [9, 16, 0, 12, 20.5, 1]); e(28, 3, 2, ['AFR ']); e(15, 4, 1, [10, 10, 0, 30, 36, 0]);
+    h2.emit('facilityDataEnd', { userRequestId: req });
+  });
+  P.defineParking(h2, true);
+  return P.readParking(h2, 'LFPG', 9, true, 2000).then((pl) => {
+    assert.deepStrictEqual(pl, [{ type: 9, label: 'Gate E12', radius: 20.5, airlines: ['AFR'] }, { type: 10, label: 'Gate 30', radius: 36, airlines: [] }]);
+    console.log('SID / STAR / APPROCHE / GATES : TOUS LES TESTS PASSENT');
+  });
+}).then(() => {}).catch((e) => { console.error(e); process.exit(1); });

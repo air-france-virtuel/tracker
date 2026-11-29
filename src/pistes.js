@@ -268,6 +268,7 @@ class Pistes {
     d.trafficOk = !!ac;
     d.at = Date.now();
     d.say = sentence(d);
+    d.endsInfo = ends.map((e) => ({ ident: e.ident, hdg: Math.round(e.hdg), lengthFt: e.lengthFt || null })); // cap et longueur des pistes (infos de Max)
     return d;
   }
 }

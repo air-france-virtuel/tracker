@@ -192,6 +192,7 @@
     const ap = c.plan ? (side === 'dep' ? c.plan.origin : c.plan.destination) : null;
     const d = c.pistes && c.pistes[side];
     const verb = side === 'dep' ? 'pour décoller de ' : 'pour atterrir à ';
+    if (side === 'arr' && c.arrChoice) return 'Tu as choisi la piste ' + c.arrChoice + ' ' + verb + ((ap && ap.icao) || '') + '.' + (d && d.rwy && d.rwy !== c.arrChoice ? ' La piste en service est la ' + d.rwy + '.' : '');
     if (d && d.rwy) {
       const why = d.source === 'trafic' ? ' : c’est la piste en service d’après le trafic réel' : d.source === 'vent' ? ' : c’est la plus face au vent' : d.source === 'sens' && d.detail ? ' (' + d.detail + ')' : '';
       let s = 'Je te conseille la piste ' + d.rwy + ' ' + verb + (d.icao || (ap && ap.icao) || '') + why + '.';

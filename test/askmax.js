@@ -101,4 +101,5 @@ assert.ok(/pour atterrir à LFMN/.test(answer('piste à l arrivez', Object.assig
   assert.ok(/déjà en vol/.test(answer('à quelle heure on décolle', air).text));
   assert.ok(/Planning du jour/.test(answer('à quelle heure on décolle', { now: n0 }).text));
 }
+assert.ok(/Tu as choisi la piste 22R pour atterrir à LFMN. La piste en service est la 04L/.test(answer('quelle piste à l’arrivée', Object.assign({}, c, { arrChoice: '22R', pistes: { arr: { rwy: '04L' } } })).text));
 console.log('askmax croisière + piste ok');

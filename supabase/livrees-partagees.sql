@@ -32,6 +32,9 @@ drop policy if exists sl_read on public.shared_liveries;
 create policy sl_read on public.shared_liveries for select to authenticated using (active or public.is_admin());
 drop policy if exists sl_write on public.shared_liveries;
 create policy sl_write on public.shared_liveries for all to authenticated using (public.is_admin()) with check (public.is_admin());
+-- droits sur la table (sans eux : « permission denied for table shared_liveries ») ; les règles ci-dessus limitent toujours l'écriture à la direction
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.shared_liveries to authenticated;
 
 create or replace function public.sl_touch() returns trigger language plpgsql set search_path = public as $$
 begin

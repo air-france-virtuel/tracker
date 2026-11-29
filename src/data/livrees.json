@@ -2,15 +2,30 @@
   "livrees": [
     {
       "id": "lat-a320-iae-fhlat",
-      "name": "Les Ailes Tricolores – Ruban",
+      "name": "Les Ailes Tricolores – Oiseau",
       "aircraft": "Fenix A320",
       "engine": "IAE",
       "reg": "F-HLAT",
+      "version": "2.1",
+      "folder": "les-ailes-tricolores-a320-iae",
+      "url": "https://raw.githubusercontent.com/air-france-virtuel/tracker/livrees-fichiers/les-ailes-tricolores-a320-iae-oiseau.zip",
+      "image": "assets/livrees/lat-a320-iae-fhlat.jpg",
+      "description": "Nouvelle livrée officielle de la compagnie : fuselage blanc, titre « Les Ailes Tricolores » avec le logo de la compagnie, rubans bleu et rouge en vague, dérive tricolore et vagues sur les moteurs.",
+      "requires": "Fenix A320 (MSFS 2024), motorisation IAE",
+      "size": 79559921,
+      "type": "A320"
+    },
+    {
+      "id": "lat-a320-iae-ruban",
+      "name": "Les Ailes Tricolores – Ruban",
+      "aircraft": "Fenix A320",
+      "type": "A320",
+      "engine": "IAE",
       "version": "1.0",
       "folder": "les-ailes-tricolores-a320-iae",
       "url": "https://raw.githubusercontent.com/air-france-virtuel/tracker/livrees-fichiers/les-ailes-tricolores-a320-iae.zip",
-      "image": "assets/livrees/lat-a320-iae-fhlat.jpg",
-      "description": "Livrée officielle de la compagnie Les Ailes Tricolores.",
+      "image": "assets/livrees/lat-a320-iae-ruban.jpg",
+      "description": "Première livrée de la compagnie Les Ailes Tricolores, pour l’A320.",
       "requires": "Fenix A320 (MSFS 2024), motorisation IAE",
       "size": 47808992
     },
@@ -28,6 +43,20 @@
       "description": "Livrée officielle de la compagnie Les Ailes Tricolores.",
       "requires": "PMDG 777-300ER (MSFS 2024)",
       "size": 39054996
+    },
+    {
+      "id": "lat-b77w-oiseau",
+      "name": "Les Ailes Tricolores – Oiseau",
+      "aircraft": "PMDG 777-300ER",
+      "type": "B77W",
+      "engine": "GE90",
+      "version": "1.3",
+      "folder": "lat-livery-pmdg-777-300er-oiseau",
+      "url": "https://raw.githubusercontent.com/air-france-virtuel/tracker/livrees-fichiers/les-ailes-tricolores-777-300er-oiseau.zip",
+      "image": "https://raw.githubusercontent.com/air-france-virtuel/tracker/livrees-fichiers/lat-b77w-fhlau-oiseau.jpg",
+      "description": "La livrée « Oiseau » de l’A320, sur le 777-300ER : fuselage blanc, logo et titre « Les Ailes Tricolores », rubans bleu et rouge en vague, dérive tricolore, vagues sur les moteurs.",
+      "requires": "PMDG 777-300ER (MSFS 2024), moteurs GE90",
+      "size": 29427414
     }
   ]
 }

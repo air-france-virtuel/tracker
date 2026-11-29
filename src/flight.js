@@ -67,6 +67,14 @@ class FlightEngine {
     // --- transitions de phase (toujours vers l'avant, sauf décollage interrompu et remise de gaz)
     if (ph === P.BOARDING) {
       if (this.hold('taxi', t.onGround && t.gs > 3, now, 3)) { s.blockOff = now; this.setPhase(ev, P.TAXI, now); }
+      // Suivi démarré (ou tracker relancé) avion déjà en vol : on rejoint directement la bonne phase.
+      else if (this.hold('enroute', air && t.agl > 300 && t.gs > 80, now, 5)) {
+        const cruise = this.plan && this.plan.cruiseAlt ? this.plan.cruiseAlt - 600 : 18000;
+        const p = t.agl < 3000 && t.vs < 300 ? P.APPROACH : t.vs < -500 ? P.DESCENT : t.vs > 500 && t.alt < cruise ? P.CLIMB : t.alt >= cruise || Math.abs(t.vs) <= 500 ? P.CRUISE : P.CLIMB;
+        this.flags.joinedInFlight = true;
+        ev.push({ type: 'joined', phase: p });
+        this.setPhase(ev, p, now);
+      }
     } else if (ph === P.TAXI) {
       if (this.hold('roll', t.onGround && t.gs > 40, now, 2)) this.setPhase(ev, P.TAKEOFF, now);
       if (air && t.agl > 50) { this.setPhase(ev, P.TAKEOFF, now); }
@@ -129,13 +137,22 @@ class FlightEngine {
     if (cur === P.APPROACH && air && t.agl < 1000 && t.agl > 100 && !t.gearDown) this.warnOnce(ev, 'gear', now, 'Attention : train d’atterrissage non sorti !', 20);
     if (cur === P.APPROACH && air && t.agl < 1000 && t.agl > 200 && t.vs < -1200) this.warnOnce(ev, 'unstab', now, 'Approche non stabilisée : taux de descente de ' + Math.round(-t.vs) + ' ft/min. Remets les gaz si besoin.', 30);
 
-    // --- TOD et paliers (nécessite un plan SimBrief)
+    // --- TOD et paliers (nécessite un plan SimBrief ; sans point TOD dans le plan, règle des 3 pour 1)
     const plan = this.plan;
-    if (plan && plan.tod && air && (cur === P.CLIMB || cur === P.CRUISE)) {
-      const dist = distanceNm(t.lat, t.lon, plan.tod.lat, plan.tod.lon);
-      const toDest = distanceNm(t.lat, t.lon, plan.destination.lat, plan.destination.lon);
-      const todToDest = distanceNm(plan.tod.lat, plan.tod.lon, plan.destination.lat, plan.destination.lon);
-      const before = toDest > todToDest - 2; // pas encore dépassé
+    const dst = plan && plan.destination;
+    if (plan && dst && dst.lat != null && air && (cur === P.CLIMB || cur === P.CRUISE)) {
+      const toDest = distanceNm(t.lat, t.lon, dst.lat, dst.lon);
+      let dist, before;
+      if (plan.tod && plan.tod.lat != null) {
+        dist = distanceNm(t.lat, t.lon, plan.tod.lat, plan.tod.lon);
+        const todToDest = distanceNm(plan.tod.lat, plan.tod.lon, dst.lat, dst.lon);
+        before = toDest > todToDest - 2; // pas encore dépassé
+      } else {
+        const top = Math.max(plan.cruiseAlt || 0, t.alt || 0);
+        const todToDest = Math.max(0, top - (dst.elev || 0)) / 1000 * 3;
+        dist = Math.max(0, toDest - todToDest);
+        before = dist > 0;
+      }
       const mins = t.gs > 50 ? (dist / t.gs) * 60 : null;
       this.todInfo = before ? { distNm: dist, minutes: mins } : { distNm: 0, minutes: 0 };
       if (before && mins != null && mins <= 10 && !this.flags.tod10) {

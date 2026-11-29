@@ -10,13 +10,20 @@ const { fetchOfp } = require('./simbrief');
 const { DemoFlight, demoPlan } = require('./demo');
 const { autoUpdater } = require('electron-updater');
 const { MaxVoice } = require('./voice');
+const { MaxEcoute } = require('./ecoute');
+const { Proc } = require('./proc');
+const { Pistes } = require('./pistes');
 const career = require('./career');
-const real = require('./realflights');
-const newsMod = require('./news');
 const { Liveries } = require('./liveries');
 const ua = require('./ua');
-{ const { net } = require('electron'); if (net && typeof net.fetch === 'function') { real.setFetch((u, o) => net.fetch(u, o)); newsMod.setFetch((u, o) => net.fetch(u, o)); } }
 const CHANGELOG = require('./changelog.json');
+const achievements = require('./achievements');
+const ponct = require('./ponctualite');
+const carnet = require('./carnet');
+const generateur = require('./generateur');
+// programme de la compagnie connu (serveur ou intégré) pour noter la ponctualité ; journal des vols de la compagnie
+let companyProgram = require('./lat').BUNDLED.flights;
+let onFlightDone = () => {};
 
 const VERSION = require('../package.json').version;
 
@@ -36,7 +43,7 @@ const sim = new SimLink();
 const dataDir = () => app.getPath('userData');
 const storeFile = () => path.join(dataDir(), 'donnees.json');
 const defaults = {
-  settings: { pilot: '', simbrief: '', announcements: true, volume: 0.8, hard1: 600, hard2: 900, maxVoice: true, maxVolume: 0.9, closeToTray: true, discord: true, chat: true, community: '', uaDir: '' },
+  settings: { pilot: '', simbrief: '', announcements: true, volume: 0.8, hard1: 600, hard2: 900, maxVoice: true, maxVolume: 0.9, closeToTray: true, discord: true, chat: true, liveShare: true, maxOverlay: true, maxPos: null, community: '', uaDir: '' },
   fleet: [],
   sounds: {},
   feedback: [],
@@ -105,11 +112,43 @@ function handleTelemetry(t) {
     send('flight:event', e);
     if (e.type === 'phase' && e.phase === PHASES.length - 1) finishFlight();
   }
+  saveFlightState(evs.some((e) => e.type === 'phase'));
+  if (live && !flight.demo && flight.mode !== 'demo') {
+    const p = flight.plan || {};
+    live.update({ cs: p.callsign || '', from: (p.origin || {}).icao || '', to: (p.destination || {}).icao || '', ac: p.aircraft || '', reg: flight.aircraft || p.registration || '',
+      lat: t.lat, lon: t.lon, alt: Math.round(t.alt || 0), gs: Math.round(t.gs || 0), hdg: Math.round(t.hdg || 0), ph: flight.engine.phase });
+  }
   const now = Date.now();
   if (now - lastSent > 200) {
     lastSent = now;
     send('flight:tick', { t, phase: flight.engine.phase, tod: flight.engine.todInfo, stats: flight.engine.report() });
   }
+}
+
+// ---------- vol en cours gardé sur le disque : si le tracker est fermé en plein vol, il reprend là où il en était ----------
+const resumeFile = () => path.join(dataDir(), 'vol-en-cours.json');
+const RESUME_MAX_MS = 12 * 3600000;
+let lastResumeSave = 0;
+function saveFlightState(force) {
+  if (!flight || flight.finished || flight.demo || flight.mode === 'demo') return;
+  const now = Date.now();
+  if (!force && now - lastResumeSave < 15000) return;
+  lastResumeSave = now;
+  const e = flight.engine;
+  const state = { at: now, version: VERSION, mode: flight.mode, plan: flight.plan, aircraft: flight.aircraft, missionId: flight.missionId, title: flight.title || '', log: flight.log.slice(-200),
+    engine: { phase: e.phase, flags: e.flags, warnAt: e.warnAt, last: e.last, lastAirborne: e.lastAirborne, stats: e.stats, todInfo: e.todInfo } };
+  try { fs.writeFileSync(resumeFile() + '.tmp', JSON.stringify(state)); fs.renameSync(resumeFile() + '.tmp', resumeFile()); } catch (err) { /* disque plein ou protégé : tant pis */ }
+}
+function clearFlightState() { try { fs.unlinkSync(resumeFile()); } catch (e) { /* rien à effacer */ } }
+function restoreFlightState() {
+  let st = null;
+  try { st = JSON.parse(fs.readFileSync(resumeFile(), 'utf8')); } catch (e) { return false; }
+  if (!st || st.mode === 'demo' || !st.engine || Date.now() - st.at > RESUME_MAX_MS || st.engine.phase >= PHASES.length - 1) { clearFlightState(); return false; }
+  const engine = new FlightEngine({ plan: st.plan, hardLanding: store.settings.hard1, veryHardLanding: store.settings.hard2 });
+  Object.assign(engine, st.engine, { since: {} });
+  flight = { mode: st.mode, plan: st.plan, aircraft: st.aircraft || '', log: st.log || [], missionId: st.missionId || null, title: st.title, engine, resumed: true };
+  flight.log.push({ time: new Date().toISOString(), type: 'resume', text: 'Tracker relancé : vol repris' });
+  return true;
 }
 
 function onLanding(e) {
@@ -128,6 +167,8 @@ function onLanding(e) {
 function finishFlight() {
   if (!flight || flight.finished) return;
   flight.finished = true;
+  clearFlightState();
+  if (live) live.update(null);
   const p = flight.plan;
   const rep = Object.assign({
     id: Date.now(),
@@ -136,6 +177,8 @@ function finishFlight() {
     pilot: store.settings.pilot,
     mode: flight.mode,
     callsign: p ? p.callsign : '',
+    flightNumber: p ? p.flightNumber : '',
+    registration: p ? p.registration : '',
     from: p ? p.origin.icao : '',
     to: p ? p.destination.icao : '',
     aircraft: flight.aircraft || (p ? p.aircraft : ''),
@@ -155,15 +198,38 @@ function finishFlight() {
       saveStore();
     }
   }
+  // vol choisi dans le générateur du Planning du jour : il compte pour la ponctualité, puis il est marqué fait
+  const g = store.genFlight && !store.genFlight.doneAt && store.genFlight.from === rep.from && store.genFlight.to === rep.to ? store.genFlight : null;
+  if (g && !rep.flightNumber) rep.flightNumber = g.number;
+  try { rep.ponctualite = ponct.check(rep, (g ? [{ number: g.number, from: g.from, to: g.to, dep: g.dep, block: g.block }] : []).concat(companyProgram)); } catch (e) { rep.ponctualite = null; }
+  if (g) {
+    store.genFlight = Object.assign({}, g, { doneAt: Date.now() });
+    // journée : le vol est coché et le suivant devient le vol en cours
+    if (Array.isArray(store.genDay)) {
+      const i = store.genDay.findIndex((x) => x.key === g.key);
+      if (i >= 0) { store.genDay[i].doneAt = Date.now(); if (store.genDay[i + 1]) store.genFlight = Object.assign({}, store.genDay[i + 1], { pickedAt: Date.now() }); }
+    }
+    saveStore(); send('gen:changed', { flight: store.genFlight, day: store.genDay || null });
+  }
   fs.mkdirSync(reportsDir(), { recursive: true });
   const name = rep.date.slice(0, 19).replace(/[:T]/g, '-') + '_' + (rep.from || 'XXXX') + '-' + (rep.to || 'XXXX') + '.json';
   fs.writeFileSync(path.join(reportsDir(), name), JSON.stringify(rep, null, 2));
   send('flight:report', rep);
+  if (rep.mode !== 'demo') { try { onFlightDone(rep); } catch (e) { console.error('journal :', e); } }
   if (rep.mission) send('career:changed', careerState());
+  // succès débloqués par ce vol
+  try {
+    const list = achievements.compute(allReports(), careerState());
+    const seen = new Set(store.achSeen || []);
+    const fresh = list.filter((a) => a.done && !seen.has(a.id));
+    if (fresh.length) { store.achSeen = list.filter((a) => a.done).map((a) => a.id); saveStore(); send('ach:new', fresh); }
+  } catch (e) { console.error('succès :', e); }
 }
 
-function stopFlight() {
+function stopFlight(keep) {
   if (flight && flight.timer) clearInterval(flight.timer);
+  if (keep) saveFlightState(true); else clearFlightState();
+  if (live) live.update(null);
   flight = null;
 }
 
@@ -211,6 +277,7 @@ function setupUpdater() {
 let tray = null;
 let quitting = false;
 let chatUpdate = () => {};
+let live = null; // pilotes en vol (positions partagées entre pilotes de la compagnie)
 let trayState = { flying: false, callsign: '', route: '', phase: '', remaining: '', alt: '', aircraft: '', startedAt: 0, grade: '', plan: false, compact: false };
 app.on('before-quit', () => { quitting = true; });
 function showMain(tab, action) {
@@ -237,7 +304,6 @@ function trayMenu() {
     { type: 'separator' },
     { label: 'Infos du jour', click: () => showMain('infos') },
     { label: 'Planning du jour', click: () => showMain('planning') },
-    { label: 'Vols réels', click: () => showMain('reels') },
     { label: 'Ma carrière', click: () => showMain('carriere') },
     { label: 'Missions & rôles', click: () => showMain('missions') },
     { type: 'separator' },
@@ -324,6 +390,7 @@ else app.on('second-instance', () => showMain());
 
 app.whenReady().then(() => {
   loadStore();
+  restoreFlightState();
   checkPendingUpdate();
   refreshFleet();
 
@@ -365,15 +432,23 @@ app.whenReady().then(() => {
     let grade = ''; try { grade = careerState().gradeName || ''; } catch (e) { /* rien */ }
     chat.setProfile({ pseudo: store.settings.pilot || '', grade, flight: trayState.flying ? [trayState.callsign, trayState.route].filter(Boolean).join(' · ') : '' });
   };
-  chatUpdate = () => { chatProfile(); if (chat.state === 'nopseudo' && (store.settings.pilot || '').trim().length >= 2) chat.start(); };
+  const { Live } = require('./live');
+  live = new Live(chat);
+  live.setShare(store.settings.liveShare !== false);
+  live.on('list', (l) => send('live:list', l));
+  const liveStart = () => { if ((store.settings.pilot || '').trim().length >= 2 && chatCfgOk()) live.start(); };
+  setInterval(() => { if (live.ready) live.sync(); }, 30000); // retire les vols sans nouvelles
+  chatUpdate = () => { chatProfile(); live.setShare(store.settings.liveShare !== false); liveStart(); if (chat.state === 'nopseudo' && (store.settings.pilot || '').trim().length >= 2) chat.start(); };
   chat.on('status', (st) => send('chat:status', st));
   chat.on('history', (list) => send('chat:history', list));
   chat.on('message', (m) => send('chat:message', m));
   chat.on('removed', (id) => send('chat:removed', id));
   const chatCfg = () => Object.assign({ rules: '' }, careerData.get('chat.json').data || {});
-  const chatInit = () => { chat.configure(chatCfg()); chatProfile(); if (store.settings.chat !== false) chat.start(); };
+  const chatCfgOk = () => !!chat.cfg;
+  const chatInit = () => { chat.configure(chatCfg()); chatProfile(); if (store.settings.chat !== false) chat.start(); liveStart(); };
   chatInit();
   careerData.refresh('chat.json').then(chatInit);
+  ipcMain.handle('live:get', () => { liveStart(); return live.status(); });
   ipcMain.handle('chat:get', () => ({ status: chat.status(), messages: chat.visible(), rules: chatCfg().rules || '' }));
   ipcMain.handle('chat:start', () => { chatProfile(); return chat.start(); });
   ipcMain.handle('chat:send', (_e, t) => chat.send(String(t || '')));
@@ -384,7 +459,10 @@ app.whenReady().then(() => {
   // avions de la compagnie (réservation partagée entre pilotes)
   ipcMain.handle('fleet:bookings', () => { chatProfile(); return chat.aircraftList(); });
   ipcMain.handle('fleet:take', (_e, reg, until) => { chatProfile(); return chat.aircraftTake(String(reg || ''), +until || 0); });
-  ipcMain.handle('fleet:release', (_e, reg) => { chatProfile(); return chat.aircraftRelease(String(reg || '')); });
+  ipcMain.handle('hangar:get', () => { chatProfile(); return chat.hangarGet(); });
+  ipcMain.handle('hangar:finish', (_e, o) => { chatProfile(); return chat.finishFlight(o || {}); });
+  ipcMain.handle('hangar:admin', (_e, a, reg, v, t) => { chatProfile(); return chat.hangarAdmin(String(a || ''), String(reg || ''), v, t); });
+  ipcMain.handle('fleet:release', (_e, reg, maint) => { chatProfile(); return chat.aircraftRelease(String(reg || ''), +maint || 0); });
   Promise.all([careerData.refresh('missions.json'), careerData.refresh('infos.json')])
     .then(() => { send('career:changed', careerState()); send('infos:changed', careerData.get('infos.json')); });
 
@@ -408,6 +486,41 @@ app.whenReady().then(() => {
   ipcMain.handle('compact:pin', (_e, on) => { if (compact && !compact.isDestroyed()) compact.setAlwaysOnTop(!!on); return !!on; });
   ipcMain.on('compact:push', (_e, d) => { if (compact && !compact.isDestroyed()) compact.webContents.send('compact:data', d); });
 
+  // ---------- Max par-dessus le simulateur (petite fenêtre toujours au premier plan) ----------
+  let maxWin = null;
+  ipcMain.handle('max:open', () => {
+    if (maxWin && !maxWin.isDestroyed()) { maxWin.showInactive(); return true; }
+    const { screen } = require('electron');
+    const wa = screen.getPrimaryDisplay().workArea;
+    const p = store.settings.maxPos || {};
+    const w = 380, h = 470;
+    const inside = p.x != null && screen.getAllDisplays().some((d) => p.x >= d.bounds.x - 50 && p.x < d.bounds.x + d.bounds.width - 50 && p.y >= d.bounds.y - 10 && p.y < d.bounds.y + d.bounds.height - 50);
+    maxWin = new BrowserWindow({
+      width: w, height: h, x: inside ? p.x : wa.x + wa.width - w - 16, y: inside ? p.y : wa.y + 80,
+      frame: false, transparent: true, resizable: true, minWidth: 300, minHeight: 120, skipTaskbar: false, focusable: true,
+      alwaysOnTop: true, show: false, hasShadow: false, title: 'Max – copilote', icon: path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
+    });
+    maxWin.setAlwaysOnTop(true, 'screen-saver'); // au-dessus du simulateur (plein écran fenêtré)
+    maxWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    maxWin.loadFile(path.join(__dirname, '..', 'renderer', 'max.html'));
+    maxWin.once('ready-to-show', () => maxWin && maxWin.showInactive()); // ne vole pas le focus au simulateur
+    maxWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    const savePos = () => { if (maxWin && !maxWin.isDestroyed()) { const b = maxWin.getBounds(); store.settings.maxPos = { x: b.x, y: b.y }; saveStore(); } };
+    maxWin.on('moved', savePos);
+    maxWin.on('closed', () => { maxWin = null; send('max:state', false); });
+    send('max:state', true);
+    return true;
+  });
+  ipcMain.handle('max:close', () => { if (maxWin && !maxWin.isDestroyed()) maxWin.close(); return true; });
+  ipcMain.on('max:push', (_e, d) => { if (maxWin && !maxWin.isDestroyed()) maxWin.webContents.send('max:data', d); });
+  ipcMain.on('max:action', (_e, a) => {
+    if (!a || typeof a.type !== 'string') return;
+    if (a.type === 'close') { if (maxWin && !maxWin.isDestroyed()) maxWin.close(); return; }
+    if (a.type === 'mini' && maxWin && !maxWin.isDestroyed()) { const b = maxWin.getBounds(); maxWin.setBounds({ x: b.x, y: b.y, width: b.width, height: a.on ? 132 : 470 }); }
+    send('max:action', a); // la check-list et la voix sont gérées par le tracker principal
+  });
+
   // ---------- radar météo (RainViewer, dernière image disponible) ----------
   let radarCache = null;
   ipcMain.handle('radar:get', async () => {
@@ -424,72 +537,187 @@ app.whenReady().then(() => {
     } catch (e) { return null; }
   });
 
-  ipcMain.handle('news:get', (_e, force) => newsMod.news(!!force));
-
-  // ---------- vols réels ----------
-  const { Planning } = require('./planning');
-  const planning = new Planning(path.join(dataDir(), 'planning'));
-  const typesFile = path.join(dataDir(), 'planning', 'avions.json');
-  try { real.typeCacheLoad(JSON.parse(fs.readFileSync(typesFile, 'utf8'))); } catch (e) { /* premier lancement */ }
-  let lastRecorded = 0;
-  // À chaque relevé des vols en direct : on complète le type d'avion et on note les vols dans le planning du jour.
-  async function liveAndRecord(force) {
-    const r = await real.live(force);
-    if (r && r.at && r.at !== lastRecorded && r.flights && r.flights.length) {
-      lastRecorded = r.at;
-      planning.record(r.flights, r.at); // tout de suite, sans les types d'avion
-      // les types d'avion arrivent en arrière-plan (jusqu'à 120 nouveaux avions par relevé)
-      recording = real.types(r.flights.filter((f) => f.from), 120).then((withTypes) => {
-        planning.record(withTypes, r.at);
-        fs.mkdirSync(path.dirname(typesFile), { recursive: true });
-        fs.writeFileSync(typesFile, JSON.stringify(real.typeCacheDump()));
-        mergedPlanning().then((d) => send('planning:changed', d));
-      }).catch((e) => console.error('planning :', e));
-    }
-    return r;
+  // ---------- vols de la compagnie Les Ailes Tricolores ----------
+  const lat = require('./lat');
+  const myDay = new lat.MyDay(path.join(dataDir(), 'planning'));
+  let prog = { at: 0, list: lat.BUNDLED.flights, source: 'intégré', admin: false };
+  async function program(force) {
+    if (!force && Date.now() - prog.at < 10 * 60 * 1000) return prog;
+    chatProfile();
+    const r = await chat.flightsProgram();
+    if (r.ok && r.list.length) { prog = { at: Date.now(), list: lat.fromRows(r.list), rows: r.list, source: 'serveur', admin: r.admin }; companyProgram = prog.list; }
+    else prog = Object.assign({}, prog, { at: Date.now() - 8 * 60 * 1000, error: r.ok ? '' : r.error }); // nouvel essai dans 2 min
+    return prog;
   }
-  let recording = null;
-  ipcMain.handle('real:live', (_e, force) => liveAndRecord(!!force));
-  // Programme officiel du jour, publié une fois par jour par GitHub (branche « donnees »)
-  let sched = null;
-  async function schedule() {
-    if (sched && Date.now() - sched.at < 60 * 60 * 1000) return sched.data;
+  async function companyDay(force) {
+    const p = await program(force);
+    const now = Date.now();
+    return { day: lat.dayKey(now), flights: lat.dayFlights(p.list, now), mine: myDay.get(now), airports: lat.BUNDLED.airports,
+      source: { name: p.source === 'serveur' ? 'programme de la compagnie' : 'programme intégré au tracker', generatedAt: p.at || now }, admin: !!p.admin, error: p.error || '' };
+  }
+  ipcMain.handle('planning:get', (_e, refresh) => companyDay(!!refresh));
+  ipcMain.handle('planning:toggle', async (_e, key) => { myDay.toggle(String(key || ''), Date.now()); return companyDay(false); });
+  // direction : ajouter / modifier / retirer un vol du programme
+  ipcMain.handle('flights:rows', async () => { const p = await program(true); return { admin: !!p.admin, rows: p.rows || [], source: p.source, error: p.error || '' }; });
+  ipcMain.handle('flights:save', async (_e, f) => { const r = await chat.flightSave(f || {}); if (r.ok) await program(true); return r; });
+  // statistiques de la compagnie : chaque vol terminé part dans le journal commun (file d'attente si pas de réseau)
+  let logBusy = false;
+  async function flushLog() {
+    if (logBusy || store.settings.chat === false || !(store.flightLogQueue || []).length) return;
+    logBusy = true;
     try {
-      const { net } = require('electron');
-      const r = await net.fetch('https://raw.githubusercontent.com/air-france-virtuel/tracker/donnees/planning/latest.json?t=' + Date.now(), { signal: AbortSignal.timeout(10000) });
-      if (!r.ok) throw new Error(String(r.status));
-      sched = { at: Date.now(), data: await r.json() };
-    } catch (e) { sched = { at: Date.now() - 50 * 60 * 1000, data: sched ? sched.data : null }; } // nouvel essai dans 10 min
-    return sched.data;
+      chatProfile();
+      while ((store.flightLogQueue || []).length) {
+        const r = await chat.logFlight(store.flightLogQueue[0]);
+        if (!r.ok && !/aéroports inconnus|pilote inconnu|check constraint|violates/i.test(r.error || '')) break; // réseau : on réessaiera
+        store.flightLogQueue.shift(); saveStore();
+      }
+    } finally { logBusy = false; }
   }
-  const liveNow = () => { const c = real.lastLive && real.lastLive(); return c && c.flights ? c.flights.map((f) => f.callsign) : []; };
-  const mergedPlanning = async () => planning.merged(await schedule(), liveNow());
-  ipcMain.handle('planning:get', async (_e, refresh) => { if (refresh) await liveAndRecord(false); return mergedPlanning(); });
-  ipcMain.handle('planning:toggle', async (_e, key) => { planning.toggle(String(key || '')); return mergedPlanning(); });
-  ipcMain.handle('real:details', (_e, cs, hex) => real.details(String(cs || ''), String(hex || '')));
+  onFlightDone = (rep) => {
+    const keep = ['date', 'flightNumber', 'callsign', 'from', 'to', 'aircraft', 'planAircraft', 'blockMinutes', 'flightMinutes', 'landingRate', 'ponctualite'];
+    store.flightLogQueue = (store.flightLogQueue || []).concat([Object.fromEntries(keep.map((k) => [k, rep[k]]))]).slice(-30);
+    saveStore();
+    setTimeout(flushLog, 3000);
+  };
+  setTimeout(flushLog, 20000);
+  setInterval(flushLog, 15 * 60 * 1000);
+  ipcMain.handle('stats:get', async () => { chatProfile(); flushLog(); return chat.companyStats(); });
+
+  // générateur de vols du Planning du jour
+  ipcMain.handle('gen:flights', async (_e, o) => { const p = await program(false); return generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports })); });
+  ipcMain.handle('gen:day', async (_e, o) => { const p = await program(false); return generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports })); });
+  ipcMain.handle('gen:get', () => ({ flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports }));
+  // journée complète : tous les vols sont gardés, le premier devient le vol en cours
+  ipcMain.handle('gen:pickDay', (_e, legs) => {
+    const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg'];
+    store.genDay = Array.isArray(legs) && legs.length ? legs.slice(0, 8).map((f) => Object.fromEntries(k.map((x) => [x, f[x]]))) : null;
+    store.genFlight = store.genDay ? Object.assign({}, store.genDay[0], { pickedAt: Date.now() }) : null;
+    saveStore();
+    return { flight: store.genFlight, day: store.genDay };
+  });
+  ipcMain.handle('gen:pick', (_e, f) => {
+    if (f && typeof f === 'object') {
+      const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg'];
+      store.genFlight = Object.assign(Object.fromEntries(k.map((x) => [x, f[x]])), { pickedAt: Date.now() });
+    } else store.genFlight = null;
+    store.genDay = null; // un vol seul remplace une journée
+    saveStore();
+    return store.genFlight;
+  });
+
+  // carnet de vol imprimable (PDF)
+  ipcMain.handle('logbook:pdf', async () => {
+    const reports = allReports().filter((r) => r.mode !== 'demo');
+    let grade = ''; try { grade = careerState().gradeName || ''; } catch (e) { /* rien */ }
+    let logo = ''; try { logo = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'renderer', 'assets', 'icon.png')).toString('base64'); } catch (e) { /* sans logo */ }
+    const pilot = (store.settings.pilot || '').trim();
+    const html = carnet.html(reports, { pilot, grade, logo, program: companyProgram });
+    const tmp = path.join(app.getPath('temp'), 'carnet-lat-' + Date.now() + '.html');
+    fs.writeFileSync(tmp, html);
+    const pw = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+    try {
+      await pw.loadFile(tmp);
+      const pdf = await pw.webContents.printToPDF({ landscape: true, pageSize: 'A4', printBackground: true, displayHeaderFooter: true,
+        headerTemplate: '<span></span>',
+        footerTemplate: '<div style="font-size:8px;color:#5B667D;width:100%;padding:0 12mm;display:flex;justify-content:space-between;font-family:Segoe UI,Arial"><span>Les Ailes Tricolores · carnet de vol de ' + pilot.replace(/[<>&"]/g, '') + '</span><span>Page <span class="pageNumber"></span> / <span class="totalPages"></span></span></div>',
+        margins: { top: 0.5, bottom: 0.6, left: 0.45, right: 0.45 } });
+      const def = path.join(app.getPath('documents'), 'Carnet de vol LAT ' + new Date().toISOString().slice(0, 10) + '.pdf');
+      const r = await dialog.showSaveDialog(win, { title: 'Enregistrer le carnet de vol', defaultPath: def, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+      if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+      fs.writeFileSync(r.filePath, pdf);
+      shell.openPath(r.filePath);
+      return { ok: true, path: r.filePath, flights: reports.length };
+    } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+    finally { try { pw.destroy(); } catch (e) { /* rien */ } try { fs.unlinkSync(tmp); } catch (e) { /* rien */ } }
+  });
+  ipcMain.handle('flights:remove', async (_e, n) => { const r = await chat.flightRemove(String(n || '')); if (r.ok) await program(true); return r; });
 
   // ---------- voix de Max ----------
   const voice = new MaxVoice(path.join(dataDir(), 'voix'));
   voice.on('status', (s) => send('voice:status', s));
   ipcMain.handle('voice:status', () => voice.status());
   ipcMain.handle('voice:download', () => voice.download());
-  ipcMain.handle('voice:remove', () => voice.remove());
+  // La voix tourne dans son propre processus, fermé après 3 minutes sans parler : la mémoire est rendue à Windows.
+  const voiceProc = new Proc(path.join(__dirname, 'voice-worker.js'), [path.join(dataDir(), 'voix')], 3 * 60000, 'Voix de Max');
   ipcMain.handle('voice:speak', async (_e, text, force) => {
     if (!force && !store.settings.maxVoice) return null;
     if (!voice.status().installed) return null;
-    try { return await voice.speak(text); } catch (e) { console.error('voix de Max :', e); return null; }
+    try { return await voiceProc.call({ text: String(text || '').slice(0, 600) }); } catch (e) { console.error('voix de Max :', e); return null; }
   });
-  ipcMain.handle('voice:preload', () => { if (store.settings.maxVoice && voice.status().installed) voice.load().catch(() => {}); return true; });
+  ipcMain.handle('voice:preload', () => { if (store.settings.maxVoice && voice.status().installed) voiceProc.post({ warm: true }); return true; });
+  ipcMain.handle('voice:remove', () => { voiceProc.stop(); return voice.remove(); });
+
+  // ---------- pistes en service (trafic réel, NOTAM, vent) ----------
+  const pistes = new Pistes(path.join(dataDir(), 'pistes'), (u, o) => require('electron').net.fetch(u, o));
+  const pisteCache = new Map();
+  ipcMain.handle('pistes:get', async (_e, plan, force) => {
+    if (!plan || !plan.origin || !plan.destination) return null;
+    const one = async (ap, metar, kind) => {
+      const key = ap.icao + kind;
+      const c = pisteCache.get(key);
+      if (!force && c && Date.now() - c.at < 5 * 60000) return c;
+      try { const d = await pistes.active(Object.assign({}, ap, { metar }), kind); pisteCache.set(key, d); return d; } catch (e) { return { icao: ap.icao, kind, rwy: null, error: String((e && e.message) || e) }; }
+    };
+    const [dep, arr] = await Promise.all([one(plan.origin, plan.metarDep, 'dep'), one(plan.destination, plan.metarArr, 'arr')]);
+    return { dep, arr };
+  });
+
+  // ---------- carte de roulage de Max (OpenStreetMap) ----------
+  const roulageMod = require('./roulage');
+  const { runwayEnds } = require('./pistes');
+  const roulage = new roulageMod.Roulage(path.join(dataDir(), 'roulage'), (u, o) => require('electron').net.fetch(u, o));
+  // ap : { icao, lat, lon } ; rwy : piste de départ (ex. 27L) ; pos : position de l'avion (facultative)
+  ipcMain.handle('roulage:get', async (_e, ap, rwy, pos) => {
+    try {
+      if (!ap || !ap.icao) return { ok: false, error: 'Charge d’abord ton plan SimBrief.' };
+      const data = await roulage.airport(ap.icao, +ap.lat, +ap.lon);
+      rwy = String(rwy || '').toUpperCase().replace(/^RWY\s*/, '');
+      let thr = null;
+      try { const e = runwayEnds(await pistes.base(), ap.icao).find((x) => x.ident === rwy); if (e) thr = { ident: rwy, lat: e.lat, lon: e.lon }; } catch (e) { /* base des pistes indisponible */ }
+      if (!thr && rwy) {
+        // secours : l'extrémité de la piste OpenStreetMap d'où l'on décolle vers le cap de la piste
+        const num = parseInt(rwy, 10);
+        for (const w of data.ways.filter((x) => x.k === 'rwy' && x.ref.split('/').map((r) => r.trim()).includes(rwy))) {
+          const A = { lat: w.g[0][0], lon: w.g[0][1] }, B = { lat: w.g[w.g.length - 1][0], lon: w.g[w.g.length - 1][1] };
+          const brg = (Math.atan2(B.lon - A.lon, B.lat - A.lat) * 180 / Math.PI + 360) % 360;
+          const d = Math.abs(((brg - num * 10) % 360 + 540) % 360 - 180);
+          thr = Object.assign({ ident: rwy }, d < 90 ? A : B);
+        }
+      }
+      const base = { ok: true, icao: ap.icao, rwy, thr, ways: data.ways.map((w) => ({ k: w.k, ref: w.ref, g: w.g })), center: { lat: +ap.lat, lon: +ap.lon } };
+      if (!rwy || !thr) return Object.assign(base, { route: null, say: rwy ? 'Je ne trouve pas la piste ' + rwy + ' sur le plan de ' + ap.icao + '.' : 'Je ne connais pas encore ta piste de départ.' });
+      if (!pos || !isFinite(pos.lat) || roulageMod.distM(pos, { lat: +ap.lat, lon: +ap.lon }) > 6000) {
+        return Object.assign(base, { route: null, say: 'Place l’avion au parking de ' + ap.icao + ' et je te montre le chemin jusqu’à la piste ' + rwy + '.' });
+      }
+      const r = roulageMod.route(data, pos, thr);
+      return Object.assign(base, { route: r.ok ? r : null, say: roulageMod.sentence(r, rwy) });
+    } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  });
+
+  // ---------- écoute de Max (micro) ----------
+  const ecoute = new MaxEcoute(path.join(dataDir(), 'ecoute'));
+  // le panneau de Max (fenêtre à part) suit aussi le téléchargement
+  ecoute.on('status', (s) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('ecoute:status', s); });
+  ipcMain.handle('ecoute:status', () => ecoute.status());
+  ipcMain.handle('ecoute:download', () => ecoute.download());
+  ipcMain.handle('ecoute:remove', () => ecoute.remove());
+  ipcMain.handle('ecoute:warm', () => { ecoute.warm(); return true; });
+  ipcMain.handle('ecoute:text', async (_e, samples, rate) => {
+    try { return { text: await ecoute.recognize(samples, rate) }; } catch (e) { return { error: String((e && e.message) || e) }; }
+  });
+  app.on('will-quit', () => { ecoute.stop(); voiceProc.stop(); });
+  app.on('before-quit', () => saveFlightState(true));
 
   ipcMain.handle('app:init', () => {
     refreshFleet();
-    return { version: VERSION, showNews: !!store.lastSeenVersion && store.lastSeenVersion !== VERSION, firstRun: !store.lastSeenVersion, store, reports: listReports(), sim: { connected: sim.connected }, flight: flight ? { phase: flight.engine.phase, plan: flight.plan, mode: flight.mode } : null };
+    return { version: VERSION, showNews: !!store.lastSeenVersion && store.lastSeenVersion !== VERSION, firstRun: !store.lastSeenVersion, store, reports: listReports(), sim: { connected: sim.connected }, flight: flight ? { phase: flight.engine.phase, plan: flight.plan, mode: flight.mode, aircraft: flight.aircraft, missionId: flight.missionId, resumed: !!flight.resumed } : null };
   });
   ipcMain.handle('update:get', () => upd);
   ipcMain.handle('update:check', () => { if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {}); return upd; });
   ipcMain.handle('update:install', () => {
     if (upd.state === 'ready') {
-      stopFlight(); updInstalling = true;
+      stopFlight(true); updInstalling = true;
       setImmediate(() => { try { autoUpdater.quitAndInstall(true, true); } catch (e) { updInstalling = false; upd.state = 'blocked'; upd.failed = { version: upd.version }; upd.error = String((e && e.message) || e).slice(0, 300); updSend(); } });
     }
     return true;
@@ -498,12 +726,41 @@ app.whenReady().then(() => {
   ipcMain.handle('update:failedSeen', () => { upd.failed = null; return true; });
   ipcMain.handle('changelog:get', () => CHANGELOG);
   ipcMain.handle('changelog:seen', () => { store.lastSeenVersion = VERSION; saveStore(); return true; });
+  // fond d'écran : un fond intégré, ou la photo choisie par le pilote (copiée dans le dossier du tracker)
+  const WALL_EXT = ['jpg', 'jpeg', 'png', 'webp'];
+  const wallFile = () => { for (const x of WALL_EXT) { const f = path.join(app.getPath('userData'), 'fond-perso.' + x); if (fs.existsSync(f)) return f; } return null; };
+  const wallData = () => { const f = wallFile(); if (!f) return null; const x = path.extname(f).slice(1).replace('jpg', 'jpeg'); return 'data:image/' + x + ';base64,' + fs.readFileSync(f).toString('base64'); };
+  ipcMain.handle('wall:get', () => { const w = store.settings.wallpaper || { kind: 'cockpit', veil: 0.88 }; return Object.assign({}, w, { photo: w.kind === 'photo' ? wallData() : null, hasPhoto: !!wallFile() }); });
+  ipcMain.handle('wall:set', (_e, w) => {
+    const kinds = ['cockpit', 'ciel', 'tricolore', 'nuit', 'uni', 'photo'];
+    const cur = store.settings.wallpaper || { kind: 'cockpit', veil: 0.88 };
+    const next = { kind: kinds.includes(w && w.kind) ? w.kind : cur.kind, veil: Math.max(0.4, Math.min(0.97, +((w && w.veil) != null ? w.veil : cur.veil) || 0.88)) };
+    if (next.kind === 'photo' && !wallFile()) next.kind = cur.kind === 'photo' ? 'cockpit' : cur.kind;
+    store.settings.wallpaper = next; saveStore();
+    return Object.assign({}, next, { photo: next.kind === 'photo' ? wallData() : null, hasPhoto: !!wallFile() });
+  });
+  ipcMain.handle('wall:pick', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Choisir une photo pour le fond d’écran', properties: ['openFile'], filters: [{ name: 'Images', extensions: WALL_EXT }] });
+    if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+    const src = r.filePaths[0], ext = path.extname(src).slice(1).toLowerCase();
+    if (!fs.existsSync(src)) return { ok: false, error: 'Image introuvable.' };
+    if (!WALL_EXT.includes(ext)) return { ok: false, error: 'Choisis une image JPG, PNG ou WebP.' };
+    if (fs.statSync(src).size > 15 * 1024 * 1024) return { ok: false, error: 'Image trop lourde (15 Mo maximum).' };
+    for (const x of WALL_EXT) { try { fs.unlinkSync(path.join(app.getPath('userData'), 'fond-perso.' + x)); } catch (e) { /* rien */ } }
+    fs.copyFileSync(src, path.join(app.getPath('userData'), 'fond-perso.' + ext));
+    store.settings.wallpaper = { kind: 'photo', veil: (store.settings.wallpaper || {}).veil || 0.8 }; saveStore();
+    return Object.assign({ ok: true }, store.settings.wallpaper, { photo: wallData(), hasPhoto: true });
+  });
   ipcMain.handle('settings:set', (_e, s) => { store.settings = Object.assign({}, store.settings, s); saveStore(); discordApply(); trayRefresh(); chatUpdate(); return store.settings; });
   ipcMain.handle('fleet:set', (_e, fleet) => { store.fleet = Array.isArray(fleet) ? fleet : []; saveStore(); return store.fleet; });
   ipcMain.handle('simbrief:load', async () => fetchOfp(store.settings.simbrief));
-  ipcMain.handle('demo:plan', () => demoPlan());
+  // vol de démonstration : réservé à la direction (admin du tracker), vérifié auprès du serveur
+  const adminNow = async () => { try { chatProfile(); await chat.session(); return !!(chat.me && chat.me.admin); } catch (e) { return false; } };
+  ipcMain.handle('app:isAdmin', () => adminNow());
+  ipcMain.handle('demo:plan', async () => ((await adminNow()) ? demoPlan() : null));
 
-  ipcMain.handle('flight:start', (_e, o) => {
+  ipcMain.handle('flight:start', async (_e, o) => {
+    if (o && o.mode === 'demo' && !(await adminNow())) return { ok: false, error: 'Le vol de démonstration est réservé à la direction.' };
     stopFlight();
     const plan = o.plan || null;
     flight = {
@@ -534,6 +791,12 @@ app.whenReady().then(() => {
     return store.feedback;
   });
   ipcMain.handle('reports:list', () => listReports());
+  ipcMain.handle('ach:get', () => {
+    const list = achievements.compute(allReports(), careerState());
+    // premier lancement : les succès déjà gagnés avant cette version ne déclenchent pas d'annonce
+    if (!store.achSeen) { store.achSeen = list.filter((a) => a.done).map((a) => a.id); saveStore(); }
+    return list;
+  });
   // ---------- Universal Announcer ----------
   const uaState = { dir: null, auto: false, running: false };
   async function uaRefresh() {
@@ -570,10 +833,98 @@ app.whenReady().then(() => {
     bundled: (() => { try { return require('./data/livrees.json').livrees || []; } catch (e) { return []; } })(),
     tmpDir: path.join(dataDir(), 'telechargements'),
     getCommunity: () => (store.settings.community && fs.existsSync(store.settings.community) ? store.settings.community : null),
-    fetch: (u, o) => require('electron').net.fetch(u, o)
+    fetch: (u, o) => require('electron').net.fetch(u, o),
+    perso: new (require('./livperso').Perso)(dataDir(), require('./liveries')),
+    shared: () => (store.settings.chat === false ? { ok: false } : (chatProfile(), chat.sharedLiveries()))
   });
+  // direction : partager une livrée perso avec tous les pilotes (envoi sur le serveur de la compagnie)
+  ipcMain.handle('livrees:share', async (_e, id) => {
+    id = String(id || '');
+    try {
+      chatProfile();
+      const b = liv.perso.bundle(id);
+      const sid = 'partage-' + require('./livperso').slug(b.entry.folder).slice(0, 50);
+      const version = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+      liv.setJob(id, { state: 'upload', percent: 0, total: b.zip.length });
+      const r = await chat.shareLivery({ id: sid, name: b.entry.name, type: b.entry.type, creator: b.entry.creator, folder: b.entry.folder, version }, b.zip, b.image,
+        (pc) => liv.setJob(id, { state: 'upload', percent: pc, total: b.zip.length }));
+      liv.setJob(id, r.ok ? { state: 'shared', percent: 100 } : { state: 'error', error: r.error });
+      liv.sharedAt = 0;
+      return Object.assign(r, { sharedId: sid });
+    } catch (err) {
+      const msg = String((err && err.message) || err);
+      liv.setJob(id, { state: 'error', error: msg });
+      return { ok: false, error: msg };
+    }
+  });
+  ipcMain.handle('livrees:unshare', async (_e, sid) => { chatProfile(); const r = await chat.unshareLivery(String(sid || '')); liv.sharedAt = 0; return r; });
   liv.on('job', (j) => send('livrees:job', j));
-  ipcMain.handle('livrees:list', (_e, force) => liv.list(!!force));
+  // livrée perso depuis le PC : un .zip ou un dossier, installée tout de suite dans Community
+  ipcMain.handle('livrees:addPerso', async (_e, kind) => {
+    const r = await dialog.showOpenDialog(win, kind === 'folder'
+      ? { title: 'Choisir le dossier de la livrée', properties: ['openDirectory'] }
+      : { title: 'Choisir le fichier .zip de la livrée', properties: ['openFile'], filters: [{ name: 'Livrée (.zip)', extensions: ['zip'] }] });
+    if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+    try {
+      const e = liv.perso.add(r.filePaths[0]);
+      if (liv.community()) await liv.installPerso(Object.assign({ perso: true }, e));
+      return { ok: true, id: e.id, name: e.name, type: e.type, installed: !!liv.community() };
+    } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
+  });
+  ipcMain.handle('livrees:persoType', (_e, id, type) => liv.perso.setType(String(id || ''), String(type || '')));
+  ipcMain.handle('livrees:forgetPerso', (_e, id) => { id = String(id || ''); try { liv.remove(id, liv.perso.list()); } catch (err) { /* pas installée par le tracker */ } return liv.perso.forget(id); });
+  // livrées que le pilote ne veut plus voir (supprimées de sa liste) : le tracker les cache, on peut les réafficher
+  const hiddenLiv = () => (store.settings.hiddenLiveries = Array.isArray(store.settings.hiddenLiveries) ? store.settings.hiddenLiveries : []);
+  ipcMain.handle('livrees:list', async (_e, force) => {
+    const r = await liv.list(!!force);
+    // supprimées définitivement : elles ne reviennent plus du tout dans la liste
+    const gone = Array.isArray(store.settings.deletedLiveries) ? store.settings.deletedLiveries : [];
+    // (elles restent connues du tracker, sans être affichées : une livrée par défaut définit aussi l'avion de la flotte)
+    const h = hiddenLiv();
+    r.livrees.forEach((l) => { l.deleted = gone.includes(l.id); l.hidden = l.deleted || h.includes(l.id); });
+    r.hiddenCount = r.livrees.filter((l) => l.hidden && !l.deleted).length;
+    return r;
+  });
+  // « Supprimer » : désinstalle de MSFS (si le tracker l'a installée) et retire la livrée de la liste
+  // statut de direction, vérifié auprès du serveur de la compagnie
+  const isAdmin = async () => { try { chatProfile(); await chat.session(); return !!(chat.me && chat.me.admin); } catch (e) { return false; } };
+  ipcMain.handle('livrees:delete', async (_e, id, definitive) => {
+    if (!(await isAdmin())) return { ok: false, error: 'Réservé à la direction.' };
+    id = String(id || '');
+    const cat = await liv.catalogue(false);
+    const l = cat.find((x) => x.id === id);
+    if (!l) return { ok: false, error: 'Livrée introuvable.' };
+    let uninstalled = false, manual = false;
+    const com = liv.community();
+    const dir = com && l.folder ? path.join(com, l.folder) : null;
+    if (dir && fs.existsSync(dir)) {
+      let mark = null;
+      try { mark = JSON.parse(fs.readFileSync(path.join(dir, require('./liveries').MARK), 'utf8')); } catch (e) { /* pas de marque */ }
+      if (!mark) manual = true;                                  // installée à la main : on ne touche pas à ses fichiers
+      else if (!mark.id || mark.id === id) uninstalled = liv.remove(id, cat);
+      // sinon le dossier contient une AUTRE livrée (ex. A320 Oiseau / Ruban, même dossier) : on n'y touche pas
+    }
+    if (l.perso) liv.perso.forget(id);
+    else if (definitive) {
+      const g = store.settings.deletedLiveries = Array.isArray(store.settings.deletedLiveries) ? store.settings.deletedLiveries : [];
+      if (!g.includes(id)) g.push(id);
+      store.settings.hiddenLiveries = hiddenLiv().filter((x) => x !== id);
+      saveStore();
+    } else { const h = hiddenLiv(); if (!h.includes(id)) h.push(id); saveStore(); }
+    return { ok: true, uninstalled, manual, definitive: !!definitive || !!l.perso };
+  });
+  // l'admin peut remettre une livrée supprimée définitivement (une par une)
+  ipcMain.handle('livrees:restore', async (_e, id) => {
+    if (!(await isAdmin())) return false;
+    id = String(id || '');
+    store.settings.deletedLiveries = (store.settings.deletedLiveries || []).filter((x) => x !== id);
+    store.settings.hiddenLiveries = hiddenLiv().filter((x) => x !== id);
+    saveStore(); return true;
+  });
+  ipcMain.handle('livrees:unhideAll', async () => {
+    if (!(await isAdmin())) return false;
+    store.settings.hiddenLiveries = []; saveStore(); return true;
+  });
   ipcMain.handle('livrees:install', (_e, id) => { liv.install(String(id || '')); return true; });
   ipcMain.handle('livrees:remove', async (_e, id) => liv.remove(String(id || ''), await liv.catalogue(false)));
   ipcMain.handle('livrees:pickCommunity', async () => {

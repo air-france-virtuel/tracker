@@ -57,8 +57,7 @@ class Approche extends EventEmitter {
       // Automatique : choix du tracker d'après la piste et la météo (this.advice), LOW par défaut
       const auto = this.opts.autobrake === 'AUTO';
       const ab = auto ? (this.advice && this.advice.level === 'MED' ? 'MED' : 'LO') : this.opts.autobrake === 'MED' ? 'MED' : 'LO';
-      const why = auto && this.advice && this.advice.why ? ' (' + this.advice.why + ')' : '';
-      return { key: 'autobrake', text: 'Autobrake ' + (ab === 'MED' ? 'MEDIUM' : 'LOW') + ' armé' + why + '.', act: () => this.sim.press('S_MIP_AUTOBRAKE_' + ab), done: (g) => !!g.autobrake };
+      return { key: 'autobrake', text: 'Autobrake ' + (ab === 'MED' ? 'MEDIUM' : 'LOW') + ' armé.', /* sans la raison, à la demande de la direction */ act: () => this.sim.press('S_MIP_AUTOBRAKE_' + ab), done: (g) => !!g.autobrake };
     }
     const near = ctx.distNm != null && ctx.distNm < 20 && f.agl < 6000 && ctx.phase >= 5;
     if (!near) return null;

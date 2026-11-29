@@ -72,5 +72,5 @@ assert.strictEqual(autobrakeAdvice({ metar: 'X 27005KT 0800 FG VV002 10/10 Q1020
 const am = fake({ alt: 9000, agl: 8500, landingLights: true }); const aa = new Approche(am, { gap: 0, check: 3000 }); aa.setEnabled(true);
 aa.setAdvice(autobrakeAdvice({ metar: 'X 27012KT 4000 -RA BKN010 08/06 Q1018', lengthM: 4200, rwyHdg: 270 }));
 const said2 = []; aa.on('say', (m) => said2.push(m.text)); aa.tick({ phase: 5, dest }, 1000); aa.tick({ phase: 5, dest }, 2000);
-assert.deepStrictEqual(am.st.acts, ['press S_MIP_AUTOBRAKE_MED']); assert.strictEqual(said2[0], 'Autobrake MEDIUM armé (piste mouillée).');
+assert.deepStrictEqual(am.st.acts, ['press S_MIP_AUTOBRAKE_MED']); assert.strictEqual(said2[0], 'Autobrake MEDIUM armé.');
 console.log('COPILOTE D’APPROCHE : TOUS LES TESTS PASSENT');

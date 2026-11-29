@@ -68,6 +68,15 @@
       if (c.ops && c.ops.fuelPlan != null) { const d = c.t.fuelKg - c.ops.fuelPlan; s += ' Le plan prévoyait ' + fmt(c.ops.fuelPlan / 1000, 1) + ' tonnes ici : ' + (Math.abs(d) < 150 ? 'c’est conforme.' : (d > 0 ? fmt(d) + ' kilos de plus' : fmt(-d) + ' kilos de moins') + ' que prévu.'); }
       return s; } },
     { id: 'vario', k: /\b(vario|vertical|taux de (montee|descente)|vs|ft ?\/ ?min|pieds par minute)\b/, a: (c) => c.t ? (Math.abs(c.t.vs) < 200 ? 'On est en palier.' : (c.t.vs > 0 ? 'On monte à ' : 'On descend à ') + fmt(Math.abs(Math.round(c.t.vs / 50) * 50)) + ' pieds par minute.') : 'Je n’ai pas encore les données de l’avion.' },
+    { id: 'croisiere', k: /\b(croisi?e?res?|croisier|cruise|cruising|fl de croisiere|niveau (de vol )?prevu|altitude prevue|monte a quel (niveau|altitude)|on monte jusqu|monter jusqu|a quelle (altitude|niveau) on (va )?(voler|monter|etre)|quel niveau (de vol|on vole|on va)|plafond prevu)/, a: (c) => {
+      const pts = (c.plan && c.plan.route_points) || [];
+      const ca = c.plan ? (c.plan.cruiseAlt || pts.reduce((m, p) => Math.max(m, p.alt || 0), 0)) : 0;
+      if (!ca) return c.plan ? 'Le plan SimBrief ne donne pas de niveau de croisière.' : 'Je n’ai pas de plan SimBrief chargé, donc pas de niveau de croisière prévu.';
+      let txt = 'Niveau de croisière prévu : ' + fl(ca) + ', soit ' + fmt(Math.round(ca / 100) * 100) + ' pieds.';
+      if (c.plan.steps && c.plan.steps.length) txt += ' Palier' + (c.plan.steps.length > 1 ? 's' : '') + ' ensuite : ' + c.plan.steps.map((s) => fl(s.alt) + ' à ' + s.ident).join(', ') + '.';
+      if (c.t && c.t.alt > 1500) txt += ' On est actuellement ' + (c.t.alt >= 18000 ? 'au ' : 'à ') + alt(c.t.alt) + (c.t.vs > 300 ? ', en montée' : c.t.vs < -300 ? ', en descente' : '') + '.';
+      return txt;
+    } },
     { id: 'altitude', k: /\b(altitude|niveau|hauteur|fl\d*\b|a quelle hauteur)/, a: (c) => c.t ? 'On est à ' + alt(c.t.alt) + (c.t.vs > 300 ? ', en montée' : c.t.vs < -300 ? ', en descente' : '') + '.' + (c.plan && c.plan.cruiseAlt ? ' Niveau de croisière prévu : ' + fl(c.plan.cruiseAlt) + '.' : '') : 'Je n’ai pas encore les données de l’avion.' },
     { id: 'vitesse', k: /\b(vitesse|speed|noeuds|kt|mach|vite)/, a: (c) => c.t ? 'Vitesse indiquée ' + Math.round(c.t.ias) + ' nœuds, vitesse sol ' + Math.round(c.t.gs) + ' nœuds.' : 'Je n’ai pas encore les données de l’avion.' },
     { id: 'cap', k: /\b(cap|heading|hdg|direction|on va ou)\b/, a: (c) => c.t ? 'Cap ' + String(Math.round(((c.t.hdg % 360) + 360) % 360)).padStart(3, '0') + '.' : 'Je n’ai pas encore les données de l’avion.' },

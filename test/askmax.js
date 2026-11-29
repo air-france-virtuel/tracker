@@ -14,6 +14,14 @@ const c = { route, t: { alt: 34980, vs: 0, ias: 275, gs: 460, fuelKg: 6100, hdg:
   tod: { distNm: 95, minutes: 12 }, phase: 4, phaseName: 'Croisière', now };
 const A = (q) => answer(q, c);
 const t = (q, id, re) => { const r = A(q); assert.strictEqual(r.id, id, q + ' → ' + r.id); if (re) assert.ok(re.test(r.text), q + ' : ' + r.text); };
+// altitude / niveau de croisière : le niveau prévu du plan, même au sol sans données de l'avion
+t('quelle est l’altitude de croisière ?', 'croisiere', /FL350.*35.000 pieds.*au niveau 350/);
+t('quel est notre niveau de croisière', 'croisiere', /FL350/);
+t('on monte à quel niveau ?', 'croisiere', /FL350/);
+t('c’est quoi le FL de croisière', 'croisiere', /FL350.*FL370 à BAXOD/);
+assert.ok(/FL350/.test(answer('altitude de croisière', Object.assign({}, c, { t: null })).text));
+assert.ok(/pas de plan SimBrief/.test(answer('altitude de croisière', Object.assign({}, c, { plan: null })).text));
+t('quelle altitude ?', 'altitude', /On est à niveau 350/);
 t('Combien de temps reste-t-il ?', 'temps', /28 minutes/);
 t('on arrive quand ?', 'eta', /12h28 UTC/);
 t('quelle distance avant Nice', 'distance', /212 nautiques/);

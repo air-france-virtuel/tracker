@@ -21,10 +21,19 @@ const OLD_KOKORO = 'kokoro-v1.0.onnx'; // ancienne voix (325 Mo) : supprimée à
 // ---------- texte → phrase prononçable ----------
 const DIGITS = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf'];
 const spellDigits = (s) => s.split('').map((d) => DIGITS[+d]).join(' ');
+// « 1 heure », « 15 heures 05 » (minutes lues sans le zéro), « midi » et « minuit » restent des heures normales
+function heures(h, m) {
+  const n = +h, mm = m == null ? 0 : +m;
+  return n + (n <= 1 ? ' heure' : ' heures') + (mm ? ' ' + mm : '');
+}
 function speakable(text) {
   return String(text || '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    // heures : « 15h », « 12h28 UTC », « 11:45Z », durées « 4 h 15 » → « 15 heures », « 12 heures 28 UTC »…
+    .replace(/\b(\d{1,2}):(\d{2})\s?Z\b/g, (_m, h, m) => heures(h, m) + ' UTC')
+    .replace(/\b(\d{1,2})\s?[hH]\s?(\d{2})\b/g, (_m, h, m) => heures(h, m))
+    .replace(/\b(\d{1,2})\s?[hH]\b(?!\d)/g, (_m, h) => heures(h))
     .replace(/\bFL\s?(\d{2,3})\b/g, (_m, n) => 'niveau ' + spellDigits(n))
     .replace(/\b(?:piste|RWY)\s+(\d{2})([LRC]?)\b/gi, (_m, n, s) => 'piste ' + spellDigits(n) + (s ? { L: ' gauche', R: ' droite', C: ' centre' }[s.toUpperCase()] : ''))
     .replace(/(\d)\s?ft\/min\b/g, '$1 pieds par minute')

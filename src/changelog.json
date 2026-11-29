@@ -105,7 +105,8 @@
       "Navlog SimBrief : la liste ne revient plus toute seule sur le prochain point quand tu la fais défiler ; elle ne se recentre que lorsque tu passes un point",
       "Infos du jour : pendant ton vol, la carte affiche « Ton vol en cours » (phase, distance restante, heure d’arrivée) au lieu de te présenter ce même vol comme ton prochain vol ; bouton « Voir le vol »",
       "Fenix A320 : le tracker reconnaît l’avion en lisant son FCU, même quand MSFS 2024 ne donne pas le nom de l’avion. Le bouton « Tester la liaison avec le Fenix » dit maintenant clairement si aucun avion n’est chargé ou si le Fenix n’est pas sous tension",
-      "Voix de Max « Pierre 25 ans » : Max restait muet (moteur de voix incompatible avec le tracker, erreur « External buffers are not allowed »). Le bouton « Écouter Max » prévient maintenant si la voix ne peut pas parler"
+      "Voix de Max « Pierre 25 ans » : Max restait muet (moteur de voix incompatible avec le tracker, erreur « External buffers are not allowed »). Le bouton « Écouter Max » prévient maintenant si la voix ne peut pas parler",
+      "Voix de Max : les heures sont dites en entier (« 15 heures », « 12 heures 28 UTC », « 4 heures 15 de vol ») au lieu de « 15 H »"
     ]
   },
   {

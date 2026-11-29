@@ -998,7 +998,13 @@ function renderVoice() {
     // essai direct : si la voix ne produit rien, on le dit au lieu de rester muet
     const r = await afv.voiceSpeak('Salut commandant ! C’est Max, ton copilote. Je te préviendrai pour le TOD, les paliers et l’approche. Bon vol !', true);
     if (r && r.samples && r.samples.length) { maxStop(); await playSamples(r); ts.textContent = 'Écouter Max'; }
-    else ts.textContent = 'Max n’a pas pu parler : supprime la voix puis réinstalle-la';
+    else {
+      ts.textContent = 'Écouter Max';
+      const m = document.getElementById('voiceErr') || Object.assign(document.createElement('p'), { id: 'voiceErr', className: 'muted small' });
+      m.style.color = '#8A1026';
+      m.textContent = 'Max n’a pas pu parler. Cause : ' + ((r && r.error) || 'pas de réponse du moteur de voix') + '.';
+      $('voiceCard').appendChild(m);
+    }
     ts.disabled = false;
   });
 }

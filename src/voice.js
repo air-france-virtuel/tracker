@@ -151,7 +151,11 @@ class MaxVoice extends EventEmitter {
   async load() {
     if (this.tts) return;
     if (!this.isInstalled()) throw new Error('La voix de Max n’est pas installée.');
-    const sherpa = require('sherpa-onnx-node');
+    for (const f of [this.modelPath, path.join(this.home, 'tokens.txt'), path.join(this.home, 'espeak-ng-data', 'phontab')]) {
+      if (!fs.existsSync(f)) throw new Error('fichier de voix manquant : ' + path.basename(f) + ' (supprime la voix puis réinstalle-la)');
+    }
+    let sherpa;
+    try { sherpa = require('sherpa-onnx-node'); } catch (e) { throw new Error('moteur de voix introuvable : ' + ((e && e.message) || e)); }
     this.tts = new sherpa.OfflineTts({
       model: { vits: { model: this.modelPath, tokens: path.join(this.home, 'tokens.txt'), dataDir: path.join(this.home, 'espeak-ng-data') }, numThreads: 2, provider: 'cpu' },
       maxNumSentences: 2
@@ -166,10 +170,12 @@ class MaxVoice extends EventEmitter {
     const t = speakable(text);
     if (!t) return null;
     const a = this.tts.generate({ text: t, sid: this.voice.sid, speed: this.voice.speed });
-    if (!a || !a.samples || !a.samples.length) return null;
+    if (!a || !a.samples || !a.samples.length) throw new Error('le moteur de voix n’a produit aucun son (sherpa-onnx ' + sherpaVersion() + ')');
     return { sampleRate: a.sampleRate, playbackRate: this.voice.playbackRate, samples: trim(a.samples, a.sampleRate) };
   }
 }
+
+function sherpaVersion() { try { return require('sherpa-onnx-node/package.json').version; } catch (e) { return '?'; } }
 
 // Retire le silence au début et à la fin.
 function trim(a, rate) {

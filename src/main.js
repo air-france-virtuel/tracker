@@ -676,7 +676,12 @@ app.whenReady().then(() => {
   ipcMain.handle('voice:speak', async (_e, text, force) => {
     if (!force && !store.settings.maxVoice) return null;
     if (!voice.status().installed) return null;
-    try { return await voiceProc.call({ text: String(text || '').slice(0, 600) }); } catch (e) { console.error('voix de Max :', e); return null; }
+    try { return await voiceProc.call({ text: String(text || '').slice(0, 600) }); } catch (e) {
+      const msg = String((e && e.message) || e);
+      try { fs.appendFileSync(path.join(app.getPath('userData'), 'erreurs.log'), new Date().toISOString() + ' v' + VERSION + ' voix de Max : ' + msg + '\n'); } catch (err) { /* rien */ }
+      console.error('voix de Max :', e);
+      return force ? { error: msg } : null; // l'essai « Écouter Max » affiche la cause
+    }
   });
   ipcMain.handle('voice:preload', () => { if (store.settings.maxVoice && voice.status().installed) voiceProc.post({ warm: true }); return true; });
   ipcMain.handle('voice:remove', () => { voiceProc.stop(); return voice.remove(); });

@@ -169,7 +169,8 @@ class MaxVoice extends EventEmitter {
     this.keepAlive();
     const t = speakable(text);
     if (!t) return null;
-    const a = this.tts.generate({ text: t, sid: this.voice.sid, speed: this.voice.speed });
+    // enableExternalBuffer: false — Electron (le tracker) refuse les tampons « externes » : l'audio est copié
+    const a = this.tts.generate({ text: t, sid: this.voice.sid, speed: this.voice.speed, enableExternalBuffer: false });
     if (!a || !a.samples || !a.samples.length) throw new Error('le moteur de voix n’a produit aucun son (sherpa-onnx ' + sherpaVersion() + ')');
     return { sampleRate: a.sampleRate, playbackRate: this.voice.playbackRate, samples: trim(a.samples, a.sampleRate) };
   }

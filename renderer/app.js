@@ -995,8 +995,11 @@ function renderVoice() {
   const rm = $('btnVoiceRemove'); if (rm) rm.addEventListener('click', async () => { maxStop(); S.voice = await afv.voiceRemove(); renderVoice(); renderMaxVoiceHint(); });
   const ts = $('btnVoiceTest'); if (ts) ts.addEventListener('click', async () => {
     ts.disabled = true; ts.textContent = 'Max prépare sa phrase…';
-    await maxSpeak('Salut commandant ! C’est Max, ton copilote. Je te préviendrai pour le TOD, les paliers et l’approche. Bon vol !', true);
-    ts.disabled = false; ts.textContent = 'Écouter Max';
+    // essai direct : si la voix ne produit rien, on le dit au lieu de rester muet
+    const r = await afv.voiceSpeak('Salut commandant ! C’est Max, ton copilote. Je te préviendrai pour le TOD, les paliers et l’approche. Bon vol !', true);
+    if (r && r.samples && r.samples.length) { maxStop(); await playSamples(r); ts.textContent = 'Écouter Max'; }
+    else ts.textContent = 'Max n’a pas pu parler : supprime la voix puis réinstalle-la';
+    ts.disabled = false;
   });
 }
 afv.on('voice:status', (v) => { S.voice = v; renderVoice(); renderMaxVoiceHint(); });

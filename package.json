@@ -14,7 +14,7 @@
     "@supabase/supabase-js": "^2.119.2",
     "electron-updater": "^6.8.11",
     "node-simconnect": "^4.2.1",
-    "sherpa-onnx-node": "2.0.1",
+    "sherpa-onnx-node": "1.12.13",
     "tar-stream": "3.1.7",
     "unbzip2-stream": "1.4.3"
   },

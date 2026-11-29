@@ -1740,9 +1740,42 @@ function windOnRunway(met, rwy) {
   const head = Math.round(met.windKt * Math.cos(diff)), cross = Math.abs(Math.round(met.windKt * Math.sin(diff)));
   return (head >= 0 ? 'face ' + head : 'arrière ' + (-head)) + ' kt · travers ' + cross + ' kt';
 }
+// Briefing en direct : METAR actuels (aviationweather.gov, toutes les 10 min), pistes en service
+// et, pendant le vol, la situation de l'avion. Sans connexion, on garde la météo du dossier SimBrief.
+S.briefWx = null;
+async function refreshBriefWx(pl, force) {
+  if (!pl || !pl.origin) return;
+  const key = planKey(pl), W = S.briefWx;
+  if (!force && W && W.key === key && Date.now() - W.at < 10 * 60000) return;
+  const ids = [pl.origin.icao, pl.destination.icao, pl.alternate && pl.alternate.icao].filter(Boolean);
+  let list = null; try { list = await afv.getMetar(ids); } catch (e) { list = null; }
+  if (!list || planKey(S.plan) !== key) return;
+  const by = Object.fromEntries(list.filter((m) => m && m.raw).map((m) => [m.icao, m]));
+  S.briefWx = { key, at: Date.now(), dep: by[pl.origin.icao] || null, arr: by[pl.destination.icao] || null, alt: pl.alternate && by[pl.alternate.icao] || null };
+  if (!$('briefModal').hidden) renderBriefing(S.plan, false, true);
+}
+setInterval(() => {
+  if ($('briefModal').hidden || !S.plan) return;
+  refreshBriefWx(S.plan, false);
+  if (S.flight) renderBriefing(S.plan, false, true); // situation de l'avion
+}, 30000);
 function showBriefing(pl, auto) {
   if (!pl) return;
-  const dep = decodeMetar(pl.metarDep), arr = decodeMetar(pl.metarArr), alt = decodeMetar(pl.metarAltn);
+  renderBriefing(pl, auto);
+  refreshBriefWx(pl, false);
+  if (!pl.demo && (!S.pistes || S.pistes.for !== planKey(pl))) refreshPistes(false, false).then(() => { if (!$('briefModal').hidden) renderBriefing(S.plan, false, true); });
+}
+function renderBriefing(pl, auto, quiet) {
+  if (!pl) return;
+  const box = $('briefBody').closest('.modal-box') || $('briefBody'), keep = box.scrollTop;
+  const W = S.briefWx && S.briefWx.key === planKey(pl) ? S.briefWx : null;
+  const obs = (m) => m && m.obsMs && isFinite(m.obsMs) ? ' · observé à ' + new Date(m.obsMs).toISOString().slice(11, 16) + 'Z' : '';
+  const dep = decodeMetar((W && W.dep && W.dep.raw) || pl.metarDep), arr = decodeMetar((W && W.arr && W.arr.raw) || pl.metarArr), alt = decodeMetar((W && W.alt && W.alt.raw) || pl.metarAltn);
+  const src = (m) => m ? 'En direct' + obs(m) : 'Dossier SimBrief';
+  // pistes : celles en service maintenant si on les connaît, sinon celles du plan
+  const PS = S.pistes && S.pistes.for === planKey(pl) ? S.pistes : null;
+  const rwDep = (PS && PS.dep && PS.dep.rwy) || pl.origin.rwy, rwArr = (PS && PS.arr && PS.arr.rwy) || pl.destination.rwy;
+  const rwTxt = (cur, plan) => !cur ? '' : cur === plan || !plan ? cur + (PS ? ' (en service)' : '') : cur + ' en service (ton plan : ' + plan + ')';
   const li = (k, v) => v || v === 0 ? '<div class="li"><span>' + k + '</span><span>' + esc(v) + '</span></div>' : '';
   const ete = pl.eteSec ? Math.floor(pl.eteSec / 3600) + ' h ' + String(Math.round(pl.eteSec % 3600 / 60)).padStart(2, '0') : '';
   const fl = pl.cruiseAlt ? 'FL' + String(Math.round(pl.cruiseAlt / 100)).padStart(3, '0') : '';
@@ -1753,28 +1786,46 @@ function showBriefing(pl, auto) {
   const tips = [];
   if (dep.gust || arr.gust) tips.push('Rafales annoncées : garde de la marge de vitesse en approche.');
   const xw = (met, rwy) => { const w = windOnRunway(met, rwy); const c = /travers (\d+)/.exec(w); return c ? +c[1] : 0; };
-  if (xw(arr, pl.destination.rwy) >= 15) tips.push('Vent de travers sensible à l’arrivée : prépare un atterrissage en crabe.');
+  if (xw(arr, rwArr) >= 15) tips.push('Vent de travers sensible à l’arrivée : prépare un atterrissage en crabe.');
   if ((arr.wxTxt || '').match(/orage|neige|brouillard/) || (dep.wxTxt || '').match(/orage|neige|brouillard/)) tips.push('Phénomènes météo significatifs : vérifie bien le carburant de dégagement.');
   if (dep.temp != null && dep.temp <= 3) tips.push('Températures basses au départ : pense à l’antigivrage.');
   if (!tips.length) tips.push('Météo sans difficulté particulière. Je te préviens au TOD et à chaque palier.');
   $('briefSub').textContent = (pl.callsign || pl.flightNumber || '') + ' · ' + pl.origin.icao + ' → ' + pl.destination.icao + (pl.schedOut ? ' · départ prévu ' + new Date(pl.schedOut).toISOString().slice(11, 16) + 'Z' : '');
-  $('briefBody').innerHTML =
+  // pendant le vol : situation de l'avion comparée au plan
+  let liveSec = '';
+  if (S.flight && S.flight.mode !== 'demo' && S.lastT) {
+    const T = S.lastT, o = S.ops || {};
+    const lvl = T.alt >= 18000 ? 'FL' + String(Math.round(T.alt / 100)).padStart(3, '0') : fmt(Math.round(T.alt / 10) * 10) + ' ft';
+    const fuelGap = o.fuelPlan != null && T.fuelKg != null ? T.fuelKg - o.fuelPlan : null;
+    const nextStep = (pl.steps || []).find((st) => T.alt < st.alt - 300);
+    liveSec = '<div class="sec full"><h4>En direct · ' + esc(S.phase != null ? PHASES[S.phase] : 'en vol') + '</h4>' +
+      li('Altitude', lvl + (T.vs > 300 ? ', en montée' : T.vs < -300 ? ', en descente' : '')) + li('Vitesse sol', T.gs != null ? Math.round(T.gs) + ' kt' : '') +
+      li('Vent actuel', T.windKt != null ? 'du ' + String(Math.round(T.windDir || 0)).padStart(3, '0') + '° · ' + Math.round(T.windKt) + ' kt' : '') +
+      li('Distance restante', o.remaining != null ? fmt(o.remaining) + ' NM' : '') + li('Arrivée estimée', o.eta ? hhZ(o.eta) : '') +
+      li('Prochain point', o.next ? o.next.ident : '') + li('Prochain palier', nextStep ? 'FL' + Math.round(nextStep.alt / 1000) * 10 + ' à ' + nextStep.ident : '') +
+      li('TOD', S.lastTod && S.lastTod.distNm != null && S.phase != null && S.phase < 5 ? fmt(S.lastTod.distNm) + ' NM' + (S.lastTod.minutes != null ? ' · ' + Math.round(S.lastTod.minutes) + ' min' : '') : '') +
+      li('Carburant à bord', T.fuelKg != null ? t(T.fuelKg) + (fuelGap != null ? ' (' + (fuelGap >= 0 ? '+' : '−') + fmt(Math.abs(fuelGap) / 1000, 1) + ' t / plan)' : '') : '') + '</div>';
+    if (fuelGap != null && fuelGap < -1000 && /sans difficulté/.test(tips[0])) tips.shift();
+    if (fuelGap != null && fuelGap < -1000) tips.unshift('Carburant sous le plan de ' + fmt(-fuelGap / 1000, 1) + ' t : surveille la consommation et ton dégagement.');
+  }
+  $('briefBody').innerHTML = liveSec +
     '<div class="sec"><h4>Le vol</h4>' + li('Indicatif', pl.callsign) + li('Appareil', [pl.aircraft, pl.registration].filter(Boolean).join(' · ')) + li('Passagers', pl.pax) + li('Masse sans carburant', t(pl.zfwKg)) + li('Masse au décollage', t(pl.towKg)) + li('Cost index', pl.costIndex) + '</div>' +
     '<div class="sec"><h4>Route et carburant</h4>' + li('Croisière', fl) + li('Paliers', steps) + li('Distance', pl.distanceNm ? fmt(pl.distanceNm) + ' NM' : '') + li('Temps de vol', ete) + li('Vent en route', wind) + li('Carburant au départ', t(pl.fuelPlanKg)) + '</div>' +
-    '<div class="sec"><h4>Départ · ' + esc(pl.origin.icao) + '</h4>' + li('Aéroport', pl.origin.name) + li('Piste', pl.origin.rwy) + li('Vent', dep.windTxt) + li('Sur la piste', windOnRunway(dep, pl.origin.rwy)) + li('Visibilité', dep.visTxt) + li('Nuages', dep.cloudTxt) + li('Temps présent', dep.wxTxt) + li('Température', dep.temp != null ? dep.temp + ' °C' : '') + li('Pression', dep.qnh) + '</div>' +
-    '<div class="sec"><h4>Arrivée · ' + esc(pl.destination.icao) + '</h4>' + li('Aéroport', pl.destination.name) + li('Piste', pl.destination.rwy) + li('Vent', arr.windTxt) + li('Sur la piste', windOnRunway(arr, pl.destination.rwy)) + li('Visibilité', arr.visTxt) + li('Nuages', arr.cloudTxt) + li('Temps présent', arr.wxTxt) + li('Température', arr.temp != null ? arr.temp + ' °C' : '') + li('Pression', arr.qnh) + '</div>' +
-    (pl.alternate && pl.alternate.icao ? '<div class="sec full"><h4>Dégagement · ' + esc(pl.alternate.icao) + '</h4>' + li('Aéroport', pl.alternate.name) + li('Météo', [alt.windTxt, alt.visTxt, alt.cloudTxt].filter(Boolean).join(' · ')) + '</div>' : '') +
+    '<div class="sec"><h4>Départ · ' + esc(pl.origin.icao) + '</h4>' + li('Aéroport', pl.origin.name) + li('Météo', src(W && W.dep)) + li('Piste', rwTxt(rwDep, pl.origin.rwy)) + li('Vent', dep.windTxt) + li('Sur la piste', windOnRunway(dep, rwDep)) + li('Visibilité', dep.visTxt) + li('Nuages', dep.cloudTxt) + li('Temps présent', dep.wxTxt) + li('Température', dep.temp != null ? dep.temp + ' °C' : '') + li('Pression', dep.qnh) + '</div>' +
+    '<div class="sec"><h4>Arrivée · ' + esc(pl.destination.icao) + '</h4>' + li('Aéroport', pl.destination.name) + li('Météo', src(W && W.arr)) + li('Piste', rwTxt(rwArr, pl.destination.rwy)) + li('Vent', arr.windTxt) + li('Sur la piste', windOnRunway(arr, rwArr)) + li('Visibilité', arr.visTxt) + li('Nuages', arr.cloudTxt) + li('Temps présent', arr.wxTxt) + li('Température', arr.temp != null ? arr.temp + ' °C' : '') + li('Pression', arr.qnh) + '</div>' +
+    (pl.alternate && pl.alternate.icao ? '<div class="sec full"><h4>Dégagement · ' + esc(pl.alternate.icao) + '</h4>' + li('Aéroport', pl.alternate.name) + li('Météo', [alt.windTxt, alt.visTxt, alt.cloudTxt, alt.wxTxt].filter(Boolean).join(' · ')) + li('Source', src(W && W.alt)) + '</div>' : '') +
     '<div class="sec full"><h4>Le conseil de Max</h4><div class="say">' + tips.map(esc).join('<br>') + '</div></div>';
   // texte lu par Max
   const say = ['Briefing du vol ' + (pl.callsign || '') + ', de ' + (pl.origin.name || pl.origin.icao) + ' vers ' + (pl.destination.name || pl.destination.icao) + '.'];
-  if (pl.origin.rwy) say.push('Départ piste ' + pl.origin.rwy + (dep.windTxt ? ', vent ' + dep.windTxt.replace('du ', 'du ').replace(' · ', ' pour ') : '') + (dep.qnh ? ', ' + dep.qnh : '') + '.');
+  if (rwDep) say.push('Départ piste ' + rwDep + (dep.windTxt ? ', vent ' + dep.windTxt.replace('du ', 'du ').replace(' · ', ' pour ') : '') + (dep.qnh ? ', ' + dep.qnh : '') + '.');
   if (fl) say.push('Croisière ' + fl + (ete ? ', ' + ete.replace(' h ', ' heure ').replace(/ 0(\d)$/, ' $1') + ' minutes de vol' : '') + '.');
   if (steps) say.push('Paliers prévus : ' + steps + '.');
-  if (pl.destination.rwy) say.push('Arrivée piste ' + pl.destination.rwy + (arr.windTxt ? ', vent ' + arr.windTxt.replace(' · ', ' pour ') : '') + (arr.qnh ? ', ' + arr.qnh : '') + '.');
+  if (rwArr) say.push('Arrivée piste ' + rwArr + (arr.windTxt ? ', vent ' + arr.windTxt.replace(' · ', ' pour ') : '') + (arr.qnh ? ', ' + arr.qnh : '') + '.');
   if (pl.alternate && pl.alternate.icao) say.push('Dégagement ' + (pl.alternate.name || pl.alternate.icao) + '.');
   if (pl.fuelPlanKg) say.push('Carburant au départ ' + fmt(pl.fuelPlanKg / 1000, 1) + ' tonnes.');
   say.push(tips[0] + ' Bon vol commandant !');
   S.briefSay = say.join(' ').replace(/kt/g, 'nœuds').replace(/°/g, ' degrés');
+  if (quiet) { box.scrollTop = keep; return; } // mise à jour en direct : rien d'autre ne bouge
   $('briefModal').hidden = false;
   $('btnBriefing').hidden = false;
   $('maxSay').textContent = 'Briefing prêt : ' + pl.origin.icao + ' → ' + pl.destination.icao + (fl ? ', ' + fl : '') + '. ' + tips[0];

@@ -420,7 +420,7 @@ app.whenReady().then(() => {
       const r = await fetch('https://aviationweather.gov/api/data/metar?format=json&ids=' + list.join(','), { signal: AbortSignal.timeout(8000) });
       if (!r.ok) throw new Error(String(r.status));
       const j = await r.json();
-      return (Array.isArray(j) ? j : []).map((m) => ({ icao: m.icaoId, raw: m.rawOb, wdir: m.wdir, wspd: m.wspd, temp: m.temp, cat: m.fltCat, time: m.reportTime || m.obsTime }));
+      return (Array.isArray(j) ? j : []).map((m) => ({ icao: m.icaoId, raw: m.rawOb, wdir: m.wdir, wspd: m.wspd, temp: m.temp, cat: m.fltCat, time: m.reportTime || m.obsTime, obsMs: m.obsTime ? m.obsTime * 1000 : (m.reportTime ? Date.parse(String(m.reportTime).replace(' ', 'T') + (/Z|[+-]\d\d:?\d\d$/.test(m.reportTime) ? '' : 'Z')) : null) }));
     } catch (e) { return null; }
   });
   careerData.refresh('discord.json').then(() => discordApply());

@@ -64,7 +64,8 @@
       "La carte de roulage s’affiche dans la fenêtre de Max par-dessus le simulateur (le simu garde la main) : ton avion y avance en direct, molette pour zoomer, bouton pour agrandir la fenêtre ou ouvrir la grande carte dans le tracker. Elle se ferme toute seule au décollage ou une fois au parking",
       "Navlog SimBrief : bouton « Tout afficher » pour voir tout ton plan de vol d’un coup (« Réduire » pour revenir)",
       "Planning du jour : l’étape 3 « Lance le vol » passe au vert dès que le tracker suit ton vol (« ✓ Vol lancé »), comme les étapes 1 et 2",
-      "Paliers de montée SimBrief : Max te prévient environ 5 minutes avant (« Palier de montée dans environ 5 minutes : à CASLU, on monte au FL370 »), puis te dit de monter au point. L’annonce ne se perd plus si ta route passe un peu à côté du point, ni si tu es encore en montée"
+      "Paliers de montée SimBrief : Max te prévient environ 5 minutes avant (« Palier de montée dans environ 5 minutes : à CASLU, on monte au FL370 »), puis te dit de monter au point. L’annonce ne se perd plus si ta route passe un peu à côté du point, ni si tu es encore en montée",
+      "Briefing de Max en direct : météo réelle actuelle des aéroports de départ, d’arrivée et de dégagement (mise à jour toutes les 10 minutes, avec l’heure d’observation), pistes en service maintenant, et pendant le vol une partie « En direct » (altitude, vitesse, vent, distance restante, arrivée estimée, prochain point et palier, TOD, carburant à bord comparé au plan). Les conseils de Max suivent ces conditions"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

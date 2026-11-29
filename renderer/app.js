@@ -1316,8 +1316,11 @@ function buildRoute(pl) {
   return { pts, total: cum };
 }
 // Position projetée sur la route : distance parcourue et prochain point.
-function alongRoute(R, t) {
-  let best = { d: Infinity, along: 0, next: 1 };
+// prev = position précédente sur la route : on n'accepte pas un bond en avant impossible (une STAR ou une approche
+// qui repasse près de l'avion ne doit pas faire croire qu'on est déjà presque arrivé), ni un grand retour en arrière.
+function alongRoute(R, t, prev) {
+  let best = { d: Infinity, score: Infinity, along: 0, next: 1 };
+  const maxAhead = prev ? prev.along + Math.max(15, (t.gs || 0) * Math.max(0, Date.now() - prev.at) / 3600000 * 1.5 + 10) : Infinity;
   for (let i = 0; i < R.pts.length - 1; i++) {
     const a = R.pts[i], b = R.pts[i + 1];
     const k = Math.cos(t.lat * Math.PI / 180);
@@ -1325,7 +1328,9 @@ function alongRoute(R, t) {
     const L2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1e-9;
     const f = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / L2));
     const d = Math.hypot(px - (ax + f * (bx - ax)), py - (ay + f * (by - ay)));
-    if (d < best.d) best = { d, along: a.cum + f * (b.cum - a.cum), next: f >= 0.999 ? i + 2 : i + 1 };
+    const along = a.cum + f * (b.cum - a.cum);
+    const score = d + (along > maxAhead || (prev && along < prev.along - 20) ? 5 : 0); // 5° de pénalité : seulement si rien d'autre ne colle
+    if (score < best.score) best = { d, score, along, next: f >= 0.999 ? i + 2 : i + 1 };
   }
   best.next = Math.min(best.next, R.pts.length - 1);
   return best;
@@ -1353,8 +1358,11 @@ function opsTick(t, d) {
   const R = S.route;
   const o = { t, remaining: null, along: 0, next: null, eta: null, fuelPlan: null };
   if (R) {
-    const a = alongRoute(R, t);
-    o.along = a.along; o.remaining = Math.max(0, R.total - a.along); o.next = R.pts[a.next];
+    const a = alongRoute(R, t, S.alongPrev && S.alongPrev.route === R ? S.alongPrev : null);
+    if (!t.onGround || a.along < 1) S.alongPrev = { route: R, along: a.along, at: Date.now() };
+    // jamais moins que la distance directe jusqu'à l'aéroport d'arrivée
+    const dest = R.pts[R.pts.length - 1], direct = dest && dest.lat != null && t.lat != null ? hav(t, dest) : 0;
+    o.along = a.along; o.remaining = Math.max(0, R.total - a.along, direct); o.next = R.pts[a.next];
     o.fuelPlan = plannedFuel(R, a.along);
     const last = S.prof[S.prof.length - 1];
     if (!last || Math.abs(last.d - a.along) > R.total / 300 || Math.abs(last.alt - t.alt) > 400) S.prof.push({ d: a.along, alt: t.alt });

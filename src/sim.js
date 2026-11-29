@@ -25,7 +25,7 @@ const XVARS = [
   ['PRESSURE ALTITUDE', 'feet']
 ];
 
-// FCU du Fenix A320 (variables « L: » de l'avion, lues une fois par seconde, seulement avec le Fenix)
+// FCU du Fenix A320 (variables « L: » de l'avion, lues une fois par seconde ; sur un autre avion elles valent 0)
 const DEF3 = 3;
 const REQ3 = 3;
 const FENIX = ['L:N_FCU_ALTITUDE', 'L:I_FCU_ALTITUDE_MANAGED', 'L:E_FCU_ALTITUDE', 'L:S_FCU_ALTITUDE', 'L:I_FCU_AP1', 'L:I_FCU_AP2',
@@ -133,7 +133,7 @@ class SimLink extends EventEmitter {
         } catch (e) { return; }
         if (v.some((x) => typeof x !== 'number' || Number.isNaN(x))) return;
         this.lastData = { alt: v[2] + (this.altCorr || 0), vs: v[6], ias: v[4], agl: v[3], lat: v[0], lon: v[1], onGround: v[8] > 0.5, at: Date.now() };
-        if (/fenix/i.test(title || '') && !this.fenixOn) this.watchFenix();
+        if (!this.fenixOn) this.watchFenix(); // le nom de l'avion n'est pas toujours donné par MSFS 2024 : on lit le FCU dans tous les cas
         this.emit('data', {
           lat: v[0], lon: v[1], alt: v[2] + (this.altCorr || 0), altTrue: v[2], agl: v[3], ias: v[4], gs: v[5], vs: v[6], hdg: v[7],
           onGround: v[8] > 0.5, fuelKg: v[9] * 0.4536, engOn: v[10] > 0.5 || v[11] > 0.5,
@@ -169,9 +169,11 @@ SimLink.prototype.watchFenix = function () {
   } catch (e) { this.emit('log', 'Fenix : lecture du FCU impossible (' + ((e && e.message) || e) + ')'); }
 };
 // État du FCU (null si pas de Fenix ou données trop vieilles)
+SimLink.prototype.dataAge = function () { return this.lastData ? Date.now() - this.lastData.at : null; };
 SimLink.prototype.fenix = function () {
   const x = this.fx, d = this.lastData;
   if (!x || !d || Date.now() - x.at > 4000 || Date.now() - d.at > 4000) return null;
+  if (!(x.v[0] >= 100)) return null; // pas d'altitude au FCU : ce n'est pas le Fenix (ou il n'est pas chargé)
   const [fcuAlt, managed, eAlt, sAlt, ap1, ap2, flaps, gear, spoil, llL, llR, abLo, abMed] = x.v;
   return { at: x.at, fcuAlt, managed: managed > 0.5, eAlt, sAlt, ap: ap1 > 0.5 || ap2 > 0.5, alt: d.alt, vs: d.vs, ias: d.ias, agl: d.agl, lat: d.lat, lon: d.lon, onGround: d.onGround,
     flaps: Math.round(flaps), gearDown: gear > 0.5, spoilersArmed: Math.round(spoil) === 0, landingLights: llL > 1.5 && llR > 1.5, autobrake: abMed > 0.5 ? 'MED' : abLo > 0.5 ? 'LO' : '' };

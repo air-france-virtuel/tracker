@@ -122,7 +122,7 @@ function handleTelemetry(t) {
     send('flight:event', e);
     if (e.type === 'phase' && e.phase === PHASES.length - 1) finishFlight();
   }
-  if (flight.mode !== 'demo' && /fenix/i.test(t.title || sim.title || '')) {
+  if (flight.mode !== 'demo' && sim.fenix()) {
     const d = flight.plan && flight.plan.destination;
     try { approche.tick({ phase: flight.engine.phase, dest: d && d.lat != null ? { lat: +d.lat, lon: +d.lon } : null }); } catch (err) { console.error('copilote d’approche :', err); }
   }
@@ -798,7 +798,7 @@ app.whenReady().then(() => {
   auto.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'auto', text: m.text }); });
   ipcMain.handle('auto:test', () => {
     const f = sim.fenix();
-    return { connected: sim.connected, title: sim.title || '', fenix: f ? { fcuAlt: Math.round(f.fcuAlt), ap: f.ap, managed: f.managed, alt: Math.round(f.alt), counters: [f.eAlt, f.sAlt], flaps: f.flaps, gearDown: f.gearDown, spoilersArmed: f.spoilersArmed, landingLights: f.landingLights, autobrake: f.autobrake } : null, on: store.settings.autoFcu === true };
+    return { connected: sim.connected, title: sim.title || '', dataAge: sim.dataAge(), fenix: f ? { fcuAlt: Math.round(f.fcuAlt), ap: f.ap, managed: f.managed, alt: Math.round(f.alt), counters: [f.eAlt, f.sAlt], flaps: f.flaps, gearDown: f.gearDown, spoilersArmed: f.spoilersArmed, landingLights: f.landingLights, autobrake: f.autobrake } : null, on: store.settings.autoFcu === true };
   });
   autoApply();
   ipcMain.handle('batc:status', () => ({ on: store.settings.batcSync !== false, found: batc.exists(), last: batc.last }));

@@ -46,6 +46,10 @@ function buf(n, bytes) {
   assert.ok(s.step('E_FCU_ALTITUDE', 20)); assert.ok(s.step('E_FCU_ALTITUDE', 5)); assert.ok(s.step('S_FCU_ALTITUDE', 1));
   assert.deepStrictEqual(sets, [[10, 32], [10, 37], [11, 4]]);
   assert.ok(!s.step('AUTRE', 1), 'seuls les boutons prévus');
+  // autre avion : variables du Fenix à 0 → pas de Fenix
+  const z = new Array(13).fill(0); let kz = 0;
+  handle.emit('simObjectData', { requestID: 3, data: { readFloat64: () => z[kz++] } });
+  assert.strictEqual(s.fenix(), null, 'FCU à 0 : pas de Fenix');
   s.stop();
   console.log('connexion simulateur : OK');
 })().catch((e) => { console.error(e); process.exit(1); });

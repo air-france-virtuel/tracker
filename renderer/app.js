@@ -2743,7 +2743,8 @@ afv.on('auto:say', (m) => { if (m.level === 'red') addAlert('Max au FCU', m.text
 $('btnAutoTest').addEventListener('click', async () => {
   const r = await afv.autoTest(), el = $('autoTestMsg');
   if (!r.connected) el.textContent = 'Lance MSFS avec le Fenix A320, puis réessaie.';
-  else if (!r.fenix) el.textContent = 'Je ne lis pas le FCU (avion : ' + (r.title || 'inconnu') + '). Il faut le Fenix A320, avion chargé.';
+  else if (r.dataAge == null || r.dataAge > 5000) el.textContent = 'MSFS est lancé mais aucun avion n’est chargé (tu es dans le menu ?). Charge ton vol avec le Fenix A320, puis réessaie.';
+  else if (!r.fenix) el.textContent = 'Avion chargé, mais je ne lis pas de FCU de Fenix' + (r.title ? ' (avion : ' + r.title + ')' : '') + '. Vérifie que c’est bien le Fenix A320 et que l’avion est sous tension (batteries), puis réessaie.';
   else el.textContent = '✓ FCU lu : altitude ' + r.fenix.fcuAlt.toLocaleString('fr-FR') + ' ft · pilote automatique ' + (r.fenix.ap ? 'engagé' : 'coupé') + ' · avion à ' + r.fenix.alt.toLocaleString('fr-FR') + ' ft · volets ' + (['0', '1', '2', '3', 'FULL'][r.fenix.flaps] || r.fenix.flaps) + ' · train ' + (r.fenix.gearDown ? 'sorti' : 'rentré') + ' · spoilers ' + (r.fenix.spoilersArmed ? 'armés' : 'non armés') + ' · phares ' + (r.fenix.landingLights ? 'allumés' : 'éteints') + ' · autobrake ' + (r.fenix.autobrake || 'non armé') + '. Change une de ces commandes dans le cockpit puis reteste : la valeur doit suivre.';
 });
 // Synchro BeyondATC : le contrôle vient de donner le roulage → Max ouvre la carte avec ce chemin

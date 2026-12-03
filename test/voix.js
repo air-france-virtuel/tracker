@@ -17,4 +17,5 @@ assert.strictEqual(speakable('Je te guide jusqu’à la porte A12. Roule sur A.'
 assert.strictEqual(speakable('via G4, GE6, E jusqu’au parking F23.'), 'via Golf 4, Golf Echo 6, Echo jusqu\'au parking Foxtrot 23.');
 assert.strictEqual(speakable('QNH 1018 sur LPMA.'), 'QNH 1018 sur LPMA.');
 assert.strictEqual(speakable('Autobrake MEDIUM armé.'), 'auto brèque médium armé.');
+assert.strictEqual(speakable('environ 953 m. Dans 100 mètres. 1,2 km.'), 'environ 953 mètres. Dans 100 mètres. 1,2 kilomètres.');
 console.log('VOIX DE MAX : TOUS LES TESTS PASSENT');

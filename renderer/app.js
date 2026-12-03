@@ -972,7 +972,30 @@ async function checkSimbrief() {
     }
   } catch (e) { /* pas encore de plan ou SimBrief injoignable */ } finally { S.sbBusy = false; }
 }
-window.addEventListener('focus', () => { if (S.sbWatch) checkSimbrief(); });
+// Nouveau plan généré sur SimBrief (n'importe quand, hors vol) : détecté et chargé tout seul, Max le dit
+S.sbLast = null; // identifiant du dernier plan SimBrief vu
+async function autoSimbrief() {
+  if (!S.store || !S.store.settings.simbrief || S.flight || S.sbBusy || S.sbWatch) return;
+  S.sbBusy = true;
+  try {
+    const p = await afv.loadSimbrief();
+    const id = String(p.generatedAt || '') + '|' + planKey(p) + '|' + (p.callsign || '');
+    const first = S.sbLast == null;
+    if (id === S.sbLast) return;
+    S.sbLast = id;
+    if (S.flight) return;
+    const same = S.plan && !S.plan.demo && planKey(S.plan) === planKey(p) && S.plan.generatedAt === p.generatedAt;
+    if (same) return; // déjà chargé (bouton, journée de vols…)
+    // au lancement du tracker : seulement un plan récent (moins de 3 h) et s'il n'y en a pas déjà un
+    if (first && (S.plan || !p.generatedAt || Date.now() - p.generatedAt > 3 * 3600000)) return;
+    S.plan = p; renderPlan(); renderMissionHint(); renderDayNext(false); try { renderPlanning(); } catch (e) { /* rien */ }
+    $('sbMsg').textContent = 'Plan chargé : ' + (p.callsign ? p.callsign + ' · ' : '') + p.origin.icao + ' → ' + p.destination.icao + '.';
+    maxSays('Ton plan de vol est prêt dans SimBrief' + (p.callsign ? ', ' + p.callsign : '') + ', de ' + p.origin.icao + ' vers ' + p.destination.icao + ' : je l’ai chargé tout seul dans le tracker' + (p.fuelPlanKg ? ', carburant prévu ' + Math.round(p.fuelPlanKg).toLocaleString('fr-FR') + ' kilos' : '') + '.');
+  } catch (e) { /* pas de plan ou SimBrief injoignable */ } finally { S.sbBusy = false; }
+}
+setTimeout(autoSimbrief, 8000);
+setInterval(autoSimbrief, 90000); // toutes les 1 min 30
+window.addEventListener('focus', () => { if (S.sbWatch) checkSimbrief(); else autoSimbrief(); });
 document.addEventListener('click', (e) => { const a = e.target.closest('[data-daysb]'); if (a && S.gen && S.gen.flight) { watchSimbrief(S.gen.flight, S.gen.flight.number); maxSays('Je surveille SimBrief : dès que tu as cliqué sur « Generate Flight », je charge le plan tout seul.'); } });
 async function loadNextPlan(f, num) {
   clearInterval(S.nextPoll);

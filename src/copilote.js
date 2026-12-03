@@ -55,7 +55,8 @@ class Copilote extends EventEmitter {
       add('nose-taxi', taxiing && f.nose < 1, (g) => g.nose >= 1, set('S_OH_EXT_LT_NOSE', 1), 'Feu de roulage allumé.');
       add('turnoff-on', taxiing && !f.turnoff, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'J’ai allumé les feux de virage.');
       add('spoilers-arm', taxiing && f.engOn && !f.spoilersArmed, (g) => g.spoilersArmed, set('A_FC_SPEEDBRAKE', 0), 'Spoilers armés pour le décollage.');
-      add('ab-max', taxiing && f.engOn && f.autobrake !== 'MAX', (g) => g.autobrake === 'MAX', () => this.sim.press('S_MIP_AUTOBRAKE_MAX'), 'Autobrake MAX armé.');
+      // autobrake MAX : une fois les deux moteurs démarrés (et stables 5 s), jamais avant, ni pendant le repoussage
+      add('ab-max', both > 5000 && f.engBoth && !pushing && f.autobrake !== 'MAX', (g) => g.autobrake === 'MAX', () => this.sim.press('S_MIP_AUTOBRAKE_MAX'), 'Autobrake MAX armé.');
     }
     // --- alignement / décollage : strobes, phares, feu de nez TO, TCAS
     const lineup = (ph === P.TAXI && (ctx.lineup || f.gs > 25)) || ph === P.TAKEOFF;

@@ -195,20 +195,19 @@
   // « Que me conseilles-tu pour l'arrivée ? » : ce qu'il faut préparer, dans l'ordre
   function briefArr(c) {
     const p = c.plan; if (!p || !p.destination) return 'Charge d’abord ton plan SimBrief, je te prépare l’arrivée ensuite.';
-    const out = ['Pour l’arrivée à ' + p.destination.icao + ' :'];
-    if (c.phase != null && c.phase >= 5 || (c.tod && c.tod.passed)) out.push('le TOD est passé, on est en descente.');
-    else if (c.tod && c.tod.distNm != null) out.push('TOD dans ' + fmt(c.tod.distNm) + ' nautiques' + (c.tod.minutes != null ? ', vers ' + hhmm(c.now + c.tod.minutes * 60000) : '') + ', prépare tout avant.');
     const d = c.pistes && c.pistes.arr;
     const r = (c.arrChoice || (d && d.rwy) || p.destination.rwy || '').toUpperCase();
-    if (r) out.push('Piste ' + r + '.');
-    if (c.arrAdv && c.arrAdv.body && c.arrAdv.rwy === r) out.push(c.arrAdv.body);
-    else {
-      if (p.star) out.push('STAR ' + p.star + ' (plan SimBrief).');
-      const q = /\bQ(\d{4})\b/.exec(p.metarArr || ''); if (q) out.push('QNH ' + +q[1] + '.');
-    }
-    if (c.abAdvice && c.abAdvice.level) out.push('Autobrake ' + (c.abAdvice.level === 'MED' ? 'MEDIUM' : 'LOW') + ' conseillé.');
-    out.push('À faire : entre la STAR et l’approche au MCDU, règle les minimums, fais le briefing d’approche, et active la phase d’approche vers 15 nautiques de la piste pour que l’avion ralentisse et que je sorte les volets.');
-    return out.join(' ');
+    const A = c.arrAdv && c.arrAdv.rwy === r && c.arrAdv.adv ? c.arrAdv.adv : null;
+    const q = /\bQ(\d{4})\b/.exec(p.metarArr || '');
+    const star = A && A.star ? A.star.name : p.star;
+    const qnh = (A && A.qnh) || (q ? +q[1] : null);
+    // court, comme le demande la direction : piste, approche, STAR, QNH
+    const out = [];
+    if (r) out.push('Je te conseille la piste ' + r);
+    if (A && A.approach) out.push('approche ' + A.approach.kind + ' conseillée');
+    if (star) out.push('STAR ' + star);
+    if (qnh) out.push('QNH ' + qnh);
+    return out.length ? out.join(', ') + '.' : 'Je n’ai pas encore les infos de l’arrivée.';
   }
   // Approche conseillée à l'arrivée (calculée par le tracker avec les données du simulateur)
   function approcheAnswer(c) {

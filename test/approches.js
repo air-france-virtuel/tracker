@@ -129,6 +129,8 @@ console.log('APPROCHES : TOUS LES TESTS PASSENT');
   assert.strictEqual(ask('combien de temps avant l’approche ?').id === 'approche', false);
   const br = M.answer('que me conseille tu de faire pour l’arrivée ?', Object.assign({}, ctx, { tod: { distNm: 184, minutes: 27 }, abAdvice: { level: 'MED' }, now: Date.parse('2026-12-03T20:21:00Z') }));
   assert.strictEqual(br.id, 'conseilarr');
-  assert.ok(/^Pour l’arrivée à LPMA : TOD dans 184 nautiques, vers 20h48 UTC, prépare tout avant\. Piste 05\. Approche RNAV conseillée\. STAR GALD1A\. QNH 1018\. Autobrake MEDIUM conseillé\. À faire : entre la STAR/.test(br.text), br.text);
+  assert.strictEqual(br.text, 'Je te conseille la piste 05, STAR GALD1A.');
+  const br2 = M.answer('que me conseille tu de faire pour l’arrivée ?', Object.assign({}, ctx, { arrAdv: { rwy: '05', body: 'x', adv: { approach: { kind: 'RNAV' }, star: { name: 'GALD1A' }, qnh: 1018 } } }));
+  assert.strictEqual(br2.text, 'Je te conseille la piste 05, approche RNAV conseillée, STAR GALD1A, QNH 1018.');
   console.log('APPROCHES (questions à Max) : TOUS LES TESTS PASSENT');
 }

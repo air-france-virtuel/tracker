@@ -19,4 +19,5 @@ assert.strictEqual(speakable('QNH 1018 sur LPMA.'), 'QNH 1018 sur LPMA.');
 assert.strictEqual(speakable('Autobrake MEDIUM armé.'), 'auto brèque médium armé.');
 assert.strictEqual(speakable('environ 953 m. Dans 100 mètres. 1,2 km.'), 'environ 953 mètres. Dans 100 mètres. 1,2 kilomètres.');
 assert.strictEqual(speakable('Nose light T.O.'), 'nôze laïte ti-o.');
+assert.ok(/star GALD 1 Alfa/.test(speakable('STAR GALD1A.')));
 console.log('VOIX DE MAX : TOUS LES TESTS PASSENT');

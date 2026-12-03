@@ -62,7 +62,7 @@ function speakable(text) {
     .replace(/\bRNAV\b/g, 'ère-nav')
     .replace(/\bDME\b/g, 'D M E')
     .replace(/\bSTAR\b/g, 'star')
-    .replace(/\b([A-Z]{2,5})(\d)([A-Z])\b/g, '$1 $2 $3') // STAR « GALD1A » → « GALD 1 A »
+    .replace(/\b([A-Z]{2,5})(\d)([A-Z])\b/g, (_m, a, n, l) => a + ' ' + n + ' ' + NATO[l]) // STAR « GALD1A » → « GALD 1 A »
     .replace(/\bTOD\b/g, 'tode') // « tod » en un seul mot, pas T-O-D
     .replace(/[→·•]/g, ',')
     .replace(/[’‘]/g, "'")

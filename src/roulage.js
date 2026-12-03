@@ -114,6 +114,9 @@ function legsOf(G, startId, steps) {
   return { lenM, said, legs };
 }
 
+// Nom de chaque tronçon du chemin (path[i] → path[i+1]) : taxiway « B », « piste 16R », ou '' (raccord sans nom)
+function segNames(steps) { return steps.map((st) => (st.e.k === 'rwy' ? 'piste ' + (st.e.ref || '') : st.e.ref || '')); }
+
 // Place de parking demandée (« F23 », « 23 ») ou, sans précision, la plus proche du centre de l'aéroport
 function findPark(data, ref, center) {
   const parks = (data && data.parks) || []; if (!parks.length) return null;
@@ -152,7 +155,7 @@ function route(data, start, thr, opts) {
   const { lenM, said, legs } = legsOf(G, s.id, steps);
   const path = [G.pos.get(s.id)].concat(steps.map((st) => G.pos.get(st.node)));
   return {
-    ok: true, path, lengthM: Math.round(lenM), legs: said, crossings: legs.filter((l) => l.rwy).map((l) => l.name),
+    ok: true, path, names: segNames(steps), lengthM: Math.round(lenM), legs: said, crossings: legs.filter((l) => l.rwy).map((l) => l.name),
     start: G.pos.get(s.id), startGap: Math.round(s.d), end: G.pos.get(end.id), holding: hold ? (data.holds.find((h) => h.id === end.id) || {}).ref || 'point d’arrêt' : '', thr, park: park || null
   };
 }
@@ -217,10 +220,11 @@ function routeVia(data, start, o) {
   steps.reverse();
   const { lenM, legs } = legsOf(G, s.id, steps);
   const path = [G.pos.get(s.id)].concat(steps.map((st) => G.pos.get(st.node)));
+  const names = segNames(steps);
   const known = new Set(data.ways.map((w) => refNorm(w.ref)));
   const missing = (o.via || []).filter((v) => !known.has(refNorm(v)));
   return {
-    missing, ok: true, path, lengthM: Math.round(lenM), legs: o.via.slice(), crossings: (o.crossings || []).map((c) => 'piste ' + c).concat(legs.filter((l) => l.rwy && !(o.crossings || []).some((c) => l.name.includes(c))).map((l) => l.name)),
+    missing, ok: true, path, names, lengthM: Math.round(lenM), legs: o.via.slice(), crossings: (o.crossings || []).map((c) => 'piste ' + c).concat(legs.filter((l) => l.rwy && !(o.crossings || []).some((c) => l.name.includes(c))).map((l) => l.name)),
     start: G.pos.get(s.id), startGap: Math.round(s.d), end: G.pos.get(end.id), holding, thr: o.thr || null, park: o.park || null, atc: true, approx: offM > 80 || offRwy
   };
 }

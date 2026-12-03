@@ -51,6 +51,24 @@ let copiloteQnh = null, copiloteLineup = false;
 // GSX (n'importe quel avion) : étapes annoncées par Max, durées et passagers dans le rapport
 const { GsxWatch } = require('./gsx');
 const gsxWatch = new GsxWatch(); // QNH réel à l'arrivée (envoyé par le tracker), alignement autorisé par BeyondATC
+// Guidage au roulage jusqu'à la porte (virage par virage), d'après le chemin tracé sur la carte
+const { TaxiGuide } = require('./guidage');
+let taxiGuide = null, taxiGuideAt = 0;
+function startTaxiGuide(r) {
+  const g = new TaxiGuide(r);
+  if (!g.path.length || g.total < 50) return;
+  if (taxiGuide && !taxiGuide.done && taxiGuide.key === g.key) return; // même chemin (carte rouverte) : on garde l'avancement
+  taxiGuide = g;
+}
+function taxiGuideTick(t) {
+  if (!taxiGuide || !t) return;
+  if (!t.onGround) { taxiGuide = null; return; }
+  const now = Date.now(); if (now - taxiGuideAt < 1000) return; taxiGuideAt = now;
+  let lines = [];
+  try { lines = taxiGuide.update({ lat: t.lat, lon: t.lon, gs: t.gs }); } catch (e) { taxiGuide = null; return; }
+  for (const text of lines) { send('auto:say', { text, level: '' }); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'roulage', text }); }
+  if (taxiGuide && taxiGuide.done) taxiGuide = null;
+}
 // Approche finale prévue (FAF de l'approche conseillée à l'arrivée) donnée à Max pour la descente sous le FL100
 let lastArrAdv = null;
 function applyFinal() {
@@ -191,6 +209,7 @@ function handleTelemetry(t) {
   const gx = sim.gsx();
   if (gx && !(flight && flight.mode === 'demo')) for (const e of gsxWatch.update(gx)) { send('gsx:event', e); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'gsx', text: e.text }); }
   copiloteTick();
+  if (!(flight && flight.mode === 'demo')) taxiGuideTick(t);
   if (!flight) {
     const now = Date.now();
     if (now - lastSent > 500) { lastSent = now; send('flight:tick', { t, phase: null }); }
@@ -873,6 +892,7 @@ app.whenReady().then(() => {
           if (!pos || !isFinite(pos.lat)) return Object.assign(base, { route: null, say: 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’au ' + (opts.atc.gate ? 'gate ' : 'stand ') + opts.atc.stand + '.' });
           const r = roulageMod.routeVia(data, pos, { via: opts.atc.via, crossings: opts.atc.crossings, park: park || null });
           if (r.ok && !park) r.park = { ref: opts.atc.stand, gate: !!opts.atc.gate };
+          if (r.ok) startTaxiGuide(r);
           return Object.assign(base, { route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, '') : 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’au stand ' + opts.atc.stand + '. ' + r.error });
         }
         const park = roulageMod.findPark(data, opts.park, { lat: +ap.lat, lon: +ap.lon });
@@ -882,6 +902,7 @@ app.whenReady().then(() => {
           return Object.assign(base, { route: null, say: 'Une fois posé à ' + ap.icao + ', je te montre le chemin jusqu’' + (park.gate ? 'à la porte ' : 'au parking ') + park.ref + '. En attendant, voici le plan de l’aéroport.' });
         }
         const r = roulageMod.route(data, pos, null, { park });
+        if (r.ok) startTaxiGuide(r);
         return Object.assign(base, { route: r.ok ? r : null, say: roulageMod.sentence(r, '') });
       }
       rwy = String(rwy || '').toUpperCase().replace(/^RWY\s*/, '');

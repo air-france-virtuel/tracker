@@ -26,6 +26,9 @@ function heures(h, m) {
   const n = +h, mm = m == null ? 0 : +m;
   return n + (n <= 1 ? ' heure' : ' heures') + (mm ? ' ' + mm : '');
 }
+// « GE6 » → « Golf Echo 6 »
+const NATO = { A: 'Alfa', B: 'Bravo', C: 'Charlie', D: 'Delta', E: 'Echo', F: 'Foxtrot', G: 'Golf', H: 'Hôtel', I: 'India', J: 'Juliett', K: 'Kilo', L: 'Lima', M: 'Mike', N: 'November', O: 'Oscar', P: 'Papa', Q: 'Québec', R: 'Roméo', S: 'Sierra', T: 'Tango', U: 'Uniform', V: 'Victor', W: 'Whisky', X: 'X-ray', Y: 'Yankee', Z: 'Zoulou' };
+function nato(tok) { const m = /^([A-Z]+)(\d*)$/.exec(tok); return m ? m[1].split('').map((c) => NATO[c]).join(' ') + (m[2] ? ' ' + m[2] : '') : tok; }
 function speakable(text) {
   return String(text || '')
     .replace(/<[^>]+>/g, ' ')
@@ -36,6 +39,8 @@ function speakable(text) {
     .replace(/\b(\d{1,2})\s?[hH]\b(?!\d)/g, (_m, h) => heures(h))
     .replace(/\bFL\s?(\d{2,3})\b/g, (_m, n) => 'niveau ' + spellDigits(n))
     .replace(/\b(?:piste|RWY)\s+(\d{2})([LRC]?)\b/gi, (_m, n, s) => 'piste ' + spellDigits(n) + (s ? { L: ' gauche', R: ' droite', C: ' centre' }[s.toUpperCase()] : ''))
+    // taxiways et portes en alphabet aéronautique : « sur B » → « sur Bravo », « porte A12 » → « porte Alfa 12 »
+    .replace(/\b(sur|via|porte|place|parking|stand|arrêt|taxiway)\s+([A-Z]{1,3}\d{0,3}(?:(?:\s*,\s*|\s+(?:et|puis|à)\s+)[A-Z]{1,3}\d{0,3})*)(?![\w’'])/g, (_m, w, list) => w + ' ' + list.replace(/[A-Z]{1,3}\d{0,3}/g, nato))
     .replace(/(\d)\s?ft\/min\b/g, '$1 pieds par minute')
     .replace(/(\d)\s?ft\b/g, '$1 pieds')
     .replace(/(\d)\s?kt\b/g, '$1 nœuds')

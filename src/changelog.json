@@ -89,7 +89,8 @@
       "À l’altitude de transition, Max dit maintenant « J’ai mis le QNH sur standard. » au lieu de « Calage standard. »",
       "TOD : une fois le TOD dépassé, Max ne dit plus « TOD dans 2 min » (même si la route passe à côté du point TOD ou si tu n’as pas encore commencé à descendre). Il dit « Le TOD est passé : commence la descente maintenant. »",
       "Max aux commandes du Fenix : après le TOD, il continue la descente sous le FL100 jusqu’à l’altitude d’approche finale (FAF) de l’approche conseillée, uniquement en descente gérée pour suivre les contraintes de la STAR et de l’approche du MCDU. Si le mode géré ne s’engage pas, il remet le FCU à l’altitude actuelle et te rend la main. Près de la piste, il te demande « J’arme APPR ? » et l’arme si tu dis oui",
-      "Guidage au roulage jusqu’à la porte : d’après le roulage donné par BeyondATC (ou le chemin calculé vers ton parking), Max t’annonce chaque virage un peu avant (« Dans 100 mètres, tourne à gauche sur B. »), les pistes à traverser, puis ta porte (« Ta porte A12 est dans 150 mètres, sur ta droite. »). Il te prévient si tu t’écartes du chemin"
+      "Guidage au roulage jusqu’à la porte : d’après le roulage donné par BeyondATC (ou le chemin calculé vers ton parking), Max t’annonce chaque virage un peu avant (« Dans 100 mètres, tourne à gauche sur B. »), les pistes à traverser, puis ta porte (« Ta porte A12 est dans 150 mètres, sur ta droite. »). Il te prévient si tu t’écartes du chemin",
+      "Max prononce les taxiways, portes et parkings en alphabet aéronautique : « sur Bravo », « porte Alfa 12 », « via Golf Echo 6 » (le texte affiché reste « B », « A12 »)"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

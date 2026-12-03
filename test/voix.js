@@ -11,4 +11,9 @@ assert.strictEqual(speakable('Palier : monte au FL370.'), 'Palier : monte au niv
 assert.strictEqual(speakable('piste 27L'), 'piste deux sept gauche');
 assert.strictEqual(speakable('METAR de LFMN : CAVOK.'), 'métar de LFMN : CAVOK.');
 assert.strictEqual(speakable('Charge ton plan SimBrief.'), 'Charge ton plan simebrif.');
+// taxiways et portes en alphabet aéronautique
+assert.strictEqual(speakable('Dans 100 mètres, tourne à gauche sur B, puis à droite sur C.'), 'Dans 100 mètres, tourne à gauche sur Bravo, puis à droite sur Charlie.');
+assert.strictEqual(speakable('Je te guide jusqu’à la porte A12. Roule sur A.'), 'Je te guide jusqu\'à la porte Alfa 12. Roule sur Alfa.');
+assert.strictEqual(speakable('via G4, GE6, E jusqu’au parking F23.'), 'via Golf 4, Golf Echo 6, Echo jusqu\'au parking Foxtrot 23.');
+assert.strictEqual(speakable('QNH 1018 sur LPMA.'), 'QNH 1018 sur LPMA.');
 console.log('VOIX DE MAX : TOUS LES TESTS PASSENT');

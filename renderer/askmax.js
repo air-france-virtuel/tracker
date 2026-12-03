@@ -113,6 +113,7 @@
     { id: 'transition', k: /\btransition\b/, a: (c) => !c.plan ? 'Pas de plan SimBrief.' : [c.plan.transAlt ? 'altitude de transition au départ ' + fmt(c.plan.transAlt) + ' pieds' : '', c.plan.transLevel ? 'niveau de transition à l’arrivée ' + fl(c.plan.transLevel) : ''].filter(Boolean).join(', ').replace(/^./, (x) => x.toUpperCase()) + '.' || 'Pas d’info de transition dans le plan.' },
     { id: 'tod', k: /\b(tod|t o d|top of descent|top de descente|debut de (la )?descente|descen(d|te)|on descend quand)/, a: (c) => {
       if (c.phase != null && c.phase >= 5) return 'Le TOD est passé, on est en descente.';
+      if (c.tod && c.tod.passed) return 'Le TOD est passé : commence la descente maintenant.';
       if (c.tod && c.tod.distNm != null) {
         if (c.tod.distNm <= 3) return 'On est au TOD : commence la descente maintenant.';
         const m = c.tod.minutes;

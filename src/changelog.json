@@ -86,7 +86,8 @@
       "Max comprend mieux les questions sur les paliers, même mal écrites (« paliez », « palliers », « step climb », « on va remonter ? »)",
       "Arrivée : Max te conseille l’approche à faire (ILS, RNAV ou VOR) selon ce qui existe pour ta piste dans le simulateur et la météo réelle (plafond, visibilité). Si la météo est trop basse sans ILS, il te propose une piste avec ILS. Il te donne aussi la STAR qui mène à ta piste, avec la fréquence et l’axe de l’ILS et le QNH réel. Demande-lui « quelle approche ? », « ILS ou RNAV ? » ou « quelle STAR ? »",
       "Transpondeur automatique : dès que BeyondATC te donne un code (« squawk 4521 »), Max le met tout seul dans l’avion et te dit « Transpondeur 4521 affiché. » Sur le Fenix, il vérifie le code affiché et te prévient s’il n’a pas réussi.",
-      "À l’altitude de transition, Max dit maintenant « J’ai mis le QNH sur standard. » au lieu de « Calage standard. »"
+      "À l’altitude de transition, Max dit maintenant « J’ai mis le QNH sur standard. » au lieu de « Calage standard. »",
+      "TOD : une fois le TOD dépassé, Max ne dit plus « TOD dans 2 min » (même si la route passe à côté du point TOD ou si tu n’as pas encore commencé à descendre). Il dit « Le TOD est passé : commence la descente maintenant. »"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

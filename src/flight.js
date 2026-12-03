@@ -24,7 +24,7 @@ class FlightEngine {
       fuelStart: null, fuelEnd: null, distanceNm: 0, maxAlt: 0, landingRate: null, landingG: null,
       bounces: 0, maxTaxiSpeed: 0, overspeed250: 0
     };
-    this.todInfo = null;
+    this.todInfo = null; this.todMin = null; this.todPassed = false;
   }
 
   // Vrai si la condition reste vraie pendant `sec` secondes.
@@ -143,19 +143,24 @@ class FlightEngine {
     const dst = plan && plan.destination;
     if (plan && dst && dst.lat != null && air && (cur === P.CLIMB || cur === P.CRUISE)) {
       const toDest = distanceNm(t.lat, t.lon, dst.lat, dst.lon);
-      let dist, before;
+      let dist, passed;
       if (plan.tod && plan.tod.lat != null) {
         dist = distanceNm(t.lat, t.lon, plan.tod.lat, plan.tod.lon);
         const todToDest = distanceNm(plan.tod.lat, plan.tod.lon, dst.lat, dst.lon);
-        before = toDest > todToDest - 2; // pas encore dépassé
+        // dépassé : on s'éloigne du point TOD après s'en être approché (route qui ne passe pas pile dessus),
+        // ou on est déjà plus près de l'arrivée que lui
+        this.todMin = Math.min(this.todMin ?? Infinity, dist);
+        passed = (this.todMin < 20 && dist > this.todMin + 1.5) || toDest < todToDest - 2;
       } else {
         const top = Math.max(plan.cruiseAlt || 0, t.alt || 0);
         const todToDest = Math.max(0, top - (dst.elev || 0)) / 1000 * 3;
         dist = Math.max(0, toDest - todToDest);
-        before = dist > 0;
+        passed = dist <= 0;
       }
+      if (passed) this.todPassed = true; // une fois passé, le TOD reste passé (plus de « TOD dans 2 min »)
+      const before = !this.todPassed;
       const mins = t.gs > 50 ? (dist / t.gs) * 60 : null;
-      this.todInfo = before ? { distNm: dist, minutes: mins } : { distNm: 0, minutes: 0 };
+      this.todInfo = before ? { distNm: dist, minutes: mins } : { distNm: 0, minutes: 0, passed: true };
       if (before && mins != null && mins <= 10 && !this.flags.tod10) {
         this.flags.tod10 = true;
         ev.push({ type: 'tod10', distNm: dist, minutes: mins });

@@ -81,6 +81,7 @@ function pushMax() {
 function todLine() {
   if (!S.flight || S.phase == null || S.phase < 3 || S.phase > 4 || !S.lastTod || S.lastTod.distNm == null) return null;
   const d = S.lastTod;
+  if (d.passed) return { text: 'TOD passé : commence la descente', now: true };
   if (d.distNm <= 3) return { text: 'TOD atteint : commence la descente', now: true };
   const m = d.minutes;
   const at = m != null ? new Date(Date.now() + m * 60000).toISOString().slice(11, 16).replace(':', 'h') + ' UTC' : '';
@@ -535,6 +536,7 @@ function renderTod(tod, phase) {
   if (!S.plan || !S.plan.destination) { el.textContent = 'Charge un plan SimBrief pour que Max calcule le TOD.'; return; }
   if (phase != null && phase >= 5) { el.textContent = 'TOD passé : descente en cours.'; return; }
   if (!tod) { el.textContent = 'Le calcul commence après le décollage.'; return; }
+  if (tod.passed) { el.textContent = 'TOD passé : commence la descente.'; return; }
   el.textContent = 'TOD dans ' + fmt(tod.distNm) + ' NM' + (tod.minutes != null ? ' (environ ' + fmt(tod.minutes) + ' min)' : '') + '.';
 }
 
@@ -1603,6 +1605,7 @@ function nextEvent() {
   if (ph == null) return { label: 'PRÊT', value: '', sub: 'Démarre le suivi dans le tracker' };
   if (ph <= 2) return { label: 'DÉPART', value: S.plan && S.plan.origin.rwy ? 'RWY ' + S.plan.origin.rwy : '', sub: S.plan ? S.plan.origin.icao + ' → ' + S.plan.destination.icao : 'Vol libre' };
   if (ph === 3 && R && o) { const toc = R.pts.find((p) => p.ident === 'TOC'); if (toc && toc.cum > o.along) return { label: 'T/C', value: fmt(toc.cum - o.along) + ' NM', sub: 'fin de montée · ' + (S.plan.cruiseAlt ? 'FL' + Math.round(S.plan.cruiseAlt / 100) : '') }; }
+  if (ph <= 4 && S.lastTod && S.lastTod.passed) return { label: 'T/D', value: 'passé', sub: 'commence la descente' };
   if (ph <= 4 && S.lastTod && S.lastTod.distNm != null) return { label: 'T/D', value: S.lastTod.minutes != null ? fmt(S.lastTod.minutes) + ' min' : fmt(S.lastTod.distNm) + ' NM', sub: fmt(S.lastTod.distNm) + ' NM · début de descente' };
   if (ph <= 6 && o && o.remaining != null) return { label: 'ARRIVÉE', value: o.t && o.t.gs > 60 ? fmt(o.remaining / o.t.gs * 60) + ' min' : fmt(o.remaining) + ' NM', sub: S.plan ? S.plan.destination.icao + (S.plan.destination.rwy ? ' · piste ' + S.plan.destination.rwy : '') : '' };
   return { label: ph >= 8 ? 'ARRIVÉ' : 'ROULAGE', value: '', sub: ph >= 8 ? 'Bon vol terminé !' : 'vers le parking' };
@@ -2067,7 +2070,7 @@ function renderBriefing(pl, auto, quiet) {
       li('Vent actuel', T.windKt != null ? 'du ' + String(Math.round(T.windDir || 0)).padStart(3, '0') + '° · ' + Math.round(T.windKt) + ' kt' : '') +
       li('Distance restante', o.remaining != null ? fmt(o.remaining) + ' NM' : '') + li('Arrivée estimée', o.eta ? hhZ(o.eta) : '') +
       li('Prochain point', o.next ? o.next.ident : '') + li('Prochain palier', nextStep ? 'FL' + Math.round(nextStep.alt / 1000) * 10 + ' à ' + nextStep.ident : '') +
-      li('TOD', S.lastTod && S.lastTod.distNm != null && S.phase != null && S.phase < 5 ? fmt(S.lastTod.distNm) + ' NM' + (S.lastTod.minutes != null ? ' · ' + Math.round(S.lastTod.minutes) + ' min' : '') : '') +
+      li('TOD', S.lastTod && S.lastTod.passed && S.phase != null && S.phase < 5 ? 'passé' : S.lastTod && S.lastTod.distNm != null && S.phase != null && S.phase < 5 ? fmt(S.lastTod.distNm) + ' NM' + (S.lastTod.minutes != null ? ' · ' + Math.round(S.lastTod.minutes) + ' min' : '') : '') +
       li('Carburant à bord', T.fuelKg != null ? t(T.fuelKg) + (fuelGap != null ? ' (' + (fuelGap >= 0 ? '+' : '−') + fmt(Math.abs(fuelGap) / 1000, 1) + ' t / plan)' : '') : '') + '</div>';
     if (fuelGap != null && fuelGap < -1000 && /sans difficulté/.test(tips[0])) tips.shift();
     if (fuelGap != null && fuelGap < -1000) tips.unshift('Carburant sous le plan de ' + fmt(-fuelGap / 1000, 1) + ' t : surveille la consommation et ton dégagement.');

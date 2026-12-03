@@ -126,6 +126,7 @@ async function askMax(q) {
   maxStop();
   if (r.action === 'taxi') {
     maxSays(r.text);
+    if (/carte/.test(AskMax.norm(q)) && !/(depart|arriv|parking|porte|gate|piste)/.test(AskMax.norm(q)) && S.taxi.data && S.taxi.data.ok) r.side = S.taxi.side || r.side; // « réaffiche la carte » : la même
     const atc = !r.park && S.batc && S.batc.kind === r.side && Date.now() - S.batc.at < 40 * 60000 ? S.batc : null;
     const d = await showTaxiMap({ side: r.side, park: r.park, atc });
     if (d) { maxStop(); maxSays(d.ok ? d.say : d.error); }

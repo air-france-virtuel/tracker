@@ -161,13 +161,30 @@ function maxSpeak(text, force) {
   while (maxQueue.length > 2) maxQueue.shift(); // on garde les messages les plus récents
   return runMaxQueue();
 }
+// À voix haute, Max dit la ville plutôt que le code OACI : « GCTS » → « Ténérife », « LFPG » → « Paris Charles de Gaulle »
+// (quand une ville a plusieurs aéroports, le nom de l'aéroport). Le texte affiché garde les codes.
+const SAY_CITY = { Tenerife: 'Ténérife' }; // prononciations corrigées
+const SAY_ICAO = { GCTS: 'Ténérife', LPMA: 'Madère' }; // noms imposés par aéroport (les îles plutôt que la ville)
+function spokenAirports(text) {
+  const aps = (S.gen && S.gen.airports) || {};
+  const byCity = {};
+  for (const a of Object.values(aps)) if (a.city) byCity[a.city] = (byCity[a.city] || 0) + 1;
+  const extra = {};
+  for (const ap of S.plan ? [S.plan.origin, S.plan.destination, S.plan.alternate] : []) if (ap && ap.icao && !aps[ap.icao] && ap.name) extra[ap.icao] = ap.name.toLowerCase().replace(/(^|[\s-])\S/g, (m) => m.toUpperCase());
+  return String(text || '').replace(/\b([A-Z]{4})\b/g, (m) => {
+    if (SAY_ICAO[m]) return SAY_ICAO[m];
+    const a = aps[m];
+    if (a) { const c = a.city && byCity[a.city] === 1 ? a.city : a.name || a.city; return SAY_CITY[c] || String(c).replace(/-/g, ' '); }
+    return extra[m] || m;
+  });
+}
 async function runMaxQueue() {
   if (maxBusy) return true;
   maxBusy = true;
   try {
     while (maxQueue.length) {
       const it = maxQueue.shift();
-      const r = await afv.voiceSpeak(it.text, it.force);
+      const r = await afv.voiceSpeak(spokenAirports(it.text), it.force);
       if (!r || !r.samples || (!it.force && S.maxMuted)) continue;
       await playSamples(r);
     }

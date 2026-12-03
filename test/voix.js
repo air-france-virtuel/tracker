@@ -10,4 +10,5 @@ assert.strictEqual(speakable('vers 15h00 UTC'), 'vers 15 heures UTC');
 assert.strictEqual(speakable('Palier : monte au FL370.'), 'Palier : monte au niveau trois sept zéro.');
 assert.strictEqual(speakable('piste 27L'), 'piste deux sept gauche');
 assert.strictEqual(speakable('METAR de LFMN : CAVOK.'), 'métar de LFMN : CAVOK.');
+assert.strictEqual(speakable('Charge ton plan SimBrief.'), 'Charge ton plan simbrif.');
 console.log('VOIX DE MAX : TOUS LES TESTS PASSENT');

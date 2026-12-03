@@ -124,7 +124,8 @@
       "Max dit « METAR » au lieu de « météo » (« METAR de LFPG : vent du 270… »), prononcé « métar »",
       "Au début du roulage, quand Max annonce le chemin jusqu’à la piste, la carte de roulage s’affiche aussi dans sa fenêtre par-dessus le simulateur (avant, il le disait seulement)",
       "Roulage du contrôle : Max ne dit plus qu’un taxiway « n’est pas sur le plan OpenStreetMap »",
-      "Voix de Max : il dit le nom de la ville au lieu du code de l’aéroport (« Ténérife » pour GCTS, « Madère » pour LPMA, « Nice » pour LFMN, « Paris Charles de Gaulle » ou « Paris Orly » pour Paris). Le texte affiché garde les codes"
+      "Voix de Max : il dit le nom de la ville au lieu du code de l’aéroport (« Ténérife » pour GCTS, « Madère » pour LPMA, « Nice » pour LFMN, « Paris Charles de Gaulle » ou « Paris Orly » pour Paris). Le texte affiché garde les codes",
+      "Voix de Max : il prononce « simbrif » au lieu de « simbriefe »"
     ]
   },
   {

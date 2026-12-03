@@ -68,6 +68,7 @@ console.log('APPROCHES : TOUS LES TESTS PASSENT');
         rec(0, [32.7]);
         rec(1, [5, 0, '', '', 23, 0, 'IMAD', 'LP']);
         rec(5, [10, 32, 5, 0, 'MA05F', 914.4]); rec(5, [4, 90, 23, 0, 'FI23', 0]);
+        rec(10, ['NIRE1B'], 40); rec(12, [5, 0], 41, 40); rec(13, ['NIRET'], 42, 40);
         rec(11, ['GALD1A'], 50); rec(12, [5, 0], 51, 50); rec(13, ['GALDO'], 52, 50);
         rec(11, ['GALD1B'], 60); rec(12, [23, 0], 61, 60);
       } else if (def === 901) rec(19, [109900000, 232.4]);
@@ -84,6 +85,7 @@ console.log('APPROCHES : TOUS LES TESTS PASSENT');
   assert.deepStrictEqual(p.approaches, [{ type: 10, suffix: '', rwy: { r: '05', d: '' }, faf: 'MA05F', fafFt: 3000 }, { type: 4, suffix: 'Z', rwy: { r: '23', d: '' }, faf: 'FI23', fafFt: null }]);
   assert.deepStrictEqual(p.arrivals, [{ name: 'GALD1A', rwys: [{ r: '05', d: '' }], trans: ['GALDO'] }, { name: 'GALD1B', rwys: [{ r: '23', d: '' }], trans: [] }]);
   assert.deepStrictEqual(p.ils, { '23': { freq: 109.9, course: 232.4 } });
+  assert.deepStrictEqual(p.departures, [{ name: 'NIRE1B', rwys: [{ r: '05', d: '' }], trans: ['NIRET'] }]);
   assert.deepStrictEqual(reqs[1].slice(2), ['IMAD', 'LP', 'V']);
   assert.strictEqual(await s.procedures('LPMA'), p); // gardé en mémoire
   assert.strictEqual(reqs.length, 2);
@@ -92,6 +94,28 @@ console.log('APPROCHES : TOUS LES TESTS PASSENT');
   assert.strictEqual(t, 'Piste 23 à LPMA : approche ILS Z conseillée, fréquence 109,90, axe 232. STAR GALD1B. QNH 1017.');
   console.log('APPROCHES (simulateur) : TOUS LES TESTS PASSENT');
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// Départ : SID du plan si elle part de la piste, sinon celle qui sort par un point de la route
+{
+  const pd = { departures: [{ name: 'NIRE1B', rwys: [{ r: '05', d: '' }], trans: [] }, { name: 'NIRE1C', rwys: [{ r: '23', d: '' }], trans: [] }, { name: 'BAXO1C', rwys: [{ r: '23', d: '' }], trans: [] }] };
+  const pl = { sid: 'NIRE1B', route_points: [{ ident: 'LPMA' }, { ident: 'NIRET' }, { ident: 'BAXOD' }] };
+  let d = A.adviseDep({ procs: pd, rwy: '05', metar: 'LPMA 031900Z 05012KT 9999 Q1018', plan: pl });
+  assert.strictEqual(A.phraseDep(d), 'SID NIRE1B (celle de ton plan SimBrief). QNH 1018.');
+  d = A.adviseDep({ procs: pd, rwy: '23', metar: 'LPMA 031900Z 23012KT 9999 Q1018', plan: pl });
+  assert.strictEqual(A.phraseDep(d), 'SID NIRE1C (ton plan SimBrief prévoyait la NIRE1B). QNH 1018.');
+  d = A.adviseDep({ procs: null, rwy: '05', metar: '', plan: pl });
+  assert.strictEqual(A.phraseDep(d), 'SID de ton plan SimBrief : NIRE1B.');
+  const M = require('../renderer/askmax.js');
+  const ctx = { plan: { origin: { icao: 'LPMA', rwy: '05' }, destination: { icao: 'GCTS', rwy: '07' }, sid: 'NIRE1B' }, pistes: { dep: { rwy: '05', source: 'vent', planRwy: '05', icao: 'LPMA' } }, phase: 0 };
+  assert.ok(/SimBrief\. SID de ton plan SimBrief : NIRE1B\.$/.test(M.answer('quelle piste pour décoller ?', ctx).text));
+  ctx.depAdv = { rwy: '05', body: 'SID NIRE1B (celle de ton plan SimBrief). QNH 1018.', adv: { sid: { name: 'NIRE1B' } } };
+  assert.ok(/SimBrief\. SID NIRE1B \(celle de ton plan SimBrief\)\. QNH 1018\.$/.test(M.answer('quelle piste pour décoller ?', ctx).text));
+  assert.strictEqual(M.answer('quelle SID ?', ctx).text, 'Pour la piste 05 : SID NIRE1B (celle de ton plan SimBrief). QNH 1018.');
+  ctx.atcSid = 'NIRE1C';
+  assert.ok(/SID donnée par le contrôle : NIRE1C\./.test(M.answer('quelle piste pour décoller ?', ctx).text));
+  assert.strictEqual(M.answer('quelle SID ?', ctx).text, 'SID donnée par le contrôle : NIRE1C.');
+  console.log('APPROCHES (départ, SID) : TOUS LES TESTS PASSENT');
+}
 
 // Questions à Max
 {

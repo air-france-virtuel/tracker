@@ -939,6 +939,7 @@ app.whenReady().then(() => {
   const batcApply = () => { if (store.settings.batcSync === false) batc.stop(); else batc.start(); };
   batc.on('taxi', (t) => send('batc:taxi', t));
   batc.on('push', (p) => send('batc:push', p));
+  batc.on('clearance', (c) => send('batc:clearance', c)); // SID donnée par le contrôle
   // Transpondeur : dès que BeyondATC donne un code, Max l'affiche (XPNDR_SET), vérifie sur le Fenix et l'annonce
   let squawkDone = '', squawkAt = 0, squawkBusy = false;
   batc.on('squawk', (code) => {
@@ -971,6 +972,14 @@ app.whenReady().then(() => {
     return { adv, text: A.phrase(adv, x.say || x.icao), body: A.phrase(adv, '', { body: true }), sim: !!procs };
   });
   ipcMain.handle('auto:appr', () => auto.armAppr());
+  // Départ : SID qui part de la piste conseillée, QNH réel
+  ipcMain.handle('depart:conseil', async (_e, x) => {
+    x = x || {};
+    const A = require('./approches');
+    let procs = null; try { procs = await sim.procedures(x.icao); } catch (e) { procs = null; }
+    const adv = A.adviseDep({ procs, rwy: x.rwy, metar: x.metar, plan: { sid: x.sid, route_points: x.route_points } });
+    return { adv, body: A.phraseDep(adv), sim: !!procs };
+  });
   ipcMain.handle('copilote:qnh', (_e, q) => { copiloteQnh = Number.isFinite(+q) && +q > 900 && +q < 1100 ? Math.round(+q) : null; return true; });
   approche.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'approche', text: m.text }); });
   auto.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'auto', text: m.text }); });

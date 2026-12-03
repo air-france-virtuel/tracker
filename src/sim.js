@@ -251,7 +251,7 @@ SimLink.prototype.procedures = function (icao) {
   this.procCache = this.procCache || {};
   const c = this.procCache[icao]; if (c && Date.now() - c.at < 6 * 3600000) return Promise.resolve(c.v);
   if (this.procBusy && this.procBusy[icao]) return this.procBusy[icao];
-  const FacilityDataType = { RUNWAY: 1, APPROACH: 5, ARRIVAL: 11, RUNWAY_TRANSITION: 12, ENROUTE_TRANSITION: 13, VOR: 19 }; // types du SDK
+  const FacilityDataType = { RUNWAY: 1, APPROACH: 5, DEPARTURE: 10, ARRIVAL: 11, RUNWAY_TRANSITION: 12, ENROUTE_TRANSITION: 13, VOR: 19 }; // types du SDK
   const { rwyId } = require('./approches');
   try {
     if (this.facH !== h) {
@@ -260,6 +260,7 @@ SimLink.prototype.procedures = function (icao) {
       ['OPEN AIRPORT', 'LATITUDE',
         'OPEN RUNWAY', 'PRIMARY_NUMBER', 'PRIMARY_DESIGNATOR', 'PRIMARY_ILS_ICAO', 'PRIMARY_ILS_REGION', 'SECONDARY_NUMBER', 'SECONDARY_DESIGNATOR', 'SECONDARY_ILS_ICAO', 'SECONDARY_ILS_REGION', 'CLOSE RUNWAY',
         'OPEN APPROACH', 'TYPE', 'SUFFIX', 'RUNWAY_NUMBER', 'RUNWAY_DESIGNATOR', 'FAF_ICAO', 'FAF_ALTITUDE', 'CLOSE APPROACH',
+        'OPEN DEPARTURE', 'NAME', 'OPEN RUNWAY_TRANSITION', 'RUNWAY_NUMBER', 'RUNWAY_DESIGNATOR', 'CLOSE RUNWAY_TRANSITION', 'OPEN ENROUTE_TRANSITION', 'NAME', 'CLOSE ENROUTE_TRANSITION', 'CLOSE DEPARTURE',
         'OPEN ARRIVAL', 'NAME', 'OPEN RUNWAY_TRANSITION', 'RUNWAY_NUMBER', 'RUNWAY_DESIGNATOR', 'CLOSE RUNWAY_TRANSITION', 'OPEN ENROUTE_TRANSITION', 'NAME', 'CLOSE ENROUTE_TRANSITION', 'CLOSE ARRIVAL',
         'CLOSE AIRPORT'].forEach(A);
       ['OPEN VOR', 'FREQUENCY', 'LOCALIZER', 'CLOSE VOR'].forEach((n) => h.addToFacilityDefinition(DEF_ILS, n));
@@ -274,7 +275,7 @@ SimLink.prototype.procedures = function (icao) {
     this.facJobs.set(id, job);
     try { if (type) h.requestFacilityData(def, id, ident, region, type); else h.requestFacilityData(def, id, ident); } catch (e) { clearTimeout(t); this.facJobs.delete(id); resolve(false); }
   });
-  const res = { approaches: [], arrivals: [], ils: {} }, ilsReq = [], arrById = {};
+  const res = { approaches: [], arrivals: [], departures: [], ils: {} }, ilsReq = [], arrById = {}; let lastProc = null;
   const p = ask(DEF_APT, this.reqId, icao, '', null, (r) => {
     const b = r.data;
     if (r.type === FacilityDataType.RUNWAY) {
@@ -287,10 +288,10 @@ SimLink.prototype.procedures = function (icao) {
       const faf = b.readString8().trim(), fafM = b.readFloat32(); // point d'approche finale (FAF) et son altitude, en mètres
       res.approaches.push({ type, suffix: suf > 32 && suf < 127 ? String.fromCharCode(suf).trim() : '', rwy: id ? { r: id.slice(0, 2), d: id.slice(2) } : null,
         faf, fafFt: fafM > 100 && fafM < 6000 ? Math.round(fafM * 3.28084) : null });
-    } else if (r.type === FacilityDataType.ARRIVAL) {
-      const a = { name: b.readString8().trim(), rwys: [], trans: [] }; res.arrivals.push(a); arrById[r.uniqueRequestId] = a;
+    } else if (r.type === FacilityDataType.ARRIVAL || r.type === FacilityDataType.DEPARTURE) {
+      const a = { name: b.readString8().trim(), rwys: [], trans: [] }; (r.type === FacilityDataType.ARRIVAL ? res.arrivals : res.departures).push(a); arrById[r.uniqueRequestId] = a; lastProc = a;
     } else if (r.type === FacilityDataType.RUNWAY_TRANSITION || r.type === FacilityDataType.ENROUTE_TRANSITION) {
-      const a = arrById[r.parentUniqueRequestId] || res.arrivals[res.arrivals.length - 1]; if (!a) return;
+      const a = arrById[r.parentUniqueRequestId] || lastProc; if (!a) return;
       if (r.type === FacilityDataType.ENROUTE_TRANSITION) { const n = b.readString8().trim(); if (n) a.trans.push(n); return; }
       const n = b.readInt32(), d = b.readInt32(), id = rwyId(n, d);
       if (id) a.rwys.push({ r: id.slice(0, 2), d: id.slice(2) }); else if (n >= 1 && n <= 36) a.rwys.push({ r: String(n).padStart(2, '0'), d: '' }); // « 05B » : toutes les 05

@@ -56,28 +56,46 @@ function approachesFor(procs, rwy) {
 }
 
 // STAR qui mène à la piste : celle du plan SimBrief si elle sert la piste, sinon celle dont le point d'entrée est sur la route
-function starFor(procs, rwy, plan) {
-  const arr = ((procs && procs.arrivals) || []).filter((a) => a.name && (!a.rwys.length || a.rwys.some((r) => serves(r, rwy))));
-  if (!arr.length) return null;
-  const planStar = String((plan && plan.star) || '').toUpperCase();
-  const same = arr.find((a) => a.name.toUpperCase() === planStar);
+function starFor(procs, rwy, plan) { return procFor((procs && procs.arrivals) || [], rwy, plan && plan.star, plan, 'last'); }
+// SID qui part de la piste : celle du plan SimBrief si elle part de cette piste, sinon celle dont le point de sortie est sur la route
+function sidFor(procs, rwy, plan) { return procFor((procs && procs.departures) || [], rwy, plan && plan.sid, plan, 'first'); }
+// list : procédures [{ name, rwys, trans }] ; planName : SID / STAR du plan ; pref : point de la route le plus tôt (SID) ou le plus tard (STAR)
+function procFor(list, rwy, planName, plan, pref) {
+  const ok = list.filter((a) => a.name && (!a.rwys.length || a.rwys.some((r) => serves(r, rwy))));
+  if (!ok.length) return null;
+  const want = String(planName || '').toUpperCase();
+  const same = ok.find((a) => a.name.toUpperCase() === want);
   if (same) return { name: same.name, fromPlan: true };
   const pts = ((plan && plan.route_points) || []).map((p) => String(p.ident || '').toUpperCase());
   const root = (n) => String(n).toUpperCase().replace(/\d.*$/, '');
   const where = (a) => {
     let best = -1;
+    const r = root(a.name);
     pts.forEach((id, i) => {
       if (id.length < 3) return;
-      const r = root(a.name);
-      if ((a.trans || []).some((t) => String(t).toUpperCase() === id) || (r.length >= 3 && id.startsWith(r))) best = i;
+      if ((a.trans || []).some((t) => String(t).toUpperCase() === id) || (r.length >= 3 && id.startsWith(r))) { if (pref === 'last' || best < 0) best = i; }
     });
     return best;
   };
-  const scored = arr.map((a) => ({ a, at: where(a), twin: planStar && root(a.name) === root(planStar) }))
+  const scored = ok.map((a) => ({ a, at: where(a), twin: want && root(a.name) === root(want) }))
     .filter((x) => x.at >= 0 || x.twin)
-    .sort((x, y) => (y.twin - x.twin) || (y.at - x.at));
-  if (scored.length) return { name: scored[0].a.name, fromPlan: false };
-  return null;
+    .sort((x, y) => (y.twin - x.twin) || (pref === 'last' ? y.at - x.at : x.at - y.at));
+  return scored.length ? { name: scored[0].a.name, fromPlan: false } : null;
+}
+
+// Conseil pour la piste de départ : SID et QNH
+function adviseDep({ procs, rwy, metar, plan }) {
+  rwy = String(rwy || '').toUpperCase();
+  const wx = wxOf(metar);
+  return { rwy, sid: rwy ? sidFor(procs, rwy, plan) : null, planSid: String((plan && plan.sid) || ''), qnh: wx.qnh, known: !!(procs && procs.departures) };
+}
+function phraseDep(a) {
+  if (!a || !a.rwy) return '';
+  const p = [];
+  if (a.sid) p.push('SID ' + a.sid.name + (a.sid.fromPlan ? ' (celle de ton plan SimBrief)' : a.planSid ? ' (ton plan SimBrief prévoyait la ' + a.planSid + ')' : '') + '.');
+  else if (a.planSid) p.push('SID de ton plan SimBrief : ' + a.planSid + '.');
+  if (a.qnh) p.push('QNH ' + a.qnh + '.');
+  return p.join(' ');
 }
 
 // Conseil complet pour la piste d'arrivée
@@ -119,4 +137,4 @@ function phrase(a, icao, opts) {
   return body ? t : (p.length === 1 ? '' : t);
 }
 
-module.exports = { advise, phrase, wxOf, approachesFor, starFor, rwyId, serves, TYPE };
+module.exports = { advise, phrase, adviseDep, phraseDep, sidFor, wxOf, approachesFor, starFor, rwyId, serves, TYPE };

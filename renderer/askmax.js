@@ -105,7 +105,7 @@
       return parts.length ? 'D’après les NOTAM ' + (live ? 'en vigueur' : 'du dossier SimBrief') + ', ' + parts.join(' ; ') + '.' : 'Je n’ai reçu aucun NOTAM.'; } },
     { id: 'approche', k: /\b(ils|rnav|rnp|vor|loc)\b|(type|quel(le)?s?|genre|sorte)( d)? ?approches?|approches? (conseill|a faire|a prendre|prevue|faire|prendre)|quelle? approche/, a: (c) => approcheAnswer(c) },
     { id: 'piste', k: /\b(piste|runway|rwy)/, a: (c) => pisteAnswer(c) },
-    { id: 'sid', k: /\bsid\b/, a: (c) => c.plan && c.plan.sid ? 'SID prévue : ' + c.plan.sid + ', ' + rwy(c.plan.origin) + '.' : 'Pas de SID dans le plan.' },
+    { id: 'sid', k: /\bsid\b/, a: (c) => c.atcSid ? 'SID donnée par le contrôle : ' + c.atcSid + '.' : c.depAdv && c.depAdv.adv && c.depAdv.adv.sid ? 'Pour la piste ' + c.depAdv.rwy + ' : ' + c.depAdv.body : c.plan && c.plan.sid ? 'SID prévue : ' + c.plan.sid + ', ' + rwy(c.plan.origin) + '.' : 'Pas de SID dans le plan.' },
     { id: 'star', k: /\bstar\b|arrivee standard/, a: (c) => c.arrAdv && c.arrAdv.adv && c.arrAdv.adv.star ? 'STAR conseillée pour la piste ' + c.arrAdv.rwy + ' : ' + c.arrAdv.adv.star.name + (c.arrAdv.adv.star.fromPlan ? ', celle de ton plan SimBrief.' : '. Ton plan SimBrief prévoyait la ' + (c.plan && c.plan.star || '?') + '.') : c.plan && c.plan.star ? 'STAR prévue : ' + c.plan.star + ', ' + rwy(c.plan.destination) + '.' : 'Pas de STAR dans le plan.' },
     { id: 'degagement', k: /\b(degagement|alternate|altn|deroutement)/, a: (c) => c.plan && c.plan.alternate && c.plan.alternate.icao ? 'Dégagement prévu : ' + c.plan.alternate.icao + (c.plan.alternate.name ? ', ' + c.plan.alternate.name : '') + (c.plan.alternate.rwy ? ', piste ' + c.plan.alternate.rwy : '') + '.' : 'Pas de dégagement dans le plan.' },
     { id: 'point', k: /\b(prochain point|waypoint|prochain fix|point suivant|balise)/, a: (c) => c.ops && c.ops.next ? 'Prochain point : ' + c.ops.next.ident + (c.ops.next.cum != null && c.ops.along != null ? ', dans ' + fmt(Math.max(0, c.ops.next.cum - c.ops.along)) + ' nautiques' : '') + '.' : 'Je n’ai pas le prochain point sans plan SimBrief.' },
@@ -198,6 +198,13 @@
     if (!c.plan) return 'Pour te conseiller une approche, charge d’abord ton plan SimBrief.';
     return 'Je n’ai pas encore les approches de ' + c.plan.destination.icao + ' : il me faut le simulateur lancé. ' + (c.plan.star ? 'Ton plan SimBrief prévoit la STAR ' + c.plan.star + '.' : '');
   }
+  // Départ : SID et QNH (calculés par le tracker), sinon la SID du plan SimBrief
+  function depExtra(c, r) {
+    const A = c.depAdv;
+    if (c.atcSid) return ' SID donnée par le contrôle : ' + c.atcSid + '.' + (A && A.adv && A.adv.qnh ? ' QNH ' + A.adv.qnh + '.' : '');
+    if (A && A.rwy === String(r || '').toUpperCase() && A.body) return ' ' + A.body;
+    return c.plan && c.plan.sid && c.plan.origin && String(c.plan.origin.rwy || '').toUpperCase() === String(r || '').toUpperCase() ? ' SID de ton plan SimBrief : ' + c.plan.sid + '.' : '';
+  }
   function pisteAnswer(c) {
     const side = pisteSide(c);
     const ap = c.plan ? (side === 'dep' ? c.plan.origin : c.plan.destination) : null;
@@ -212,11 +219,12 @@
       else if (d.differs) s += ' Ton plan prévoit la ' + d.planRwy + ', parallèle : vérifie avec l’ATIS.';
       else if (d.planRwy && d.planRwy === d.rwy) s += ' C’est aussi celle de ton plan SimBrief.';
       if (side === 'arr' && c.arrAdv && c.arrAdv.rwy === String(d.rwy).toUpperCase() && c.arrAdv.body) s += ' ' + c.arrAdv.body;
+      else if (side === 'dep') s += depExtra(c, d.rwy);
       return s;
     }
     if (d && d.say) return d.say;
     if (!c.plan) return 'Pour te conseiller une piste, charge d’abord ton plan SimBrief.';
-    return ap && ap.rwy ? 'Je n’ai pas encore les pistes en service à ' + ap.icao + '. Ton plan SimBrief prévoit la piste ' + ap.rwy + ' ' + verb + ap.icao + '.' : 'Je n’ai pas la piste ' + (side === 'dep' ? 'de départ' : 'd’arrivée') + ' : ni pistes en service, ni piste dans le plan SimBrief.';
+    return ap && ap.rwy ? 'Je n’ai pas encore les pistes en service à ' + ap.icao + '. Ton plan SimBrief prévoit la piste ' + ap.rwy + ' ' + verb + ap.icao + '.' + (side === 'dep' ? depExtra(c, ap.rwy) : '') : 'Je n’ai pas la piste ' + (side === 'dep' ? 'de départ' : 'd’arrivée') + ' : ni pistes en service, ni piste dans le plan SimBrief.';
   }
   function answer(question, ctx) {
     const q = norm(question).trim();

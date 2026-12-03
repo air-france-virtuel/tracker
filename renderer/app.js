@@ -122,7 +122,7 @@ async function askMax(q) {
   let vol = null; try { const nx = nextDayLeg(); vol = nx && nx.f; } catch (e) { vol = null; }
   if (/(ferme|clsd|closed|notam|travaux)/.test(AskMax.norm(q)) && S.plan) { try { await loadClosed(S.plan); } catch (e) { /* rien */ } }
   if (S.plan && /(qnh|calage|altimetre|pression|meteo|metar|vent|temperature|pluie|nuage|orage|temps qu|ciel|piste)/.test(AskMax.norm(q))) { try { await Promise.race([refreshBriefWx(S.plan, false), new Promise((r2) => setTimeout(r2, 6000))]); } catch (e) { /* météo du dossier */ } }
-  const r = AskMax.answer(q, { vol, arrAdv: arrAdvice(), arrChoice: arrChoice(), closed: S.closed && S.plan && S.closed.key === planKey(S.plan) ? S.closed : null, pistes: S.pistes, t: S.lastT, plan: livePlan(), route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
+  const r = AskMax.answer(q, { vol, atcSid: atcSid(), depAdv: depAdvice(), arrAdv: arrAdvice(), arrChoice: arrChoice(), closed: S.closed && S.plan && S.closed.key === planKey(S.plan) ? S.closed : null, pistes: S.pistes, t: S.lastT, plan: livePlan(), route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
   S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text: 'Toi : ' + q }]).slice(-4);
   maxStop();
   if (r.action === 'taxi') {
@@ -265,11 +265,37 @@ async function refreshArrAdvice(force) {
   } catch (e) { /* pas de réponse : on garde l'ancien conseil */ }
   return S.arrAdv;
 }
+// Départ : SID depuis la piste conseillée (ou celle du plan) et QNH réel
+S.depAdv = null;
+function depRunway() { const pl = S.plan; if (!pl) return ''; const PS = S.pistes && S.pistes.for === planKey(pl) ? S.pistes : null; return ((PS && PS.dep && PS.dep.rwy) || pl.origin.rwy || '').toUpperCase(); }
+async function refreshDepAdvice(force) {
+  const pl = S.plan; if (!pl || !pl.origin || pl.demo) return null;
+  const key = planKey(pl), rwy = depRunway(), metar = livePlan().metarDep || '';
+  if (!rwy) return null;
+  const A = S.depAdv;
+  if (!force && A && A.key === key && A.rwy === rwy && A.metar === metar && (A.sim || Date.now() - A.at < 60000)) return A;
+  try {
+    const r = await afv.departConseil({ icao: pl.origin.icao, rwy, metar, sid: pl.sid, route_points: (pl.route_points || []).map((p) => ({ ident: p.ident })) });
+    if (planKey(S.plan) !== key) return null;
+    S.depAdv = Object.assign({ key, rwy, metar, at: Date.now() }, r);
+  } catch (e) { /* pas de réponse */ }
+  return S.depAdv;
+}
+function depAdvice() { const A = S.depAdv; return A && S.plan && A.key === planKey(S.plan) && A.rwy === depRunway() ? A : null; }
+// SID donnée par BeyondATC dans la clairance : elle passe avant celle du plan
+S.atcSid = null;
+afv.on('batc:clearance', (c) => {
+  if (!c || !c.sid || !S.plan || S.flight && S.phase != null && S.phase > 2) return;
+  const first = !S.atcSid || S.atcSid.sid !== c.sid || S.atcSid.key !== planKey(S.plan);
+  S.atcSid = { key: planKey(S.plan), sid: c.sid };
+  if (first && S.plan.sid && S.plan.sid.toUpperCase() !== c.sid) { const t = 'Le contrôle te donne la SID ' + c.sid + ', ton plan SimBrief prévoyait la ' + S.plan.sid + ' : change-la au MCDU.'; addAlert('SID', t); maxSays(t); }
+});
+function atcSid() { return S.atcSid && S.plan && S.atcSid.key === planKey(S.plan) ? S.atcSid.sid : ''; }
 function arrAdvice() { const A = S.arrAdv; return A && S.plan && A.key === planKey(S.plan) && A.rwy === arrRunway() ? A : null; }
 setInterval(() => {
   if (!S.plan || S.plan.demo) return;
   refreshBriefWx(S.plan, false);
-  refreshArrAdvice(false);
+  refreshArrAdvice(false); if (!S.flight || (S.phase != null && S.phase <= 2)) refreshDepAdvice(false);
   if (S.flight) { refreshAutobrake(); const q = /\bQ(\d{4})\b/.exec(livePlan().metarArr || ''); afv.copiloteQnh(q ? +q[1] : null); } // QNH réel de l'arrivée pour le copilote
 }, 30000);
 // Piste d'arrivée choisie par le pilote (entre celle en service et celle du plan SimBrief)

@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('afv', {
   autoAppr: () => ipcRenderer.invoke('auto:appr'),
   autobrakeAdvice: (a) => ipcRenderer.invoke('approche:advice', a),
   approcheConseil: (a) => ipcRenderer.invoke('approche:conseil', a),
+  departConseil: (a) => ipcRenderer.invoke('depart:conseil', a),
   notamsClosed: (plan) => ipcRenderer.invoke('notams:closed', plan),
   openFolder: (w) => ipcRenderer.invoke('folder:open', w),
   getUpdate: () => ipcRenderer.invoke('update:get'),
@@ -113,7 +114,7 @@ contextBridge.exposeInMainWorld('afv', {
   trayStatus: (st) => ipcRenderer.send('tray:status', st),
   fileUrl: (p) => pathToFileURL(p).href,
   on: (ch, fn) => {
-    const ok = ['sim:status', 'flight:tick', 'flight:event', 'flight:report', 'fleet:changed', 'update:status', 'voice:status', 'ecoute:status', 'career:changed', 'infos:changed', 'compact:state', 'compact:data', 'planning:changed', 'tray:go', 'settings:changed', 'chat:status', 'live:list', 'max:data', 'max:action', 'max:state', 'chat:history', 'chat:message', 'chat:removed', 'livrees:job', 'ua:status', 'ach:new', 'gen:changed', 'batc:taxi', 'auto:say', 'flight:paused', 'batc:push', 'scenes:changed', 'gsx:event', 'auto:askAppr'];
+    const ok = ['sim:status', 'flight:tick', 'flight:event', 'flight:report', 'fleet:changed', 'update:status', 'voice:status', 'ecoute:status', 'career:changed', 'infos:changed', 'compact:state', 'compact:data', 'planning:changed', 'tray:go', 'settings:changed', 'chat:status', 'live:list', 'max:data', 'max:action', 'max:state', 'chat:history', 'chat:message', 'chat:removed', 'livrees:job', 'ua:status', 'ach:new', 'gen:changed', 'batc:taxi', 'auto:say', 'flight:paused', 'batc:push', 'scenes:changed', 'gsx:event', 'auto:askAppr', 'batc:clearance'];
     if (ok.includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d));
   }
 });

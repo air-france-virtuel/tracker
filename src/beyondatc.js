@@ -66,6 +66,16 @@ function parseSquawk(line) {
   return code;
 }
 
+// Clairance de départ du contrôle (« LFV 2211, cleared to GCTS via NIRE1B departure, … ») → SID, sinon null.
+// Le collationnement (« Cleared to GCTS via NIRE1B, … ») compte aussi : c'est la même SID.
+function parseClearance(line) {
+  const m = /^\[Instruction\]\s*(.+)$/.exec(String(line || '').trim());
+  if (!m || !/\bcleared to\b/i.test(m[1])) return null;
+  const v = /\bvia\s+(?:the\s+)?([A-Z]{2,5}\s?\d[A-Z]?)\b(?:\s+(?:departure|dep)\b)?/i.exec(m[1]);
+  if (!v || /^(radar|vectors?|flight)/i.test(v[1])) return null;
+  return { sid: v[1].replace(/\s/g, '').toUpperCase() };
+}
+
 // Dernière instruction de roulage d'un texte (journal entier ou morceau)
 function lastTaxi(text) {
   let last = null;
@@ -98,11 +108,11 @@ class BeyondAtc extends EventEmitter {
     const lines = (this.rest + chunk).split(/\r?\n/);
     this.rest = lines.pop();
     for (const l of lines) {
-      if (/^\[Instruction\]/.test(l)) { this.emit('line', l.trim()); const pu = parsePush(l); if (pu) this.emit('push', pu); const sq = parseSquawk(l); if (sq) this.emit('squawk', sq); }
+      if (/^\[Instruction\]/.test(l)) { this.emit('line', l.trim()); const pu = parsePush(l); if (pu) this.emit('push', pu); const sq = parseSquawk(l); if (sq) this.emit('squawk', sq); const cl = parseClearance(l); if (cl) this.emit('clearance', cl); }
       const t = parseLine(l);
       if (t) { t.at = Date.now(); this.last = t; this.emit('taxi', t); }
     }
   }
 }
 
-module.exports = { BeyondAtc, parseLine, parsePush, parseSquawk, lastTaxi, LOG };
+module.exports = { BeyondAtc, parseLine, parsePush, parseSquawk, parseClearance, lastTaxi, LOG };

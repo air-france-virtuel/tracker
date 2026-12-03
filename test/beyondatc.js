@@ -53,4 +53,8 @@ assert.strictEqual(B.parseSquawk('[Instruction] LFV 2211, squawk ident.'), null)
 assert.strictEqual(B.parseSquawk('[Instruction] LFV 2211, squawk 7700.'), null);
 assert.strictEqual(B.parseSquawk('[Instruction] LFV 2211, squawk 4589.'), null);
 assert.strictEqual(B.parseSquawk('squawk 4521'), null);
+// SID de la clairance
+assert.deepStrictEqual(B.parseClearance('[Instruction] LFV 2211, cleared to GCTS via NIRE1B departure, climb initially 6000 feet, squawk 4521.'), { sid: 'NIRE1B' });
+assert.deepStrictEqual(B.parseClearance('[Instruction] Cleared to GCTS via NIRE 1B, LFV 2211.'), { sid: 'NIRE1B' });
+assert.strictEqual(B.parseClearance('[Instruction] LFV 2211, cleared to GCTS via radar vectors.'), null);
 console.log('BEYONDATC : TOUS LES TESTS PASSENT');

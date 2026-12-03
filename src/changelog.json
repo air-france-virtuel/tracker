@@ -131,7 +131,8 @@
       "Planning du jour : une fois le plan du vol chargé, le suivi démarre tout seul dès que ton avion est posé à l’aéroport de départ dans MSFS, même si tu étais déjà à la porte et sans cliquer sur « Aller au tracker » (avant, il fallait cliquer)",
       "Copilote Max : les signes ceinture ne s’allument plus dès le démarrage de l’avion. Il attend la fin du plein, soit GSX qui a fini le ravitaillement, soit le carburant prévu par SimBrief à bord, ou au plus tard le démarrage des moteurs",
       "Copilote Max : il dit « J’ai allumé les ceintures pour les passagers » (et « J’ai éteint… », « J’ai rallumé… ») au lieu de « Signes ceinture allumés »",
-      "Max : quand tu demandes « QNH ? », « vent ? » ou « METAR ? » sans préciser, il te donne ceux du départ tant que tu es au sol avant le décollage, puis ceux de l’arrivée en vol (avant, toujours l’arrivée)"
+      "Max : quand tu demandes « QNH ? », « vent ? » ou « METAR ? » sans préciser, il te donne ceux du départ tant que tu es au sol avant le décollage, puis ceux de l’arrivée en vol (avant, toujours l’arrivée)",
+      "Max : l’altitude de croisière est dite seulement en niveau de vol (« FL320 »), sans « soit 32 000 pieds »"
     ]
   },
   {

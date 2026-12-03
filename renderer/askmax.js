@@ -77,7 +77,7 @@
     { id: 'vario', k: /\b(vario|vertical|taux de (montee|descente)|vs|ft ?\/ ?min|pieds par minute)\b/, a: (c) => c.t ? (Math.abs(c.t.vs) < 200 ? 'On est en palier.' : (c.t.vs > 0 ? 'On monte à ' : 'On descend à ') + fmt(Math.abs(Math.round(c.t.vs / 50) * 50)) + ' pieds par minute.') : 'Je n’ai pas encore les données de l’avion.' },
     { id: 'croisiere', k: /\b(croisiere|cruise|on monte jusqu|jusqu a quel(le)? (altitude|niveau)|niveau (final|prevu|de vol prevu)|altitude (finale|prevue|max)|on croise|fl (de|prevu)|(altitude|niveau) on va)/, a: (c) => {
       if (!c.plan || !c.plan.cruiseAlt) return 'Je n’ai pas d’altitude de croisière : charge ton plan SimBrief.';
-      let s = 'Altitude de croisière prévue : ' + fl(c.plan.cruiseAlt) + ', soit ' + fmt(Math.round(c.plan.cruiseAlt / 100) * 100) + ' pieds';
+      let s = 'Altitude de croisière prévue : ' + fl(c.plan.cruiseAlt);
       if (c.plan.steps && c.plan.steps.length) s += ', puis ' + c.plan.steps.map((x) => fl(x.alt) + ' à ' + x.ident).join(', ');
       s += '.';
       if (c.t && c.phase != null && c.phase >= 3) s += ' On est à ' + alt(c.t.alt) + (c.t.vs > 300 ? ', en montée' : c.t.vs < -300 ? ', en descente' : '') + '.';

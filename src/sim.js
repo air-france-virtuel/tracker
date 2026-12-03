@@ -40,8 +40,8 @@ const FENIX = ['L:N_FCU_ALTITUDE', 'L:I_FCU_ALTITUDE_MANAGED', 'L:E_FCU_ALTITUDE
   'L:S_XPDR_MODE', 'L:S_XPDR_OPERATION', 'L:S_OH_ELEC_APU_MASTER', 'L:I_OH_ELEC_APU_START_U', 'L:S_OH_PNEUMATIC_APU_BLEED', 'L:I_MIP_AUTOBRAKE_MAX_L',
   'L:I_FCU_EFIS1_QNH', 'L:I_FCU_EFIS2_QNH', 'L:S_FCU_EFIS1_BARO_STD', 'L:S_FCU_EFIS2_BARO_STD', 'L:E_FCU_EFIS1_BARO', 'L:E_FCU_EFIS2_BARO',
   'L:N_FCU_EFIS1_BARO_HPA', 'L:N_FCU_EFIS2_BARO_HPA', 'L:S_FCU_EFIS1_BARO_MODE',
-  // GSX : état du ravitaillement (5 en cours, 6 terminé)
-  'L:FSDT_GSX_REFUELING_STATE'];
+  // GSX : état des services (4 demandé, 5 en cours, 6 terminé), passagers, passerelle (voir gsx.js)
+  ...require('./gsx').VARS.map((n) => 'L:' + n)];
 // commandes que Max peut actionner (une définition chacune) : positions écrites telles quelles, ou compteurs (boutons tournés / tirés)
 const FENIX_WRITE = {};
 ['E_FCU_ALTITUDE', 'S_FCU_ALTITUDE', 'S_FC_FLAPS', 'S_MIP_GEAR', 'A_FC_SPEEDBRAKE', 'S_OH_EXT_LT_LANDING_L', 'S_OH_EXT_LT_LANDING_R', 'S_MIP_AUTOBRAKE_LO', 'S_MIP_AUTOBRAKE_MED',
@@ -200,6 +200,15 @@ SimLink.prototype.fenix = function () {
     tcas: Math.round(g('S_XPDR_MODE')), xpdr: Math.round(g('S_XPDR_OPERATION')), apuMaster: on('S_OH_ELEC_APU_MASTER'), apuAvail: on('I_OH_ELEC_APU_START_U'), apuBleed: on('S_OH_PNEUMATIC_APU_BLEED'),
     baroStd: !on('I_FCU_EFIS1_QNH') && !on('I_FCU_EFIS2_QNH'), baroQnh: on('I_FCU_EFIS1_QNH') && on('I_FCU_EFIS2_QNH'), baroHpa: on('S_FCU_EFIS1_BARO_MODE'),
     qnh1: Math.round(g('N_FCU_EFIS1_BARO_HPA')), qnh2: Math.round(g('N_FCU_EFIS2_BARO_HPA')), fuelKg: d.fuelKg, gsxRefuel: Math.round(g('FSDT_GSX_REFUELING_STATE') || 0) };
+};
+// État de GSX (n'importe quel avion), null si GSX ne tourne pas ou données trop vieilles
+SimLink.prototype.gsx = function () {
+  const x = this.fx; if (!x || Date.now() - x.at > 4000) return null;
+  const g = (n) => Math.round(x.v[FENIX.indexOf('L:FSDT_GSX_' + n)] || 0);
+  const o = { boarding: g('BOARDING_STATE'), deboarding: g('DEBOARDING_STATE'), refuel: g('REFUELING_STATE'), catering: g('CATERING_STATE'), departure: g('DEPARTURE_STATE'),
+    pushStatus: g('PUSHBACK_STATUS'), paxTarget: g('NUMPASSENGERS'), paxBoarded: g('NUMPASSENGERS_BOARDING_TOTAL'), paxDeboarded: g('NUMPASSENGERS_DEBOARDING_TOTAL'), jetway: g('JETWAY'), stairs: g('STAIRS') };
+  const on = g('COUATL_STARTED') > 0 || [o.boarding, o.deboarding, o.refuel, o.catering, o.departure].some((v) => v > 0);
+  return on ? o : null;
 };
 // Un cran (ou plusieurs) sur un bouton du FCU : nouvelle valeur = dernière valeur lue + delta
 SimLink.prototype.step = function (name, delta) {

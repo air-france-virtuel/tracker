@@ -722,6 +722,12 @@ afv.on('scenes:changed', (d) => {
   if (parts.length) { maxSays(parts.join(' ')); addAlert('Scènes', parts.join(' ')); }
   scenesInfo();
 });
+// GSX : Max annonce l'embarquement, le plein, le catering, le repoussage et le débarquement
+afv.on('gsx:event', (e) => {
+  if (!e || !e.text) return;
+  if (e.quiet) { addAlert('GSX', e.text); return; }
+  maxSays(e.text);
+});
 // Simulateur fermé ou revenu au menu pendant le vol : vol en pause, Max demande s'il faut l'arrêter
 S.paused = false;
 afv.on('flight:paused', (d) => {
@@ -974,7 +980,7 @@ function ponctBox(p) {
 function showReport(r) {
   const h = (m) => (m == null ? '—' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'));
   $('reportBody').innerHTML = '<div class="muted">' + esc(r.callsign || '') + ' ' + esc(r.from) + ' → ' + esc(r.to) + (r.aircraft ? ' · ' + esc(r.aircraft) : '') + '</div><div class="rep">' +
-    [['Temps bloc', h(r.blockMinutes)], ['Temps de vol', h(r.flightMinutes)], ['Distance', fmt(r.distanceNm) + ' NM'], ['Carburant utilisé', r.fuelUsedKg == null ? '—' : fmt(r.fuelUsedKg) + ' kg'], ['Atterrissage', r.landingRate == null ? '—' : r.landingRate + ' ft/min'], ['Altitude max', 'FL' + Math.round(r.maxAlt / 100)]]
+    [['Temps bloc', h(r.blockMinutes)], ['Temps de vol', h(r.flightMinutes)], ['Distance', fmt(r.distanceNm) + ' NM'], ['Carburant utilisé', r.fuelUsedKg == null ? '—' : fmt(r.fuelUsedKg) + ' kg'], ['Atterrissage', r.landingRate == null ? '—' : r.landingRate + ' ft/min'], ['Altitude max', 'FL' + Math.round(r.maxAlt / 100)]].concat(r.gsx ? [['Passagers (GSX)', r.gsx.pax != null ? String(r.gsx.pax) : '—'], ['Embarquement', r.gsx.boardingMin != null ? r.gsx.boardingMin + ' min' : '—']].concat(r.gsx.refuelMin != null ? [['Plein', r.gsx.refuelMin + ' min']] : []) : [])
       .map(([k, v]) => '<div><div class="k">' + k + '</div><div class="v">' + v + '</div></div>').join('') + '</div>' + ponctBox(r.ponctualite) + missionResult(r.mission) + '<p class="muted small">Rapport enregistré dans « Mes vols ».</p>';
   $('reportModal').hidden = false;
 }

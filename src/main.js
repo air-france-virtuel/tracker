@@ -47,12 +47,15 @@ const approche = new Approche(sim);
 // Copilote complet (Fenix A320) : gestes du pilote qui ne vole pas, du départ à la porte
 const { Copilote } = require('./copilote');
 const copilote = new Copilote(sim);
-let copiloteQnh = null, copiloteLineup = false; // QNH réel à l'arrivée (envoyé par le tracker), alignement autorisé par BeyondATC
+let copiloteQnh = null, copiloteLineup = false;
+// GSX (n'importe quel avion) : étapes annoncées par Max, durées et passagers dans le rapport
+const { GsxWatch } = require('./gsx');
+const gsxWatch = new GsxWatch(); // QNH réel à l'arrivée (envoyé par le tracker), alignement autorisé par BeyondATC
 function copiloteTick() {
   if (!sim.fenix()) return;
   const ph = flight && flight.mode !== 'demo' ? flight.engine.phase : (copilote.phase >= 7 ? 8 : null); // après la fin du vol : gestes de la porte
   const p = flight && flight.plan;
-  try { copilote.tick({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup, planFuel: p && p.fuelPlanKg }); } catch (err) { console.error('copilote :', err); }
+  try { copilote.tick({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup, planFuel: p && p.fuelPlanKg, gsxPush: gsxWatch.pushing(sim.gsx()) }); } catch (err) { console.error('copilote :', err); }
 }
 
 // ---------- sauvegarde locale (dossier de l'utilisateur) ----------
@@ -177,6 +180,8 @@ function handleTelemetry(t) {
   lastTelemetry = Date.now();
   if (flight && flight.mode !== 'demo') { const fx = sim.fenix(); if (fx && fx.parkBrake) t.parkBrake = true; } // frein de parking du Fenix
   if (flightPaused) setPaused(false);
+  const gx = sim.gsx();
+  if (gx && !(flight && flight.mode === 'demo')) for (const e of gsxWatch.update(gx)) { send('gsx:event', e); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'gsx', text: e.text }); }
   copiloteTick();
   if (!flight) {
     const now = Date.now();
@@ -287,6 +292,7 @@ function finishFlight() {
   // vol choisi dans le générateur du Planning du jour : il compte pour la ponctualité, puis il est marqué fait
   const g = store.genFlight && !store.genFlight.doneAt && store.genFlight.from === rep.from && store.genFlight.to === rep.to ? store.genFlight : null;
   if (g && !rep.flightNumber) rep.flightNumber = g.number;
+  { const gs = gsxWatch.stats; if (Object.values(gs).some((v) => v != null)) rep.gsx = Object.assign({}, gs); gsxWatch.next(); }
   try { rep.ponctualite = ponct.check(rep, (g ? [{ number: g.number, from: g.from, to: g.to, dep: g.dep, block: g.block }] : []).concat(companyProgram)); } catch (e) { rep.ponctualite = null; }
   if (g) {
     store.genFlight = Object.assign({}, g, { doneAt: Date.now() });

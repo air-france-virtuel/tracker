@@ -39,7 +39,9 @@ const FENIX = ['L:N_FCU_ALTITUDE', 'L:I_FCU_ALTITUDE_MANAGED', 'L:E_FCU_ALTITUDE
   'L:S_OH_SIGNS', 'L:S_OH_EXT_LT_BEACON', 'L:S_OH_EXT_LT_STROBE', 'L:S_OH_EXT_LT_NOSE', 'L:S_OH_EXT_LT_RWY_TURNOFF',
   'L:S_XPDR_MODE', 'L:S_XPDR_OPERATION', 'L:S_OH_ELEC_APU_MASTER', 'L:I_OH_ELEC_APU_START_U', 'L:S_OH_PNEUMATIC_APU_BLEED', 'L:I_MIP_AUTOBRAKE_MAX_L',
   'L:I_FCU_EFIS1_QNH', 'L:I_FCU_EFIS2_QNH', 'L:S_FCU_EFIS1_BARO_STD', 'L:S_FCU_EFIS2_BARO_STD', 'L:E_FCU_EFIS1_BARO', 'L:E_FCU_EFIS2_BARO',
-  'L:N_FCU_EFIS1_BARO_HPA', 'L:N_FCU_EFIS2_BARO_HPA', 'L:S_FCU_EFIS1_BARO_MODE'];
+  'L:N_FCU_EFIS1_BARO_HPA', 'L:N_FCU_EFIS2_BARO_HPA', 'L:S_FCU_EFIS1_BARO_MODE',
+  // GSX : état du ravitaillement (5 en cours, 6 terminé)
+  'L:FSDT_GSX_REFUELING_STATE'];
 // commandes que Max peut actionner (une définition chacune) : positions écrites telles quelles, ou compteurs (boutons tournés / tirés)
 const FENIX_WRITE = {};
 ['E_FCU_ALTITUDE', 'S_FCU_ALTITUDE', 'S_FC_FLAPS', 'S_MIP_GEAR', 'A_FC_SPEEDBRAKE', 'S_OH_EXT_LT_LANDING_L', 'S_OH_EXT_LT_LANDING_R', 'S_MIP_AUTOBRAKE_LO', 'S_MIP_AUTOBRAKE_MED',
@@ -145,7 +147,7 @@ class SimLink extends EventEmitter {
           try { title = d.readString256(); this.title = title; } catch (e) { title = this.title; } // nom de l'avion tronqué : on garde le précédent
         } catch (e) { return; }
         if (v.some((x) => typeof x !== 'number' || Number.isNaN(x))) return;
-        this.lastData = { alt: v[2] + (this.altCorr || 0), vs: v[6], ias: v[4], agl: v[3], gs: v[5], lat: v[0], lon: v[1], onGround: v[8] > 0.5, engOn: v[10] > 0.5 || v[11] > 0.5, engBoth: v[10] > 0.5 && v[11] > 0.5, at: Date.now() };
+        this.lastData = { fuelKg: v[9] * 0.4536, alt: v[2] + (this.altCorr || 0), vs: v[6], ias: v[4], agl: v[3], gs: v[5], lat: v[0], lon: v[1], onGround: v[8] > 0.5, engOn: v[10] > 0.5 || v[11] > 0.5, engBoth: v[10] > 0.5 && v[11] > 0.5, at: Date.now() };
         if (!this.fenixOn) this.watchFenix(); // le nom de l'avion n'est pas toujours donné par MSFS 2024 : on lit le FCU dans tous les cas
         this.emit('data', {
           lat: v[0], lon: v[1], alt: v[2] + (this.altCorr || 0), altTrue: v[2], agl: v[3], ias: v[4], gs: v[5], vs: v[6], hdg: v[7],
@@ -197,7 +199,7 @@ SimLink.prototype.fenix = function () {
     seatbelts: on('S_OH_SIGNS'), beacon: on('S_OH_EXT_LT_BEACON'), strobe: Math.round(g('S_OH_EXT_LT_STROBE')), nose: Math.round(g('S_OH_EXT_LT_NOSE')), turnoff: on('S_OH_EXT_LT_RWY_TURNOFF'),
     tcas: Math.round(g('S_XPDR_MODE')), xpdr: Math.round(g('S_XPDR_OPERATION')), apuMaster: on('S_OH_ELEC_APU_MASTER'), apuAvail: on('I_OH_ELEC_APU_START_U'), apuBleed: on('S_OH_PNEUMATIC_APU_BLEED'),
     baroStd: !on('I_FCU_EFIS1_QNH') && !on('I_FCU_EFIS2_QNH'), baroQnh: on('I_FCU_EFIS1_QNH') && on('I_FCU_EFIS2_QNH'), baroHpa: on('S_FCU_EFIS1_BARO_MODE'),
-    qnh1: Math.round(g('N_FCU_EFIS1_BARO_HPA')), qnh2: Math.round(g('N_FCU_EFIS2_BARO_HPA')) };
+    qnh1: Math.round(g('N_FCU_EFIS1_BARO_HPA')), qnh2: Math.round(g('N_FCU_EFIS2_BARO_HPA')), fuelKg: d.fuelKg, gsxRefuel: Math.round(g('FSDT_GSX_REFUELING_STATE') || 0) };
 };
 // Un cran (ou plusieurs) sur un bouton du FCU : nouvelle valeur = dernière valeur lue + delta
 SimLink.prototype.step = function (name, delta) {

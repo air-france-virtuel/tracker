@@ -6,7 +6,7 @@ const { Copilote } = require('../src/copilote');
 function fake() {
   const st = { alt: 0, agl: 0, vs: 0, gs: 0, ias: 0, onGround: true, engOn: false, engBoth: false, parkBrake: true,
     flaps: 0, gearDown: true, spoilersArmed: false, landingLights: false, landingOff: true, autobrake: '', seatbelts: false, beacon: false, strobe: 1, nose: 0, turnoff: false,
-    tcas: 0, xpdr: 0, apuMaster: true, apuAvail: true, apuBleed: true, baroStd: false, baroQnh: true, baroHpa: true, qnh1: 1018, qnh2: 1018, std1: 5, std2: 5, acts: [] };
+    tcas: 0, xpdr: 0, fuelKg: 7600, gsxRefuel: 6, apuMaster: true, apuAvail: true, apuBleed: true, baroStd: false, baroQnh: true, baroHpa: true, qnh1: 1018, qnh2: 1018, std1: 5, std2: 5, acts: [] };
   return {
     st,
     fenix: () => Object.assign({}, st),
@@ -50,7 +50,7 @@ fly(7, { onGround: true, agl: 0, alt: 200, vs: 0, gs: 60, flaps: 4, spoilersArme
 fly(7, { gs: 20, strobe: 2, nose: 2, tcas: 2 }, 40);  // piste dégagée : after landing
 fly(8, { gs: 0, engOn: false, engBoth: false, parkBrake: true }, 40); // porte, moteurs coupés
 
-const order = ['Signes ceinture allumés.', 'Beacon allumé.', 'APU bleed coupé.', 'APU coupé.', 'Transpondeur en AUTO.', 'Feu de roulage allumé.', 'Feux de virage allumés.', 'Spoilers armés pour le décollage.', 'Autobrake MAX armé.',
+const order = ['Plein terminé : signes ceinture allumés.', 'Beacon allumé.', 'APU bleed coupé.', 'APU coupé.', 'Transpondeur en AUTO.', 'Feu de roulage allumé.', 'Feux de virage allumés.', 'Spoilers armés pour le décollage.', 'Autobrake MAX armé.',
   'Strobes allumés.', 'Phares d’atterrissage allumés.', 'Feu de décollage allumé.', 'TCAS en TA/RA.', 'Feu de nez éteint.', 'Feux de virage éteints.', 'Calage standard.', 'Niveau cent : phares rentrés.',
   'Croisière : signes ceinture éteints.', 'Descente : signes ceinture allumés.', 'Calage QNH.', 'QNH 1022 réglé.', 'QNH 1022 réglé des deux côtés.',
   'Volets rentrés.', 'Spoilers désarmés.', 'Strobes en AUTO.', 'Phares rentrés.', 'Feu de roulage.', 'Feux de virage allumés.', 'TCAS en veille.', 'APU master sur ON.', 'Démarrage de l’APU.',
@@ -65,8 +65,17 @@ const n = said.length; sim.st.seatbelts = true; fly(4, { onGround: false, alt: 3
 const dead = fake(); dead.set = (nm) => { dead.st.acts.push(nm); return true; };
 const c2 = new Copilote(dead, { gap: 1000, check: 3000 }); c2.setEnabled(true); const s2 = []; c2.on('say', (m) => s2.push(m.text));
 let t2 = 0; for (let i = 0; i < 10; i++) { t2 += 1000; c2.tick({ phase: 0 }, t2); }
-assert.ok(/n’arrive pas à faire « Signes ceinture allumés »/.test(s2[0]), s2.join(' | '));
+assert.ok(/n’arrive pas à faire « Plein terminé : signes ceinture allumés »/.test(s2[0]), s2.join(' | '));
 assert.strictEqual(dead.st.acts.filter((a) => a === 'S_OH_SIGNS').length, 1);
 // réglage coupé : rien
 const off = fake(); const c3 = new Copilote(off); c3.tick({ phase: 0 }, 1e6); assert.strictEqual(off.st.acts.length, 0);
+// ceintures : pas pendant le plein GSX, puis dès qu'il est fini
+const fu = fake(); fu.st.gsxRefuel = 5; fu.st.fuelKg = 2000; const c4 = new Copilote(fu, { gap: 1000, check: 3000 }); c4.setEnabled(true);
+let t4 = 0; const tk = (n) => { for (let i = 0; i < n; i++) { t4 += 1000; c4.tick({ phase: 0, planFuel: 7500 }, t4); } };
+tk(10); assert.ok(!fu.st.acts.includes('S_OH_SIGNS=1'), 'pas de ceintures pendant le plein');
+fu.st.gsxRefuel = 6; tk(5); assert.ok(fu.st.acts.includes('S_OH_SIGNS=1'), 'ceintures une fois le plein GSX fini');
+// sans GSX : ceintures quand le carburant prévu est à bord
+const fv = fake(); fv.st.gsxRefuel = 0; fv.st.fuelKg = 3000; const c5 = new Copilote(fv, { gap: 1000, check: 3000 }); c5.setEnabled(true);
+let t5 = 0; for (let i = 0; i < 8; i++) { t5 += 1000; c5.tick({ phase: 0, planFuel: 7500 }, t5); } assert.ok(!fv.st.acts.includes('S_OH_SIGNS=1'));
+fv.st.fuelKg = 7450; for (let i = 0; i < 5; i++) { t5 += 1000; c5.tick({ phase: 0, planFuel: 7500 }, t5); } assert.ok(fv.st.acts.includes('S_OH_SIGNS=1'));
 console.log('COPILOTE COMPLET : TOUS LES TESTS PASSENT');

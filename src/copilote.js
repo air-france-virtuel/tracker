@@ -40,7 +40,9 @@ class Copilote extends EventEmitter {
     const ground = f.onGround;
     // --- avant le départ et roulage
     if (ph != null && ph <= P.TAXI && ground) {
-      add('belts-on', true, (g) => g.seatbelts, set('S_OH_SIGNS', 1), 'Signes ceinture allumés.');
+      // ceintures : seulement une fois le plein fait (GSX terminé, ou carburant prévu à bord), sinon au démarrage des moteurs
+      const fuelOk = f.gsxRefuel === 6 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97) || f.engOn;
+      add('belts-on', fuelOk, (g) => g.seatbelts, set('S_OH_SIGNS', 1), 'Plein terminé : signes ceinture allumés.');
       add('beacon-on', !f.parkBrake || f.engOn, (g) => g.beacon, set('S_OH_EXT_LT_BEACON', 1), 'Beacon allumé.');
       const both = this.held('engBoth', f.engBoth, now);
       add('apu-bleed-off', both > 30000 && f.apuBleed, (g) => !g.apuBleed, set('S_OH_PNEUMATIC_APU_BLEED', 0), 'APU bleed coupé.');

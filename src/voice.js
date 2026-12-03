@@ -46,6 +46,11 @@ function speakable(text) {
     .replace(/\bMETARS?\b/g, 'métar') // « métar », pas M-E-T-A-R
     .replace(/\bSim\s?Brief\b/gi, 'simebrif') // « simebrif », pas « simbriefe »
     .replace(/\bFMS\b/g, 'F M S')
+    .replace(/\bILS\b/g, 'I L S') // pas « ils »
+    .replace(/\bRNAV\b/g, 'ère-nav')
+    .replace(/\bDME\b/g, 'D M E')
+    .replace(/\bSTAR\b/g, 'star')
+    .replace(/\b([A-Z]{2,5})(\d)([A-Z])\b/g, '$1 $2 $3') // STAR « GALD1A » → « GALD 1 A »
     .replace(/\bTOD\b/g, 'tode') // « tod » en un seul mot, pas T-O-D
     .replace(/[→·•]/g, ',')
     .replace(/[’‘]/g, "'")

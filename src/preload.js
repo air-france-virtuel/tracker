@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('afv', {
   scenesCheck: () => ipcRenderer.invoke('scenes:check'),
   copiloteQnh: (q) => ipcRenderer.invoke('copilote:qnh', q),
   autobrakeAdvice: (a) => ipcRenderer.invoke('approche:advice', a),
+  approcheConseil: (a) => ipcRenderer.invoke('approche:conseil', a),
   notamsClosed: (plan) => ipcRenderer.invoke('notams:closed', plan),
   openFolder: (w) => ipcRenderer.invoke('folder:open', w),
   getUpdate: () => ipcRenderer.invoke('update:get'),

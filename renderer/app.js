@@ -121,7 +121,7 @@ async function askMax(q) {
   let vol = null; try { const nx = nextDayLeg(); vol = nx && nx.f; } catch (e) { vol = null; }
   if (/(ferme|clsd|closed|notam|travaux)/.test(AskMax.norm(q)) && S.plan) { try { await loadClosed(S.plan); } catch (e) { /* rien */ } }
   if (S.plan && /(qnh|calage|altimetre|pression|meteo|metar|vent|temperature|pluie|nuage|orage|temps qu|ciel|piste)/.test(AskMax.norm(q))) { try { await Promise.race([refreshBriefWx(S.plan, false), new Promise((r2) => setTimeout(r2, 6000))]); } catch (e) { /* météo du dossier */ } }
-  const r = AskMax.answer(q, { vol, arrChoice: arrChoice(), closed: S.closed && S.plan && S.closed.key === planKey(S.plan) ? S.closed : null, pistes: S.pistes, t: S.lastT, plan: livePlan(), route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
+  const r = AskMax.answer(q, { vol, arrAdv: arrAdvice(), arrChoice: arrChoice(), closed: S.closed && S.plan && S.closed.key === planKey(S.plan) ? S.closed : null, pistes: S.pistes, t: S.lastT, plan: livePlan(), route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
   S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text: 'Toi : ' + q }]).slice(-4);
   maxStop();
   if (r.action === 'taxi') {
@@ -248,9 +248,27 @@ async function refreshAutobrake() {
   try { S.abAdvice = await afv.autobrakeAdvice({ metar: W || '', lengthM: e && e.lengthFt ? e.lengthFt * 0.3048 : null, rwyHdg: e ? e.hdg : (/^(\d{2})/.test(r) ? +r.slice(0, 2) * 10 : null) }); } catch (err) { S.abAdvice = null; }
   return S.abAdvice;
 }
+// Approche conseillée à l'arrivée (ILS / RNAV / VOR d'après le simulateur et la météo), STAR vers la piste, QNH réel
+S.arrAdv = null;
+function arrRunway() { const pl = S.plan; if (!pl) return ''; const PS = S.pistes && S.pistes.for === planKey(pl) ? S.pistes : null; return (arrChoice() || (PS && PS.arr && PS.arr.rwy) || pl.destination.rwy || '').toUpperCase(); }
+async function refreshArrAdvice(force) {
+  const pl = S.plan; if (!pl || !pl.destination || pl.demo) return null;
+  const key = planKey(pl), rwy = arrRunway(), metar = livePlan().metarArr || '';
+  if (!rwy) return null;
+  const A = S.arrAdv;
+  if (!force && A && A.key === key && A.rwy === rwy && A.metar === metar && (A.sim || Date.now() - A.at < 60000)) return A;
+  try {
+    const r = await afv.approcheConseil({ icao: pl.destination.icao, rwy, metar, star: pl.star, route_points: (pl.route_points || []).map((p) => ({ ident: p.ident })) });
+    if (planKey(S.plan) !== key) return null;
+    S.arrAdv = Object.assign({ key, rwy, metar, at: Date.now() }, r);
+  } catch (e) { /* pas de réponse : on garde l'ancien conseil */ }
+  return S.arrAdv;
+}
+function arrAdvice() { const A = S.arrAdv; return A && S.plan && A.key === planKey(S.plan) && A.rwy === arrRunway() ? A : null; }
 setInterval(() => {
   if (!S.plan || S.plan.demo) return;
   refreshBriefWx(S.plan, false);
+  refreshArrAdvice(false);
   if (S.flight) { refreshAutobrake(); const q = /\bQ(\d{4})\b/.exec(livePlan().metarArr || ''); afv.copiloteQnh(q ? +q[1] : null); } // QNH réel de l'arrivée pour le copilote
 }, 30000);
 // Piste d'arrivée choisie par le pilote (entre celle en service et celle du plan SimBrief)
@@ -260,7 +278,7 @@ function arrChoice() { return S.arrChoice && S.plan && S.arrChoice.key === planK
 function askArrRunway(d) {
   const pl = S.plan; if (!pl || !d || arrChoice()) return;
   const plan = (pl.destination.rwy || '').toUpperCase(), cur = (d.rwy || '').toUpperCase();
-  if (!cur || !plan || cur === plan) { if (d.say) maxSays(d.say); if (cur || plan) chooseArr(cur || plan, d, true); return; }
+  if (!cur || !plan || cur === plan) { if (d.say) maxSays(d.say); if (cur || plan) chooseArr(cur || plan, d, true).then((A) => { if (A && A.text) { addAlert('Approche', A.text); maxSays(A.text); } }); return; }
   const why = d.source === 'trafic' ? 'd’après le trafic réel' : d.source === 'vent' ? 'la plus face au vent' : 'en service';
   const text = 'Piste d’arrivée à ' + pl.destination.icao + ' : la ' + cur + ' est en service (' + why + '), ton plan SimBrief prévoit la ' + plan + (d.planClosed ? ', fermée par NOTAM' : '') + '. Laquelle tu prends ?';
   maxSays(text);
@@ -268,11 +286,13 @@ function askArrRunway(d) {
     voice: (q) => { const n = q.replace(/\s+/g, ''); return n.includes(cur.toLowerCase()) || /service|conseil|celle que tu/.test(q) ? 'yes' : n.includes(plan.toLowerCase()) || /simbrief|plan/.test(q) ? 'no' : null; } });
 }
 // Piste retenue : Max donne les infos utiles (cap, longueur, vent sur la piste, QNH) et ce qu'il faut changer au MCDU
-function chooseArr(r, d, quiet) {
+async function chooseArr(r, d, quiet) {
   const pl = S.plan; if (!pl || !r) return;
   S.arrChoice = { key: planKey(pl), rwy: r };
   refreshAutobrake();
-  if (quiet) return;
+  if (quiet) { const A = await refreshArrAdvice(true); return A && A.rwy === r.toUpperCase() ? A : null; }
+  const adv = await refreshArrAdvice(true);
+  const AD = adv && adv.rwy === r.toUpperCase() && adv.body ? adv : null;
   const W = S.briefWx && S.briefWx.key === planKey(pl) && S.briefWx.arr ? S.briefWx.arr.raw : pl.metarArr;
   const met = decodeMetar(W);
   const e = d && d.endsInfo ? d.endsInfo.find((x) => x.ident === r) : null;
@@ -280,10 +300,11 @@ function chooseArr(r, d, quiet) {
   if (e) parts.push('Cap ' + String(e.hdg).padStart(3, '0') + ' degrés' + (e.lengthFt ? ', longueur ' + fmt(Math.round(e.lengthFt * 0.3048 / 10) * 10) + ' mètres' : '') + '.');
   const w = windOnRunway(met, r);
   if (met.windTxt) parts.push('Vent ' + met.windTxt.replace(' · ', ', ') + (w ? ' : ' + w.replace(' · ', ', ') : '') + '.');
-  if (met.qnh) parts.push(met.qnh + '.');
+  if (met.qnh && !(AD && AD.adv && AD.adv.qnh)) parts.push(met.qnh + '.');
   const cl = S.closed && S.closed.key === planKey(pl) && S.closed.arr ? S.closed.arr.list.find((x) => x.rwy.split('/').includes(r)) : null;
   if (cl) parts.push('Attention : NOTAM, piste ' + cl.rwy + ' fermée' + (cl.partial ? ' en partie ou à certaines heures' : '') + '.');
-  if (r !== (pl.destination.rwy || '').toUpperCase()) parts.push('Pense à changer la piste et la STAR dans le MCDU' + (pl.star ? ' (ta STAR ' + pl.star + ' est prévue pour la ' + pl.destination.rwy + ')' : '') + '.');
+  if (AD) parts.push(AD.body); // approche conseillée, STAR vers cette piste, QNH
+  if (r !== (pl.destination.rwy || '').toUpperCase()) parts.push('Pense à changer la piste et la STAR dans le MCDU' + (AD && AD.adv.star && !AD.adv.star.fromPlan ? '' : pl.star ? ' (ta STAR ' + pl.star + ' est prévue pour la ' + pl.destination.rwy + ')' : '') + '.');
   const txt = parts.join(' ');
   addAlert('Piste d’arrivée', txt);
   maxSays(txt);

@@ -914,6 +914,14 @@ app.whenReady().then(() => {
   // autobrake conseillé : calculé ici d'après la piste choisie et le METAR d'arrivée envoyés par le tracker
   ipcMain.handle('approche:advice', (_e, x) => { const a = require('./approche').autobrakeAdvice(x || {}); approche.setAdvice(a); return a; });
   copilote.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'copilote', text: m.text }); });
+  // Approche conseillée à l'arrivée (ILS / RNAV / VOR), STAR vers la piste et QNH réel
+  ipcMain.handle('approche:conseil', async (_e, x) => {
+    x = x || {};
+    const A = require('./approches');
+    let procs = null; try { procs = await sim.procedures(x.icao); } catch (e) { procs = null; }
+    const adv = A.advise({ procs, rwy: x.rwy, metar: x.metar, plan: { star: x.star, route_points: x.route_points } });
+    return { adv, text: A.phrase(adv, x.say || x.icao), body: A.phrase(adv, '', { body: true }), sim: !!procs };
+  });
   ipcMain.handle('copilote:qnh', (_e, q) => { copiloteQnh = Number.isFinite(+q) && +q > 900 && +q < 1100 ? Math.round(+q) : null; return true; });
   approche.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'approche', text: m.text }); });
   auto.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'auto', text: m.text }); });

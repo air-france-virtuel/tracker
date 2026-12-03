@@ -91,5 +91,14 @@ const make = (o) => { const sim = fakeFenix(o); const a = new AutoFcu(sim, { wai
   t.a.tick(t.sim.fenix()); assert.ok(/reste au FL100/.test(t.said[0]));
   // APPR qui ne s'arme pas
   t = make({ apprOk: false }); assert.ok(!(await t.a.armAppr())); assert.ok(/appuie toi-même/.test(t.said[0]));
+  // montées données par BeyondATC
+  const ini = parseAtcAltitude('[Instruction] LFV 2211, cleared to GCTS via NIRE1B departure, climb initially 6000 feet, squawk 4521.');
+  assert.deepStrictEqual([ini.kind, ini.alt], ['climb', 6000]);
+  t = make({ onGround: true, ap: false, alt: 200, fcuAlt: 100 }); await t.a.onAtc(ini);
+  assert.strictEqual(t.sim.st.fcuAlt, 6000); assert.ok(!t.sim.st.writes.some((w) => w[0] === 'S_FCU_ALTITUDE'), 'au sol : ni tiré ni poussé');
+  assert.ok(/Altitude initiale 6 000 pieds réglée au FCU/.test(t.said[0].replace(/\u202f/g, ' ')), t.said[0]);
+  t = make({ alt: 6000, fcuAlt: 6000, vs: 0 }); t.a.onAtc({ kind: 'climb', alt: 9000 }); await t.a.busy;
+  assert.strictEqual(t.sim.st.fcuAlt, 9000); assert.deepStrictEqual(t.sim.st.writes.slice(-1)[0], ['S_FCU_ALTITUDE', -1], 'montée gérée (bouton poussé) pour la SID');
+  t = make({ alt: 30000, fcuAlt: 30000 }); t.a.onAtc({ kind: 'descend', alt: 20000 }); assert.strictEqual(t.a.busy, null, 'descente du contrôle : pas suivie');
   console.log('MAX AU FCU DU FENIX : TOUS LES TESTS PASSENT');
 })().catch((e) => { console.error(e); process.exit(1); });

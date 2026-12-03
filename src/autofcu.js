@@ -22,6 +22,7 @@ const APPR_NM = 20; // Max propose d'armer APPR à moins de 20 NM de la piste…
 const APPR_ALT = 8000; // … et sous 8 000 ft
 
 const fl = (a) => 'FL' + String(Math.round(a / 100)).padStart(3, '0');
+const fl0 = (a) => (a >= 10000 ? fl(a) : Math.round(a).toLocaleString('fr-FR') + ' pieds');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Altitude autorisée par le contrôle dans une ligne du journal BeyondATC (phrase du contrôleur seulement).
@@ -32,7 +33,7 @@ function parseAtcAltitude(line) {
   const txt = m[1];
   // collationnement (« Climb FL180, LFV 2211. ») ou message du pilote (« …, passing FL202 climbing to FL370 »)
   if (/^(climb|descend|cross|cleared|maintain|expect)\b/i.test(txt) || /\bpassing\b|\bclimbing to\b|\bdescending to\b/i.test(txt)) return null;
-  const re = /\b(climb|descend)(?:\s+and\s+maintain)?(?:\s+to)?\s+(?:FL\s?(\d{2,3})|altitude\s+([\d,]{3,6}))/gi;
+  const re = /\b(climb|descend)(?:\s+and\s+maintain|\s+initially|\s+via\s+(?:the\s+)?SID)?(?:\s+to)?\s+(?:FL\s?(\d{2,3})|(?:altitude\s+)?([\d,]{4,6})(?:\s*(?:feet|ft))?(?![\d,]))/gi;
   let r, last = null;
   while ((r = re.exec(txt))) last = r;
   if (!last) return null;
@@ -83,10 +84,30 @@ class AutoFcu extends EventEmitter {
   }
 
   // Évènements du vol
+  // Montée autorisée par BeyondATC (« climb FL180 », « climb initially 6000 feet ») : Max règle le FCU et monte.
+  // Les descentes restent celles du plan SimBrief (à la demande de la direction).
   onAtc(c) { // { kind, alt } d'après BeyondATC
-    if (!this.on_ || !c) return;
+    if (!this.on_ || !c || c.kind !== 'climb') return;
     this.atcSeen = true;
-    this.go(c.alt, 'contrôle');
+    const f = this.sim.fenix();
+    if (f && f.onGround) return this.setOnGround(c.alt); // clairance au sol : altitude initiale au FCU, rien d'autre
+    if (f && c.alt <= f.alt + 200) return; // pas une montée pour nous
+    this.go(c.alt, 'contrôle', { atcClimb: true });
+  }
+  // Au sol (clairance de départ) : seulement l'altitude du FCU, sans tirer ni pousser le bouton
+  async setOnGround(alt) {
+    alt = Math.round(alt / 100) * 100;
+    if (alt < 1000 || alt > MAX_ALT) return false;
+    for (let i = 0; i < 15; i++) {
+      const g = this.sim.fenix(); if (!g) return false;
+      const clicks = Math.round((alt - g.fcuAlt) / 100);
+      if (!clicks) { this.say('Altitude initiale ' + (alt >= 10000 ? fl(alt) : alt.toLocaleString('fr-FR') + ' pieds') + ' réglée au FCU, comme le contrôle l’a demandé.'); return true; }
+      const tw = Date.now();
+      this.sim.step('E_FCU_ALTITUDE', Math.max(-CHUNK, Math.min(CHUNK, clicks)));
+      await this.fresh(tw);
+    }
+    this.say('Je n’arrive pas à régler l’altitude initiale au FCU : règle-la toi-même.', 'red');
+    return false;
   }
   onStep(st, phase) { // palier SimBrief atteint
     if (!this.on_ || !st || this.done.has('step-' + st.ident)) return;
@@ -151,7 +172,7 @@ class AutoFcu extends EventEmitter {
     const no = this.check(f);
     if (no) { if (no !== 'off') this.say(no); return { ok: false, reason: no }; }
     if (o && o.final) return this.runFinal(target, why);
-    if (target < MIN_ALT) { this.say('Le contrôle demande ' + target.toLocaleString('fr-FR') + ' pieds : sous le FL100, c’est à toi. Règle-le au FCU.', 'red'); return { ok: false, reason: 'bas' }; }
+    if (target < MIN_ALT && !(o && o.atcClimb)) { this.say('Le contrôle demande ' + target.toLocaleString('fr-FR') + ' pieds : sous le FL100, c’est à toi. Règle-le au FCU.', 'red'); return { ok: false, reason: 'bas' }; }
     if (target > MAX_ALT) return { ok: false, reason: 'haut' };
     const up = target > f.alt + 200, down = target < f.alt - 200;
     // 1) altitude du FCU, cran par cran (100 ft), vérifiée à chaque fois
@@ -172,16 +193,19 @@ class AutoFcu extends EventEmitter {
     }
     if (!up && !down) { this.say('FCU réglé sur ' + fl(target) + ' (' + why + ').'); return { ok: true, level: true }; }
     // 2) montée : bouton tiré (OP CLB) ; descente : bouton poussé (descente gérée), tiré si elle ne démarre pas
-    this.sim.step('S_FCU_ALTITUDE', up ? 1 : -1);
-    this.say((up ? 'Je monte au ' : 'Je descends au ') + fl(target) + ' (' + why + ').');
+    // montée du contrôle : en mode géré (bouton poussé) pour garder les contraintes de la SID, tiré si elle ne part pas
+    const managedUp = up && o && o.atcClimb;
+    if (managedUp && f.managed && f.vs > 400) { this.say('Je monte au ' + fl0(target) + ' (' + why + ').'); return { ok: true }; } // déjà en montée gérée : le FCU suffit
+    this.sim.step('S_FCU_ALTITUDE', up && !managedUp ? 1 : -1);
+    this.say((up ? 'Je monte au ' : 'Je descends au ') + fl0(target) + ' (' + why + ').');
     const t0 = Date.now();
-    let pulled = up;
+    let pulled = up && !managedUp;
     while (!this.cancel && Date.now() - t0 < this.opts.startMs) {
       await sleep(this.opts.wait * 2);
       f = this.sim.fenix();
       if (!f || this.check(f)) { this.say('Pilote automatique coupé : je te rends la main.', 'red'); return { ok: false, reason: 'ap' }; }
       if (up ? f.vs > 400 : f.vs < -400) return { ok: true };
-      if (!pulled && Date.now() - t0 > this.opts.startMs / 2) { this.sim.step('S_FCU_ALTITUDE', 1); pulled = true; } // descente sélectionnée (OP DES)
+      if (!pulled && Date.now() - t0 > this.opts.startMs / 2) { this.sim.step('S_FCU_ALTITUDE', 1); pulled = true; } // montée / descente sélectionnée (OP CLB / OP DES)
     }
     if (this.cancel) return { ok: false, reason: 'annulé' };
     this.say((up ? 'La montée' : 'La descente') + ' n’a pas démarré : vérifie le FCU, je te rends la main.', 'red');

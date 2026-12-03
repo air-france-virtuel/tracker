@@ -39,8 +39,9 @@ process.on('uncaughtException', (e) => {
 let win = null;
 const sim = new SimLink();
 // Max aux commandes du FCU du Fenix A320 (réglage « Max fait les paliers et la descente »)
-const { AutoFcu } = require('./autofcu'); // altitudes du plan SimBrief uniquement (pas celles de BeyondATC)
+const { AutoFcu } = require('./autofcu'); // paliers et descente du plan SimBrief, montées données par BeyondATC
 const auto = new AutoFcu(sim);
+const { parseAtcAltitude } = require('./autofcu');
 // Copilote d'approche (Fenix A320) : phares, autobrake, volets, train, spoilers
 const { Approche } = require('./approche');
 const approche = new Approche(sim);
@@ -954,7 +955,11 @@ app.whenReady().then(() => {
     }, 2500);
     if (sim.setSquawk(code)) check(1); else squawkBusy = false;
   });
-  batc.on('line', (l) => { if (/^\[Instruction\]\s*[^,]+,.*\b(line up|cleared for take-?off)\b/i.test(l)) copiloteLineup = true; });
+  batc.on('line', (l) => {
+    if (/^\[Instruction\]\s*[^,]+,.*\b(line up|cleared for take-?off)\b/i.test(l)) copiloteLineup = true;
+    // montée donnée par le contrôle : Max la règle au FCU (les descentes restent celles du plan SimBrief)
+    if (flight && flight.mode !== 'demo') { const c = parseAtcAltitude(l); if (c && c.kind === 'climb') auto.onAtc(c); }
+  });
   // Max aux commandes du FCU : réglage, messages, essai de la liaison avec le Fenix (lecture seule)
   const autoApply = () => { auto.setEnabled(store.settings.autoFcu === true); approche.setEnabled(store.settings.autoApproach === true); copilote.setEnabled(store.settings.autoApproach === true); approche.opts.autobrake = ['LO', 'MED'].includes(store.settings.autobrake) ? store.settings.autobrake : 'AUTO'; };
   // autobrake conseillé : calculé ici d'après la piste choisie et le METAR d'arrivée envoyés par le tracker

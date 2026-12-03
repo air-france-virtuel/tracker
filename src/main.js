@@ -268,7 +268,10 @@ function finishFlight() {
       const i = store.genDay.findIndex((x) => x.key === g.key);
       if (i >= 0) { store.genDay[i].doneAt = Date.now(); if (store.genDay[i + 1]) store.genFlight = Object.assign({}, store.genDay[i + 1], { pickedAt: Date.now() }); }
     }
-    saveStore(); send('gen:changed', { flight: store.genFlight, day: store.genDay || null });
+    // dernier vol de la journée fait : la journée est retirée toute seule du planning
+    const dayDone = Array.isArray(store.genDay) && store.genDay.length && store.genDay.every((x) => x.doneAt);
+    if (dayDone) { store.genFlight = null; store.genDay = null; }
+    saveStore(); send('gen:changed', { flight: store.genFlight, day: store.genDay || null, dayDone: !!dayDone });
   }
   fs.mkdirSync(reportsDir(), { recursive: true });
   const name = rep.date.slice(0, 19).replace(/[:T]/g, '-') + '_' + (rep.from || 'XXXX') + '-' + (rep.to || 'XXXX') + '.json';

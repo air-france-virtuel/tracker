@@ -1829,7 +1829,10 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('change', (e) => {
   if (e.target && e.target.id === 'genFromSel') { S.gen.from = e.target.value; genLoad(); }
 });
-afv.on('gen:changed', (g) => { S.gen.flight = g.flight; S.gen.day = g.day; renderPlanning(); renderDayNext(false); loadInfosNext(); });
+afv.on('gen:changed', (g) => {
+  S.gen.flight = g.flight; S.gen.day = g.day; renderPlanning(); renderDayNext(false); loadInfosNext();
+  if (g.dayDone) setTimeout(() => maxSays('Journée terminée, bravo ! Je l’ai retirée de ton planning : tu peux en choisir une nouvelle quand tu veux.'), 6000);
+});
 $('btnPlanRefresh').addEventListener('click', () => { S.gen.seed++; genLoad(); });
 // l'heure de départ conseillée avance avec le temps : nouveau tirage toutes les 10 minutes si l'écran est affiché
 setInterval(() => { if ($('tab-planning').classList.contains('on')) genLoad(); }, 10 * 60 * 1000);

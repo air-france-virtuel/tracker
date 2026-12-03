@@ -100,7 +100,8 @@
       "Copilote : « J’ai allumé les feux de virage. » / « J’ai éteint les feux de virage. »",
       "Voix de Max : « autobrake » prononcé « auto brèque » comme en anglais, et MEDIUM / LOW / MAX dits « médium », « lo », « max »",
       "Copilote : l’autobrake MAX est armé une fois les deux moteurs démarrés, jamais avant ni pendant le repoussage",
-      "Roulage : distances écrites et dites en « mètres » (« environ 953 mètres ») au lieu de « m » ; Max dit aussi « kilomètres » au lieu de « km »"
+      "Roulage : distances écrites et dites en « mètres » (« environ 953 mètres ») au lieu de « m » ; Max dit aussi « kilomètres » au lieu de « km »",
+      "Copilote : feu de nez annoncé comme dans le vrai cockpit : « Nose light taxi. », « Nose light T.O. », « Nose light off. » (prononcé à l’anglaise)"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

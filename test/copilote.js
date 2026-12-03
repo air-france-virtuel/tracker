@@ -53,11 +53,11 @@ fly(7, { onGround: true, agl: 0, alt: 200, vs: 0, gs: 60, flaps: 4, spoilersArme
 fly(7, { gs: 20, strobe: 2, nose: 2, tcas: 2 }, 40);  // piste dégagée : after landing
 fly(8, { gs: 0, engOn: false, engBoth: false, parkBrake: true }, 40); // porte, moteurs coupés
 
-const order = ['Le carburant est terminé, j’allume maintenant les ceintures pour les passagers.', 'J’ai allumé les beacons.', 'Autobrake MAX armé.', 'APU bleed coupé.', 'APU coupé.', 'Transpondeur en AUTO.', 'Feu de roulage allumé.', 'J’ai allumé les feux de virage.', 'Spoilers armés pour le décollage.',
-  'Strobes allumés.', 'Phares d’atterrissage allumés.', 'Feu de décollage allumé.', 'TCAS en TA/RA.', 'Feu de nez éteint.', 'J’ai éteint les feux de virage.', 'J’ai mis le QNH sur standard.', 'Niveau cent : phares rentrés.',
+const order = ['Le carburant est terminé, j’allume maintenant les ceintures pour les passagers.', 'J’ai allumé les beacons.', 'Autobrake MAX armé.', 'APU bleed coupé.', 'APU coupé.', 'Transpondeur en AUTO.', 'Nose light taxi.', 'J’ai allumé les feux de virage.', 'Spoilers armés pour le décollage.',
+  'Strobes allumés.', 'Phares d’atterrissage allumés.', 'Nose light T.O.', 'TCAS en TA/RA.', 'Nose light off.', 'J’ai éteint les feux de virage.', 'J’ai mis le QNH sur standard.', 'Niveau cent : phares rentrés.',
   'J’ai éteint les ceintures pour les passagers.', 'J’ai rallumé les ceintures pour les passagers.', 'Calage QNH.', 'QNH 1022 réglé.', 'QNH 1022 réglé des deux côtés.',
-  'Volets rentrés.', 'Spoilers désarmés.', 'Strobes en AUTO.', 'Phares rentrés.', 'Feu de roulage.', 'J’ai allumé les feux de virage.', 'TCAS en veille.', 'APU master sur ON.', 'Démarrage de l’APU.',
-  'J’ai éteint les beacons.', 'J’ai éteint les ceintures pour les passagers. Bienvenue à destination !', 'Feu de nez éteint.', 'J’ai éteint les feux de virage.'];
+  'Volets rentrés.', 'Spoilers désarmés.', 'Strobes en AUTO.', 'Phares rentrés.', 'Nose light taxi.', 'J’ai allumé les feux de virage.', 'TCAS en veille.', 'APU master sur ON.', 'Démarrage de l’APU.',
+  'J’ai éteint les beacons.', 'J’ai éteint les ceintures pour les passagers. Bienvenue à destination !', 'Nose light off.', 'J’ai éteint les feux de virage.'];
 assert.deepStrictEqual(said, order, '\n' + said.join('\n'));
 assert.strictEqual(sim.st.qnh1, 1022); assert.strictEqual(sim.st.qnh2, 1022);
 assert.ok(!said.some((x) => /n’arrive pas/.test(x)));

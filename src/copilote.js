@@ -52,7 +52,7 @@ class Copilote extends EventEmitter {
       const pushing = f.pushback || ctx.gsxPush;
       const taxiing = !pushing && f.engOn && (ph === P.TAXI || f.gs > 3);
       add('xpdr-auto', taxiing && f.xpdr === 0, (g) => g.xpdr >= 1, set('S_XPDR_OPERATION', 1), 'Transpondeur en AUTO.');
-      add('nose-taxi', taxiing && f.nose < 1, (g) => g.nose >= 1, set('S_OH_EXT_LT_NOSE', 1), 'Feu de roulage allumé.');
+      add('nose-taxi', taxiing && f.nose < 1, (g) => g.nose >= 1, set('S_OH_EXT_LT_NOSE', 1), 'Nose light taxi.');
       add('turnoff-on', taxiing && !f.turnoff, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'J’ai allumé les feux de virage.');
       add('spoilers-arm', taxiing && f.engOn && !f.spoilersArmed, (g) => g.spoilersArmed, set('A_FC_SPEEDBRAKE', 0), 'Spoilers armés pour le décollage.');
       // autobrake MAX : une fois les deux moteurs démarrés (et stables 5 s), jamais avant, ni pendant le repoussage
@@ -63,12 +63,12 @@ class Copilote extends EventEmitter {
     if (lineup) {
       add('strobe-on', f.strobe < 2, (g) => g.strobe === 2, set('S_OH_EXT_LT_STROBE', 2), 'Strobes allumés.');
       add('landing-on-to', !f.landingLights, (g) => g.landingLights, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 2); this.sim.set('S_OH_EXT_LT_LANDING_R', 2); }, 'Phares d’atterrissage allumés.');
-      add('nose-to', f.nose < 2, (g) => g.nose === 2, set('S_OH_EXT_LT_NOSE', 2), 'Feu de décollage allumé.');
+      add('nose-to', f.nose < 2, (g) => g.nose === 2, set('S_OH_EXT_LT_NOSE', 2), 'Nose light T.O.');
       add('tcas-tara', f.tcas < 2, (g) => g.tcas === 2, set('S_XPDR_MODE', 2), 'TCAS en TA/RA.');
     }
     // --- après le décollage et en montée
     if (!ground && ph >= P.CLIMB && ph <= P.CRUISE) {
-      add('nose-off', f.agl > 1500 && f.nose > 0, (g) => g.nose === 0, set('S_OH_EXT_LT_NOSE', 0), 'Feu de nez éteint.');
+      add('nose-off', f.agl > 1500 && f.nose > 0, (g) => g.nose === 0, set('S_OH_EXT_LT_NOSE', 0), 'Nose light off.');
       add('turnoff-off', f.agl > 1500 && f.turnoff, (g) => !g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 0), 'J’ai éteint les feux de virage.');
       if (ctx.transAlt) add('baro-std', f.vs > 0 && f.alt >= ctx.transAlt - 100 && !f.baroStd, (g) => g.baroStd, () => { this.sim.step('S_FCU_EFIS1_BARO_STD', 1); this.sim.step('S_FCU_EFIS2_BARO_STD', 1); }, 'J’ai mis le QNH sur standard.');
       add('landing-off', ph === P.CLIMB && f.vs > 0 && f.alt > 10300 && !f.landingOff, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Niveau cent : phares rentrés.');
@@ -95,7 +95,7 @@ class Copilote extends EventEmitter {
       add('spoilers-disarm', f.spoilersArmed, (g) => !g.spoilersArmed, set('A_FC_SPEEDBRAKE', 1), 'Spoilers désarmés.');
       add('strobe-auto', f.strobe === 2, (g) => g.strobe === 1, set('S_OH_EXT_LT_STROBE', 1), 'Strobes en AUTO.');
       add('landing-off-ld', !f.landingOff, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Phares rentrés.');
-      add('nose-taxi-in', f.nose !== 1, (g) => g.nose === 1, set('S_OH_EXT_LT_NOSE', 1), 'Feu de roulage.');
+      add('nose-taxi-in', f.nose !== 1, (g) => g.nose === 1, set('S_OH_EXT_LT_NOSE', 1), 'Nose light taxi.');
       add('turnoff-on-in', !f.turnoff, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'J’ai allumé les feux de virage.');
       add('tcas-stby', f.tcas !== 0, (g) => g.tcas === 0, set('S_XPDR_MODE', 0), 'TCAS en veille.');
       add('apu-master', !f.apuMaster && !f.apuAvail, (g) => g.apuMaster, set('S_OH_ELEC_APU_MASTER', 1), 'APU master sur ON.');
@@ -105,7 +105,7 @@ class Copilote extends EventEmitter {
     if (ground && (ph === P.LANDING || ph === P.PARKING) && this.held('engOff', !f.engOn && f.gs < 1, now) > 10000) {
       add('beacon-off', f.beacon, (g) => !g.beacon, set('S_OH_EXT_LT_BEACON', 0), 'J’ai éteint les beacons.');
       add('belts-off-gate', f.seatbelts, (g) => !g.seatbelts, set('S_OH_SIGNS', 0), 'J’ai éteint les ceintures pour les passagers. Bienvenue à destination !', 'éteindre les ceintures pour les passagers');
-      add('nose-off-gate', f.nose > 0, (g) => g.nose === 0, set('S_OH_EXT_LT_NOSE', 0), 'Feu de nez éteint.');
+      add('nose-off-gate', f.nose > 0, (g) => g.nose === 0, set('S_OH_EXT_LT_NOSE', 0), 'Nose light off.');
       add('turnoff-off-gate', f.turnoff, (g) => !g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 0), 'J’ai éteint les feux de virage.');
     }
     return A;

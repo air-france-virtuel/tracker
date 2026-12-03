@@ -29,6 +29,8 @@ t('SID ?', 'sid', /OPAL5A/);
 t('dégagement', 'degagement', /LFML.*Marseille/);
 t('prochain point ?', 'point', /MTL.*40 nautiques/);
 t('les paliers', 'palier', /FL370 à BAXOD/);
+t('il y aura t\'il des paliez à montez ?', 'palier', /FL370 à BAXOD/);
+t('step climb prévu ?', 'palier', /FL370/);
 t('à quelle altitude on est', 'altitude', /niveau 350.*FL350/);
 t('vitesse', 'vitesse', /275.*460/);
 t('vent à l arrivée', 'vent', /050, 6 nœuds/);

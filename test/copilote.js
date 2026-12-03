@@ -35,7 +35,9 @@ const ctx = { transAlt: 5000, transLevel: 7000, qnh: 1022 };
 function fly(phase, set, secs) { Object.assign(sim.st, set || {}); for (let i = 0; i < secs; i++) { now += 1000; cp.tick(Object.assign({ phase }, ctx), now); } }
 
 fly(0, {}, 5);                                          // embarquement : ceintures
-fly(0, { parkBrake: false, engOn: true }, 5);          // repoussage, moteurs : beacon
+fly(0, { parkBrake: false, engOn: true, gs: 4, pushback: true }, 8); // repoussage, moteurs : beacon (pas de feux de roulage pendant le push)
+assert.ok(!said.some((x) => /roulage|virage|Transpondeur|Spoilers|Autobrake/.test(x)), 'rien du roulage pendant le repoussage : ' + said.join(' | '));
+fly(0, { gs: 0, pushback: false }, 1);
 fly(0, { engBoth: true }, 70);                         // APU bleed puis APU coupés
 fly(1, { gs: 12 }, 20);                                // roulage : transpondeur, feux, spoilers, autobrake MAX
 fly(1, { gs: 30 }, 20);                                // alignement : strobes, phares, TO, TCAS

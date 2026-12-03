@@ -48,7 +48,9 @@ class Copilote extends EventEmitter {
       const both = this.held('engBoth', f.engBoth, now);
       add('apu-bleed-off', both > 30000 && f.apuBleed, (g) => !g.apuBleed, set('S_OH_PNEUMATIC_APU_BLEED', 0), 'APU bleed coupé.');
       add('apu-off', both > 60000 && !f.apuBleed && f.apuMaster, (g) => !g.apuMaster, set('S_OH_ELEC_APU_MASTER', 0), 'APU coupé.');
-      const taxiing = ph === P.TAXI || f.gs > 3;
+      // roulage : l'avion avance par ses moteurs ; pas pendant le repoussage (tracteur du simulateur ou de GSX)
+      const pushing = f.pushback || ctx.gsxPush;
+      const taxiing = !pushing && f.engOn && (ph === P.TAXI || f.gs > 3);
       add('xpdr-auto', taxiing && f.xpdr === 0, (g) => g.xpdr >= 1, set('S_XPDR_OPERATION', 1), 'Transpondeur en AUTO.');
       add('nose-taxi', taxiing && f.nose < 1, (g) => g.nose >= 1, set('S_OH_EXT_LT_NOSE', 1), 'Feu de roulage allumé.');
       add('turnoff-on', taxiing && !f.turnoff, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'Feux de virage allumés.');

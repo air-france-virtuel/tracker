@@ -23,7 +23,9 @@ const XVARS = [
   // altitude comme sur l'écran de vol : barométrique (calage de l'altimètre) et niveau de vol standard
   ['PLANE ALTITUDE', 'feet'],
   ['INDICATED ALTITUDE', 'feet'],
-  ['PRESSURE ALTITUDE', 'feet']
+  ['PRESSURE ALTITUDE', 'feet'],
+  // repoussage (tracteur du simulateur ou de GSX) : 0, 1, 2 = en cours, 3 = aucun
+  ['PUSHBACK STATE:0', 'enum']
 ];
 
 // FCU du Fenix A320 (variables « L: » de l'avion, lues une fois par seconde ; sur un autre avion elles valent 0)
@@ -129,7 +131,7 @@ class SimLink extends EventEmitter {
           try {
             const d = r.data; const v = XVARS.map(() => d.readFloat64());
             if (v.every((x) => typeof x === 'number' && Number.isFinite(x))) {
-              this.extra = { flapsIdx: Math.round(v[0]), landLt: v[1] > 0.5, beacon: v[2] > 0.5, strobe: v[3] > 0.5, baroMb: v[4], spoilers: v[5], ap: v[6] > 0.5 };
+              this.extra = { flapsIdx: Math.round(v[0]), landLt: v[1] > 0.5, beacon: v[2] > 0.5, strobe: v[3] > 0.5, baroMb: v[4], spoilers: v[5], ap: v[6] > 0.5, pushback: v[10] < 2.5 };
               // Écart entre l'altitude affichée par l'avion et l'altitude géométrique : au-dessus de 18 000 ft on montre
               // le niveau de vol (altitude pression, 1013), en dessous l'altitude indiquée (calage du pilote).
               const shown = v[9] >= 18000 ? v[9] : v[8];
@@ -197,7 +199,7 @@ SimLink.prototype.fenix = function () {
   const g = (n) => x.v[FENIX.indexOf('L:' + n)];
   const on = (n) => g(n) > 0.5;
   return { at: x.at, fcuAlt: g('N_FCU_ALTITUDE'), managed: on('I_FCU_ALTITUDE_MANAGED'), eAlt: g('E_FCU_ALTITUDE'), sAlt: g('S_FCU_ALTITUDE'), ap: on('I_FCU_AP1') || on('I_FCU_AP2'),
-    alt: d.alt, vs: d.vs, ias: d.ias, agl: d.agl, gs: d.gs, lat: d.lat, lon: d.lon, onGround: d.onGround, engOn: d.engOn, engBoth: d.engBoth,
+    alt: d.alt, vs: d.vs, ias: d.ias, agl: d.agl, gs: d.gs, pushback: !!d.pushback, lat: d.lat, lon: d.lon, onGround: d.onGround, engOn: d.engOn, engBoth: d.engBoth,
     flaps: Math.round(g('S_FC_FLAPS')), gearDown: on('S_MIP_GEAR'), spoilersArmed: Math.round(g('A_FC_SPEEDBRAKE')) === 0,
     landingLights: g('S_OH_EXT_LT_LANDING_L') > 1.5 && g('S_OH_EXT_LT_LANDING_R') > 1.5, landingOff: g('S_OH_EXT_LT_LANDING_L') < 1.5 && g('S_OH_EXT_LT_LANDING_R') < 1.5,
     autobrake: on('I_MIP_AUTOBRAKE_MAX_L') ? 'MAX' : on('I_MIP_AUTOBRAKE_MED_L') ? 'MED' : on('I_MIP_AUTOBRAKE_LO_L') ? 'LO' : '', parkBrake: on('S_MIP_PARKING_BRAKE'),

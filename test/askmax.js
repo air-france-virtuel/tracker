@@ -104,4 +104,10 @@ assert.ok(/pour atterrir à LFMN/.test(answer('piste à l arrivez', Object.assig
 assert.ok(/Tu as choisi la piste 22R pour atterrir à LFMN. La piste en service est la 04L/.test(answer('quelle piste à l’arrivée', Object.assign({}, c, { arrChoice: '22R', pistes: { arr: { rwy: '04L' } } })).text));
 assert.strictEqual(answer('affiche la carte de roulage', Object.assign({}, c, { phase: 1 })).action, 'taxi');
 assert.strictEqual(answer('réaffiche la carte', Object.assign({}, c, { phase: 1 })).action, 'taxi');
+// QNH, vent, METAR sans précision : départ au sol, arrivée en vol
+const sol0 = Object.assign({}, c, { phase: 0 });
+assert.ok(/^À LFPG : QNH 1018/.test(answer('QNH ?', sol0).text), answer('QNH ?', sol0).text);
+assert.ok(/LFMN : QNH 1021/.test(answer('QNH à l’arrivée ?', sol0).text));
+assert.ok(/METAR de LFPG/.test(answer('météo ?', sol0).text));
+assert.ok(/LFMN : QNH 1021/.test(answer('QNH ?', c).text), 'en vol : arrivée');
 console.log('askmax croisière + piste ok');

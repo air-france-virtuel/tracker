@@ -93,7 +93,7 @@
       if (c.ops && c.ops.remaining != null && c.plan) bits.push(fmt(c.ops.remaining) + ' nautiques avant ' + c.plan.destination.icao);
       return (bits.length ? 'On est à ' + bits.join(', et ') : 'Position ' + c.t.lat.toFixed(2) + ', ' + c.t.lon.toFixed(2)) + ', ' + alt(c.t.alt) + '.'; } },
     { id: 'vent', k: /\b(vent|wind)\b/, a: (c) => { const m = c.plan && (c.side === 'dep' ? c.plan.metarDep : c.plan.metarArr); const w = wind(m); return w ? (c.side === 'dep' ? 'Au départ : ' : 'À l’arrivée : ') + w + '.' : 'Je n’ai pas le vent dans le plan.'; } },
-    { id: 'qnh', k: /\b(qnh|calage|altimetre|pression)/, a: (c) => { const m = c.plan && (c.side === 'dep' ? c.plan.metarDep : c.plan.metarArr); const q = qnh(m); return q ? (c.side === 'dep' ? 'Au départ : ' : 'À ' + (c.plan.destination.icao) + ' : ') + q + '.' + (c.plan.transLevel && c.side !== 'dep' ? ' Niveau de transition ' + fl(c.plan.transLevel) + '.' : '') : 'Je n’ai pas le QNH dans le plan.'; } },
+    { id: 'qnh', k: /\b(qnh|calage|altimetre|pression)/, a: (c) => { const m = c.plan && (c.side === 'dep' ? c.plan.metarDep : c.plan.metarArr); const q = qnh(m); return q ? 'À ' + (c.side === 'dep' ? c.plan.origin.icao : c.plan.destination.icao) + ' : ' + q + '.' + (c.plan.transLevel && c.side !== 'dep' ? ' Niveau de transition ' + fl(c.plan.transLevel) + '.' : '') : 'Je n’ai pas le QNH dans le plan.'; } },
     { id: 'meteo', k: /\b(meteo|metar|quel temps|temps qu il fait|ciel|temperature|pluie|nuage|orage)/, a: (c) => !c.plan ? 'Pas de METAR sans plan SimBrief.' : c.side === 'dep' ? meteo(c.plan.metarDep, c.plan.origin.icao) : c.side === 'altn' ? meteo(c.plan.metarAltn, c.plan.alternate && c.plan.alternate.icao) : meteo(c.plan.metarArr, c.plan.destination.icao) },
     { id: 'fermee', k: /\b(fermee?s?|clsd|closed|notams?|travaux)\b/, a: (c) => {
       const C = c.closed;
@@ -137,7 +137,7 @@
     if (ap.icao && new RegExp('\\b' + ap.icao.toLowerCase() + '\\b').test(q)) return true;
     return norm(ap.name || '').split(/[^a-z]+/).filter((w) => w.length >= 5 && !/^(international|airport|aeroport|charles|gaulle|regional)$/.test(w)).some((w) => q.includes(w));
   }
-  function sideOf(q, plan) {
+  function sideOf(q, plan, phase) {
     if (plan) {
       if (mentions(q, plan.origin)) return 'dep';
       if (mentions(q, plan.alternate)) return 'altn';
@@ -145,7 +145,9 @@
     }
     if (/(depart|decoll)/.test(q)) return 'dep';
     if (/(degagement|alternate|altn|deroutement)/.test(q)) return 'altn';
-    return 'arr';
+    if (/(arriv|atterri|destination)/.test(q)) return 'arr';
+    // sans précision : au sol avant le décollage, l'aéroport de départ ; ensuite, celui d'arrivée
+    return phase == null || phase <= 2 ? 'dep' : 'arr';
   }
   // Horaires du vol : vol pris dans le Planning du jour (c.vol) sinon horaires du plan SimBrief
   const rel = (ms, now) => { const m = Math.round((ms - now) / 60000); return m > 0 ? 'dans ' + dur(m) : m < 0 ? 'il y a ' + dur(-m) : 'maintenant'; };
@@ -210,7 +212,7 @@
     const q = norm(question).trim();
     if (!q) return { id: 'vide', text: 'Pose-moi une question sur le vol, par exemple « combien de temps reste-t-il ? ».' };
     const c = Object.assign({ now: Date.now() }, ctx || {}, { q });
-    c.side = sideOf(q, c.plan);
+    c.side = sideOf(q, c.plan, c.phase);
     // aéroport cité qui n'est ni le départ, ni l'arrivée, ni le dégagement
     const COMMON = /^(dans|pour|avec|sous|vers|mais|donc|elle|nous|vous|sont|tout|plus|quel|fait|faut|peux|veux|vais|cest|leur|bien|tres|deja|ciel|vent|pres|loin|haut|long|lent|vite|pile|gros|meme|aussi|ceux|cela|ceci|elle|iles|lors|onze|deux|sept|neuf|cinq|zero|mode|pist|temp|taxi|gate|stop)$/;
     const other = (q.match(/\b[a-z]{4}\b/g) || []).filter((w) => !COMMON.test(w)).map((w) => [null, w])[0] || null;

@@ -41,8 +41,9 @@ class Copilote extends EventEmitter {
     // --- avant le départ et roulage
     if (ph != null && ph <= P.TAXI && ground) {
       // ceintures : seulement une fois le plein fait (GSX terminé, ou carburant prévu à bord), sinon au démarrage des moteurs
-      const fuelOk = f.gsxRefuel === 6 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97) || f.engOn;
-      add('belts-on', fuelOk, (g) => g.seatbelts, set('S_OH_SIGNS', 1), 'J’ai allumé les ceintures pour les passagers.', 'allumer les ceintures pour les passagers');
+      const fuelDone = f.gsxRefuel === 6 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97);
+      const fuelOk = fuelDone || f.engOn;
+      add('belts-on', fuelOk, (g) => g.seatbelts, set('S_OH_SIGNS', 1), fuelDone ? 'Le carburant est terminé, j’allume maintenant les ceintures pour les passagers.' : 'J’allume maintenant les ceintures pour les passagers.', 'allumer les ceintures pour les passagers');
       add('beacon-on', !f.parkBrake || f.engOn || ctx.gsxPush, (g) => g.beacon, set('S_OH_EXT_LT_BEACON', 1), 'Beacon allumé.'); // aussi dès le repoussage GSX
       const both = this.held('engBoth', f.engBoth, now);
       add('apu-bleed-off', both > 30000 && f.apuBleed, (g) => !g.apuBleed, set('S_OH_PNEUMATIC_APU_BLEED', 0), 'APU bleed coupé.');

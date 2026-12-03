@@ -79,7 +79,8 @@
       "Synchro BeyondATC : dès que tu demandes le repoussage (« request push and start »), Max affiche sa carte de roulage avec le chemin jusqu’à la piste de départ, même avant de démarrer le suivi. Le chemin exact du contrôle la remplace quand il te donne le roulage",
       "Fenêtre de Max : bouton « 🗺 Carte » pour réafficher la carte de roulage après l’avoir fermée (ou demande « réaffiche la carte »). Le chemin du contrôle BeyondATC est gardé",
       "Planning du jour : une fois le dernier vol de ta journée terminé, la journée est retirée toute seule du planning (plus besoin de cliquer sur « Effacer ») et Max te le dit",
-      "Planning du jour : au changement de jour, si la journée de la veille n’est pas terminée, elle est annulée toute seule (l’avion est libéré) et Max t’en prépare une nouvelle, même avion et même type de vols, depuis l’aéroport où il se trouve. Rien ne change si tu es en vol"
+      "Planning du jour : au changement de jour, si la journée de la veille n’est pas terminée, elle est annulée toute seule (l’avion est libéré) et Max t’en prépare une nouvelle, même avion et même type de vols, depuis l’aéroport où il se trouve. Rien ne change si tu es en vol",
+      "Scènes des aéroports de ta journée (comme MSFS Addons Linker) : quand tu acceptes une journée ou un vol, le tracker trouve dans ta bibliothèque de scènes celles des aéroports du jour et les active dans ton dossier Community (MSFS 2024, Steam ou Microsoft Store). Il les retire quand la journée est terminée ou annulée. Il ne touche jamais aux scènes déjà activées par Addons Linker ni à tes fichiers. La bibliothèque est retrouvée toute seule grâce aux liens d’Addons Linker, ou choisie dans les Réglages. Si MSFS est déjà lancé, Max te dit de le redémarrer"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

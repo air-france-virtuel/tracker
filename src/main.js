@@ -115,6 +115,31 @@ let lastSent = 0;
 
 const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
 
+// ---------- scènes des aéroports du jour (comme MSFS Addons Linker) ----------
+const scenes = require('./scenes');
+function scenesApply(icaos) {
+  if (!store.settings || store.settings.scenesAuto === false) return;
+  setTimeout(() => {
+    try {
+      const community = scenes.communityDir();
+      if (!community) { send('scenes:changed', { error: 'Je ne trouve pas le dossier Community de MSFS 2024.' }); return; }
+      const libs = scenes.libraries(community, store.settings.scenesLib || []);
+      if (!libs.length) { send('scenes:changed', { error: 'Je ne trouve pas ta bibliothèque de scènes : choisis-la dans les Réglages.' }); return; }
+      store.sceneLinks = store.sceneLinks || [];
+      // les scènes d'aéroports qui ne servent plus sont retirées d'abord
+      const keep = [...new Set(icaos.filter(Boolean).map((x) => x.toUpperCase()))];
+      const rel = scenes.release(store.sceneLinks, keep); store.sceneLinks = rel.left;
+      const r = scenes.activate(keep.filter((i) => !store.sceneLinks.some((l) => l.icao === i)), community, scenes.scan(libs), store.sceneLinks);
+      saveStore();
+      send('scenes:changed', { added: r.added, already: r.already, missing: r.missing, removed: rel.removed, simRunning: sim.connected });
+    } catch (e) { send('scenes:changed', { error: 'Scènes : ' + ((e && e.message) || e) }); }
+  }, 50);
+}
+function scenesRelease() {
+  if (!store.sceneLinks || !store.sceneLinks.length) return;
+  try { const r = scenes.release(store.sceneLinks, []); store.sceneLinks = r.left; saveStore(); if (r.removed.length) send('scenes:changed', { removed: r.removed, simRunning: sim.connected }); } catch (e) { /* rien */ }
+}
+
 // Vol en pause : le simulateur est fermé ou revenu au menu (plus de données depuis 20 s). Le vol est gardé
 // (on peut le reprendre), mais le pilote n'apparaît plus « en vol » chez les autres.
 let lastTelemetry = 0, flightPaused = false;
@@ -271,6 +296,7 @@ function finishFlight() {
     // dernier vol de la journée fait : la journée est retirée toute seule du planning
     const dayDone = Array.isArray(store.genDay) && store.genDay.length && store.genDay.every((x) => x.doneAt);
     if (dayDone) { store.genFlight = null; store.genDay = null; store.genDayDate = null; }
+    if (dayDone || (!store.genDay && store.genFlight && store.genFlight.doneAt)) setTimeout(scenesRelease, 2000); // scènes de la journée (ou du vol) retirées
     saveStore(); send('gen:changed', { flight: store.genFlight, day: store.genDay || null, dayDone: !!dayDone });
   }
   fs.mkdirSync(reportsDir(), { recursive: true });
@@ -670,6 +696,18 @@ app.whenReady().then(() => {
   ipcMain.handle('gen:day', async (_e, o) => { const p = await program(false); return generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports })); });
   // date locale du PC (AAAA-MM-JJ)
   const localDate = (t) => { const d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  ipcMain.handle('scenes:status', () => {
+    const community = scenes.communityDir();
+    return { community, libs: community ? scenes.libraries(community, store.settings.scenesLib || []) : [], linked: (store.sceneLinks || []).map((l) => ({ icao: l.icao, name: l.name })) };
+  });
+  ipcMain.handle('scenes:chooseLib', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Dossier de ta bibliothèque de scènes (celle d’Addons Linker)', properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    store.settings.scenesLib = [...new Set([...(store.settings.scenesLib || []), r.filePaths[0]])];
+    saveStore();
+    if (store.genDay) scenesApply(store.genDay.flatMap((f) => [f.from, f.to])); else if (store.genFlight && !store.genFlight.doneAt) scenesApply([store.genFlight.from, store.genFlight.to]);
+    return store.settings.scenesLib;
+  });
   ipcMain.handle('gen:get', () => ({ flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports,
     dayDate: store.genDayDate || (store.genDay && store.genFlight && store.genFlight.pickedAt ? localDate(store.genFlight.pickedAt) : null), today: localDate() }));
   // journée complète : tous les vols sont gardés, le premier devient le vol en cours
@@ -679,6 +717,7 @@ app.whenReady().then(() => {
     store.genFlight = store.genDay ? Object.assign({}, store.genDay[0], { pickedAt: Date.now() }) : null;
     store.genDayDate = store.genDay ? localDate() : null; // jour de la journée : le lendemain, une journée pas finie est remplacée
     saveStore();
+    if (store.genDay) scenesApply(store.genDay.flatMap((f) => [f.from, f.to])); else scenesRelease();
     return { flight: store.genFlight, day: store.genDay, dayDate: store.genDayDate };
   });
   ipcMain.handle('gen:pick', (_e, f) => {
@@ -688,6 +727,7 @@ app.whenReady().then(() => {
     } else store.genFlight = null;
     store.genDay = null; store.genDayDate = null; // un vol seul remplace une journée
     saveStore();
+    if (store.genFlight) scenesApply([store.genFlight.from, store.genFlight.to]); else scenesRelease();
     return store.genFlight;
   });
 

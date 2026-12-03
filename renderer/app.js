@@ -689,6 +689,25 @@ async function launchSim(btn) {
 }
 $('btnLaunchSim').addEventListener('click', (e) => launchSim(e.currentTarget));
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-launchsim]'); if (b) launchSim(b); });
+// Scènes des aéroports du jour (Community, comme Addons Linker)
+async function scenesInfo() {
+  let r; try { r = await afv.scenesStatus(); } catch (e) { return; }
+  $('scenesMsg').textContent = !r.community ? 'Dossier Community de MSFS 2024 introuvable.' : !r.libs.length ? 'Bibliothèque de scènes pas encore trouvée : choisis-la.' : 'Bibliothèque : ' + r.libs.length + ' dossier' + (r.libs.length > 1 ? 's' : '') + (r.linked.length ? ' · activées : ' + [...new Set(r.linked.map((l) => l.icao))].join(', ') : '');
+}
+$('btnScenesLib').addEventListener('click', async () => { await afv.scenesChooseLib(); scenesInfo(); });
+afv.on('scenes:changed', (d) => {
+  if (!d) return;
+  if (d.error) { maxSays(d.error); return; }
+  const name = (i) => spokenAirports(i);
+  const parts = [];
+  const on = [...new Set((d.added || []).map((a) => a.icao))];
+  if (on.length) parts.push('J’ai activé les scènes de ' + on.map(name).join(', ') + ' dans ton Community.' + (d.simRunning ? ' Redémarre MSFS pour les charger.' : ''));
+  const off = [...new Set((d.removed || []).map((a) => a.icao))];
+  if (off.length && !on.length) parts.push('J’ai retiré les scènes de ' + off.map(name).join(', ') + ' de ton Community.');
+  if (d.missing && d.missing.length && on.length) parts.push('Pas de scène trouvée pour ' + d.missing.map((x) => name(x.split(' ')[0])).join(', ') + '.');
+  if (parts.length) { maxSays(parts.join(' ')); addAlert('Scènes', parts.join(' ')); }
+  scenesInfo();
+});
 // Simulateur fermé ou revenu au menu pendant le vol : vol en pause, Max demande s'il faut l'arrêter
 S.paused = false;
 afv.on('flight:paused', (d) => {
@@ -1102,7 +1121,7 @@ function renderSettings() {
   const s = S.store.settings;
   $('sPilot').value = s.pilot; $('sSimbrief').value = s.simbrief; $('sAnn').checked = s.announcements;
   $('sVol').value = s.volume; $('sHard1').value = s.hard1; $('sHard2').value = s.hard2;
-  $('sMaxVoice').checked = s.maxVoice !== false; $('sDiscord').checked = s.discord !== false; $('sChat').checked = s.chat !== false; $('sMaxOverlay').checked = s.maxOverlay !== false; $('sLive').checked = s.liveShare !== false; $('sBatc').checked = s.batcSync !== false; $('sAutoFcu').checked = s.autoFcu === true; $('sAutoApproach').checked = s.autoApproach === true; $('sAutobrake').value = ['LO', 'MED'].includes(s.autobrake) ? s.autobrake : 'AUTO'; $('sTray').checked = s.closeToTray !== false; $('sMaxVol').value = s.maxVolume != null ? s.maxVolume : 0.9;
+  $('sMaxVoice').checked = s.maxVoice !== false; $('sDiscord').checked = s.discord !== false; $('sChat').checked = s.chat !== false; $('sMaxOverlay').checked = s.maxOverlay !== false; $('sLive').checked = s.liveShare !== false; $('sBatc').checked = s.batcSync !== false; $('sScenes').checked = s.scenesAuto !== false; scenesInfo(); $('sAutoFcu').checked = s.autoFcu === true; $('sAutoApproach').checked = s.autoApproach === true; $('sAutobrake').value = ['LO', 'MED'].includes(s.autobrake) ? s.autobrake : 'AUTO'; $('sTray').checked = s.closeToTray !== false; $('sMaxVol').value = s.maxVolume != null ? s.maxVolume : 0.9;
 }
 
 // ---------------- voix de Max (réglages) ----------------
@@ -1137,7 +1156,7 @@ afv.on('voice:status', (v) => { S.voice = v; renderVoice(); renderMaxVoiceHint()
 $('btnSaveSettings').addEventListener('click', async () => {
   const h1 = Math.max(200, +$('sHard1').value || 600);
   const h2 = Math.max(h1 + 50, +$('sHard2').value || 900);
-  S.store.settings = await afv.setSettings({ pilot: $('sPilot').value.trim(), simbrief: $('sSimbrief').value.trim(), announcements: $('sAnn').checked, volume: +$('sVol').value, hard1: h1, hard2: h2, maxVoice: $('sMaxVoice').checked, maxVolume: +$('sMaxVol').value, discord: $('sDiscord').checked, chat: $('sChat').checked, maxOverlay: $('sMaxOverlay').checked, liveShare: $('sLive').checked, batcSync: $('sBatc').checked, autoFcu: $('sAutoFcu').checked, autoApproach: $('sAutoApproach').checked, autobrake: $('sAutobrake').value, closeToTray: $('sTray').checked });
+  S.store.settings = await afv.setSettings({ pilot: $('sPilot').value.trim(), simbrief: $('sSimbrief').value.trim(), announcements: $('sAnn').checked, volume: +$('sVol').value, hard1: h1, hard2: h2, maxVoice: $('sMaxVoice').checked, maxVolume: +$('sMaxVol').value, discord: $('sDiscord').checked, chat: $('sChat').checked, maxOverlay: $('sMaxOverlay').checked, liveShare: $('sLive').checked, batcSync: $('sBatc').checked, scenesAuto: $('sScenes').checked, autoFcu: $('sAutoFcu').checked, autoApproach: $('sAutoApproach').checked, autobrake: $('sAutobrake').value, closeToTray: $('sTray').checked });
   $('setMsg').textContent = 'Réglages enregistrés.';
   if (!S.store.settings.maxVoice) maxStop();
   renderSettings(); renderFleet(); renderMaxVoiceHint();

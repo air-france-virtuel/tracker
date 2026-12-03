@@ -908,6 +908,20 @@ app.whenReady().then(() => {
   const batcApply = () => { if (store.settings.batcSync === false) batc.stop(); else batc.start(); };
   batc.on('taxi', (t) => send('batc:taxi', t));
   batc.on('push', (p) => send('batc:push', p));
+  // Transpondeur : dès que BeyondATC donne un code, Max l'affiche (XPNDR_SET), vérifie sur le Fenix et l'annonce
+  let squawkDone = '', squawkAt = 0, squawkBusy = false;
+  batc.on('squawk', (code) => {
+    if ((code === squawkDone && Date.now() - squawkAt < 30 * 60000) || squawkBusy || !sim.handle) return; // collationnement du même code : déjà fait
+    squawkBusy = true;
+    const say = (text, level) => { send('auto:say', { text, level: level || '' }); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'copilote', text }); };
+    const check = (left) => setTimeout(() => {
+      const shown = sim.fenixSquawk();
+      if (shown == null || shown === code) { squawkDone = code; squawkAt = Date.now(); squawkBusy = false; say('Transpondeur ' + code + ' affiché.'); return; }
+      if (left > 0) { sim.setSquawk(code); check(left - 1); return; }
+      squawkBusy = false; say('Je n’ai pas réussi à mettre le transpondeur sur ' + code + ', fais-le toi-même.', 'red');
+    }, 2500);
+    if (sim.setSquawk(code)) check(1); else squawkBusy = false;
+  });
   batc.on('line', (l) => { if (/^\[Instruction\]\s*[^,]+,.*\b(line up|cleared for take-?off)\b/i.test(l)) copiloteLineup = true; });
   // Max aux commandes du FCU : réglage, messages, essai de la liaison avec le Fenix (lecture seule)
   const autoApply = () => { auto.setEnabled(store.settings.autoFcu === true); approche.setEnabled(store.settings.autoApproach === true); copilote.setEnabled(store.settings.autoApproach === true); approche.opts.autobrake = ['LO', 'MED'].includes(store.settings.autobrake) ? store.settings.autobrake : 'AUTO'; };

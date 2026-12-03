@@ -53,6 +53,19 @@ function parsePush(line) {
   return { gate: g ? g[1].toUpperCase() : '', approved: ok };
 }
 
+// Code transpondeur donné par le contrôle (« …, squawk 4521. », « squawk four five two one »), ou collationné → « 4521 », sinon null.
+// On ignore « squawk ident », « squawk VFR » et les codes d'urgence (7500, 7600, 7700).
+const DIG = { zero: '0', one: '1', two: '2', three: '3', tree: '3', four: '4', fower: '4', five: '5', fife: '5', six: '6', seven: '7' };
+function parseSquawk(line) {
+  const m = /^\[Instruction\]\s*(.+)$/.exec(String(line || '').trim());
+  if (!m) return null;
+  const sq = /\bsquawk(?:ing)?\s+((?:[0-7]\s*){4}|(?:(?:zero|one|two|three|tree|four|fower|five|fife|six|seven)[\s-]*){4})(?![\d\w])/i.exec(m[1]);
+  if (!sq) return null;
+  const code = /\d/.test(sq[1]) ? sq[1].replace(/\s/g, '') : sq[1].toLowerCase().split(/[\s-]+/).filter(Boolean).map((w) => DIG[w]).join('');
+  if (!/^[0-7]{4}$/.test(code) || /^(7500|7600|7700)$/.test(code)) return null;
+  return code;
+}
+
 // Dernière instruction de roulage d'un texte (journal entier ou morceau)
 function lastTaxi(text) {
   let last = null;
@@ -85,11 +98,11 @@ class BeyondAtc extends EventEmitter {
     const lines = (this.rest + chunk).split(/\r?\n/);
     this.rest = lines.pop();
     for (const l of lines) {
-      if (/^\[Instruction\]/.test(l)) { this.emit('line', l.trim()); const pu = parsePush(l); if (pu) this.emit('push', pu); }
+      if (/^\[Instruction\]/.test(l)) { this.emit('line', l.trim()); const pu = parsePush(l); if (pu) this.emit('push', pu); const sq = parseSquawk(l); if (sq) this.emit('squawk', sq); }
       const t = parseLine(l);
       if (t) { t.at = Date.now(); this.last = t; this.emit('taxi', t); }
     }
   }
 }
 
-module.exports = { BeyondAtc, parseLine, parsePush, lastTaxi, LOG };
+module.exports = { BeyondAtc, parseLine, parsePush, parseSquawk, lastTaxi, LOG };

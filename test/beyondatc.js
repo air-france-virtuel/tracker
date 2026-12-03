@@ -45,4 +45,12 @@ assert.deepStrictEqual(B.parsePush('[Instruction] LFV 2211, Gate U16, request pu
 assert.deepStrictEqual(B.parsePush('[Instruction] LFV 2211, De Gaulle Ground, pushback and engine start approved. Face northwest.'), { gate: '', approved: true });
 assert.strictEqual(B.parsePush('[Instruction] Lebanese Air 6537, readback correct. Contact ground 121.980 when ready for pushback or engine start.'), null);
 assert.strictEqual(B.parsePush('[Instruction] Ground 121.610 when ready for pushback or engine start, Lebanese Air 6537.'), null);
+// code transpondeur
+assert.strictEqual(B.parseSquawk('[Instruction] LFV 2211, cleared to LPMA, runway 07, squawk 4521.'), '4521');
+assert.strictEqual(B.parseSquawk('[Instruction] Squawk 4521, LFV 2211.'), '4521');
+assert.strictEqual(B.parseSquawk('[Instruction] LFV 2211, squawk four five two one.'), '4521');
+assert.strictEqual(B.parseSquawk('[Instruction] LFV 2211, squawk ident.'), null);
+assert.strictEqual(B.parseSquawk('[Instruction] LFV 2211, squawk 7700.'), null);
+assert.strictEqual(B.parseSquawk('[Instruction] LFV 2211, squawk 4589.'), null);
+assert.strictEqual(B.parseSquawk('squawk 4521'), null);
 console.log('BEYONDATC : TOUS LES TESTS PASSENT');

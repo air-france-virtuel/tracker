@@ -4,6 +4,7 @@
 
 const { EventEmitter } = require('events');
 const { open, Protocol, SimConnectDataType, SimConnectPeriod, SimConnectConstants, RawBuffer } = require('node-simconnect');
+const EV_XPNDR = 800; // événement XPNDR_SET (code transpondeur, n'importe quel avion, Fenix compris)
 
 const DEF = 1;
 const REQ = 1;
@@ -41,7 +42,9 @@ const FENIX = ['L:N_FCU_ALTITUDE', 'L:I_FCU_ALTITUDE_MANAGED', 'L:E_FCU_ALTITUDE
   'L:I_FCU_EFIS1_QNH', 'L:I_FCU_EFIS2_QNH', 'L:S_FCU_EFIS1_BARO_STD', 'L:S_FCU_EFIS2_BARO_STD', 'L:E_FCU_EFIS1_BARO', 'L:E_FCU_EFIS2_BARO',
   'L:N_FCU_EFIS1_BARO_HPA', 'L:N_FCU_EFIS2_BARO_HPA', 'L:S_FCU_EFIS1_BARO_MODE',
   // GSX : état des services (4 demandé, 5 en cours, 6 terminé), passagers, passerelle (voir gsx.js)
-  ...require('./gsx').VARS.map((n) => 'L:' + n)];
+  ...require('./gsx').VARS.map((n) => 'L:' + n),
+  // code transpondeur affiché sur le panneau ATC du Fenix (pour vérifier le code mis par Max)
+  'L:N_FREQ_XPDR_SELECTED'];
 // commandes que Max peut actionner (une définition chacune) : positions écrites telles quelles, ou compteurs (boutons tournés / tirés)
 const FENIX_WRITE = {};
 ['E_FCU_ALTITUDE', 'S_FCU_ALTITUDE', 'S_FC_FLAPS', 'S_MIP_GEAR', 'A_FC_SPEEDBRAKE', 'S_OH_EXT_LT_LANDING_L', 'S_OH_EXT_LT_LANDING_R', 'S_MIP_AUTOBRAKE_LO', 'S_MIP_AUTOBRAKE_MED',
@@ -299,6 +302,24 @@ SimLink.prototype.procedures = function (icao) {
   }).catch(() => null).finally(() => { delete this.procBusy[icao]; });
   this.procBusy = this.procBusy || {}; this.procBusy[icao] = p;
   return p;
+};
+
+// Code transpondeur (« 4521 ») : événement standard XPNDR_SET, en BCD (0x4521). Le Fenix le suit aussi.
+SimLink.prototype.setSquawk = function (code) {
+  const h = this.handle; code = String(code || '');
+  if (!h || !/^[0-7]{4}$/.test(code)) return false;
+  try {
+    if (this.xpH !== h) { h.mapClientEventToSimEvent(EV_XPNDR, 'XPNDR_SET'); this.xpH = h; }
+    h.transmitClientEvent(SimConnectConstants.OBJECT_ID_USER, EV_XPNDR, parseInt(code, 16), 1, 16); // priorité la plus haute
+    return true;
+  } catch (e) { this.emit('log', 'Transpondeur : ' + ((e && e.message) || e)); return false; }
+};
+// Code affiché par le Fenix (null si autre avion ou pas lu)
+SimLink.prototype.fenixSquawk = function () {
+  const x = this.fx; if (!x || Date.now() - x.at > 4000 || !(x.v[0] >= 100)) return null;
+  const v = x.v[FENIX.indexOf('L:N_FREQ_XPDR_SELECTED')];
+  const c = Number.isFinite(v) && v > 0 ? String(Math.round(v)).padStart(4, '0') : '';
+  return /^[0-7]{4}$/.test(c) ? c : null; // valeur qui ne ressemble pas à un code : on ne sait pas lire, pas d'alerte
 };
 
 module.exports = { SimLink, FENIX };

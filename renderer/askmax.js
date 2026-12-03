@@ -136,7 +136,7 @@
   function mentions(q, ap) {
     if (!ap) return false;
     if (ap.icao && new RegExp('\\b' + ap.icao.toLowerCase() + '\\b').test(q)) return true;
-    return norm(ap.name || '').split(/[^a-z]+/).filter((w) => w.length >= 5 && !/^(international|airport|aeroport|charles|gaulle|regional)$/.test(w)).some((w) => q.includes(w));
+    return norm(ap.name || '').split(/[^a-z]+/).filter((w) => w.length >= 5 && !/^(international|airport|aeroport|charles|gaulle|regional)$/.test(w)).some((w) => q.includes(w) || (w.length >= 6 && q.split(/[^a-z]+/).some((x) => x.length >= 6 && x.slice(0, 6) === w.slice(0, 6)))); // « Barcelone » = « Barcelona »
   }
   function sideOf(q, plan, phase) {
     if (plan) {

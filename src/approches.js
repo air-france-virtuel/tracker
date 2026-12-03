@@ -50,7 +50,7 @@ function approachesFor(procs, rwy) {
   const list = ((procs && procs.approaches) || []).filter((a) => a.rwy && serves(a.rwy, rwy) && TYPE[a.type]);
   return list.map((a) => {
     const kind = TYPE[a.type] === 'GPS' ? 'RNAV' : TYPE[a.type];
-    return { kind, label: kind + (a.suffix ? ' ' + a.suffix : '') + ' ' + rwy, rank: RANK[kind] || 9 };
+    return { kind, label: kind + (a.suffix ? ' ' + a.suffix : '') + ' ' + rwy, rank: RANK[kind] || 9, faf: a.faf || '', fafFt: a.fafFt || null };
   }).sort((x, y) => x.rank - y.rank || x.label.localeCompare(y.label))
     .filter((a, i, arr) => arr.findIndex((b) => b.label === a.label) === i);
 }

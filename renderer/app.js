@@ -2986,6 +2986,13 @@ $('btnTaxiListen').addEventListener('click', () => { const d = S.taxi.data; if (
   svg.addEventListener('pointerup', () => { drag = null; });
 })();
 // Max aux commandes du FCU du Fenix : ce qu'il fait (montée, descente) ou pourquoi il rend la main
+// Max propose d'armer l'approche (APPR) : le pilote décide (bouton ou à la voix)
+afv.on('auto:askAppr', (m) => {
+  const text = 'On approche' + (m.icao ? ' de ' + m.icao : '') + '. J’arme APPR' + (m.label ? ' pour l’approche ' + m.label : '') + ' ?';
+  maxSays(text);
+  setPrompt({ text, yes: 'Oui, arme APPR', no: 'Non, je le fais', onYes: () => afv.autoAppr(), onNo: () => maxSays('D’accord, je te laisse armer APPR.'),
+    voice: (q) => /\b(oui|vas-y|vas y|arme|ok|d.accord)\b/.test(q) ? 'yes' : /\bnon\b/.test(q) ? 'no' : null });
+});
 afv.on('auto:say', (m) => { if (m.level === 'red') addAlert('Max au FCU', m.text, 'red'); maxStop(); maxSays(m.text); });
 // Essai sans rien toucher : le tracker lit-il bien le FCU du Fenix ?
 $('btnAutoTest').addEventListener('click', async () => {

@@ -4,7 +4,9 @@
 //   les altitudes données par BeyondATC ne sont pas suivies
 // - il règle l'altitude du FCU (bouton tourné cran par cran, 100 ft par cran), puis tire le bouton (montée)
 //   ou le pousse (descente gérée), et vérifie que l'avion part bien vers la cible
-// - il ne descend jamais sous le FL100 tout seul et rend la main au moindre doute (pilote automatique coupé…)
+// - sous le FL100, il ne continue la descente qu'en mode géré (le Fenix suit alors les contraintes de la STAR et de
+//   l'approche entrées au MCDU), jusqu'à l'altitude du point d'approche finale (FAF) ; sinon il rend la main
+// - à l'approche, il demande au pilote s'il doit armer APPR ; il rend la main au moindre doute (pilote automatique coupé…)
 // Fenix : les boutons sont des compteurs (L:E_FCU_ALTITUDE +1 = un cran vers le haut, L:S_FCU_ALTITUDE +1 = tirer,
 // −1 = pousser), l'altitude affichée se lit dans L:N_FCU_ALTITUDE.
 
@@ -15,6 +17,9 @@ const MAX_ALT = 41000;
 const CHUNK = 20; // crans par écriture au plus (accélération du bouton du Fenix)
 const WAIT = 600; // ms entre deux écritures
 const START_MS = 45000; // la montée ou la descente doit avoir démarré dans ce délai
+const FINAL_MIN = 1500; // jamais d'altitude FCU plus basse, même si le FAF du simulateur l'est
+const APPR_NM = 20; // Max propose d'armer APPR à moins de 20 NM de la piste…
+const APPR_ALT = 8000; // … et sous 8 000 ft
 
 const fl = (a) => 'FL' + String(Math.round(a / 100)).padStart(3, '0');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -57,7 +62,9 @@ class AutoFcu extends EventEmitter {
     this.opts = Object.assign({ wait: WAIT, startMs: START_MS }, opts || {});
   }
   setEnabled(on) { this.on_ = !!on; if (!on) this.cancel = true; }
-  reset() { this.atcSeen = false; this.done.clear(); this.cancel = true; }
+  reset() { this.atcSeen = false; this.done.clear(); this.cancel = true; this.final = null; this.todTarget = null; }
+  // Approche prévue à l'arrivée : { alt (FAF, pieds), fix, label, dest:{lat,lon,icao} }
+  setFinal(x) { this.final = x && x.alt ? { alt: Math.max(FINAL_MIN, Math.ceil(x.alt / 100) * 100), fix: x.fix || '', label: x.label || '', dest: x.dest || null } : null; }
   say(text, level) { this.emit('say', { text, level: level || '' }); }
 
   // attend une lecture du FCU faite après « t » (le Fenix est relu une fois par seconde)
@@ -89,27 +96,61 @@ class AutoFcu extends EventEmitter {
   onTod(plan) { // TOD atteint
     if (!this.on_ || this.done.has('tod')) return;
     this.done.add('tod');
-    this.go(planDescentTarget(plan), 'TOD');
+    this.todTarget = planDescentTarget(plan);
+    this.go(this.todTarget, 'TOD');
+  }
+  // Une fois par seconde (lecture du Fenix) : suite de la descente sous le FL100, puis question pour APPR.
+  // Renvoie 'appr' quand il faut demander au pilote d'armer l'approche.
+  tick(f) {
+    if (!this.on_ || !f || f.onGround || !f.ap || !this.done.has('tod')) return null;
+    const F = this.final;
+    // descente vers le FAF quand on arrive au niveau de la descente du TOD (ou plus bas)
+    if (F && !this.done.has('final') && !this.busy && this.todTarget && f.alt < this.todTarget + 2000 && F.alt < f.alt - 500) {
+      this.done.add('final');
+      this.go(F.alt, 'approche' + (F.label ? ' ' + F.label : ''), { final: true });
+      return null;
+    }
+    if (!F && !this.done.has('nofinal') && this.todTarget && f.alt < this.todTarget + 1000) {
+      this.done.add('nofinal');
+      this.say('Je n’ai pas l’altitude d’approche finale de cette arrivée : je reste au ' + fl(this.todTarget) + ', la suite de la descente est à toi.');
+    }
+    // APPR : près de la piste, assez bas, pas encore armé → Max demande (une seule fois)
+    if (!this.done.has('appr') && !f.appr && F && F.dest && f.lat != null && f.alt < APPR_ALT) {
+      const d = distNm(f.lat, f.lon, F.dest.lat, F.dest.lon);
+      if (d <= APPR_NM) { this.done.add('appr'); return 'appr'; }
+    }
+    return null;
+  }
+  // Le pilote a dit oui : bouton APPR, vérifié sur le voyant
+  async armAppr() {
+    const f = this.sim.fenix();
+    if (!f || !f.ap) { this.say('Pilote automatique coupé : je n’arme pas APPR.', 'red'); return false; }
+    if (f.appr) { this.say('APPR déjà armé.'); return true; }
+    this.sim.press('S_FCU_APPR');
+    for (let i = 0; i < 6; i++) { await sleep(this.opts.wait); const g = this.sim.fenix(); if (g && g.appr) { this.say('APPR armé. Vérifie la capture de l’axe et du plan de descente.'); return true; } }
+    this.say('APPR ne s’est pas armé : appuie toi-même sur APPR.', 'red');
+    return false;
   }
 
-  go(target, why) {
+  go(target, why, o) {
     target = Math.round(target / 100) * 100;
     const prev = this.busy;
     this.cancel = true;
     const run = (async () => {
       if (prev) { try { await prev; } catch (e) { /* rien */ } }
       this.cancel = false;
-      return this.run(target, why);
+      return this.run(target, why, o);
     })();
     const b = run.finally(() => { if (this.busy === b) this.busy = null; });
     this.busy = b;
     return b;
   }
 
-  async run(target, why) {
+  async run(target, why, o) {
     let f = this.sim.fenix();
     const no = this.check(f);
     if (no) { if (no !== 'off') this.say(no); return { ok: false, reason: no }; }
+    if (o && o.final) return this.runFinal(target, why);
     if (target < MIN_ALT) { this.say('Le contrôle demande ' + target.toLocaleString('fr-FR') + ' pieds : sous le FL100, c’est à toi. Règle-le au FCU.', 'red'); return { ok: false, reason: 'bas' }; }
     if (target > MAX_ALT) return { ok: false, reason: 'haut' };
     const up = target > f.alt + 200, down = target < f.alt - 200;
@@ -146,6 +187,43 @@ class AutoFcu extends EventEmitter {
     this.say((up ? 'La montée' : 'La descente') + ' n’a pas démarré : vérifie le FCU, je te rends la main.', 'red');
     return { ok: false, reason: 'pas parti' };
   }
+}
+
+// Descente sous le FL100 vers le FAF : seulement en descente gérée (contraintes de la STAR et de l'approche du MCDU).
+// Jamais de bouton tiré ici. Si le mode géré ne s'engage pas, Max remet le FCU à l'altitude actuelle et rend la main.
+AutoFcu.prototype.runFinal = async function (target, why) {
+  const fl0 = (a) => (a >= 10000 ? fl(a) : Math.round(a).toLocaleString('fr-FR') + ' pieds');
+  let f = this.sim.fenix();
+  const back = Math.round(f.alt / 100) * 100; // altitude où revenir en cas de souci
+  const setFcu = async (alt) => {
+    for (let i = 0; i < 25 && !this.cancel; i++) {
+      const g = this.sim.fenix(); if (!g || this.check(g)) return false;
+      const clicks = Math.round((alt - g.fcuAlt) / 100); if (!clicks) return true;
+      const tw = Date.now();
+      this.sim.step('E_FCU_ALTITUDE', Math.max(-CHUNK, Math.min(CHUNK, clicks)));
+      await this.fresh(tw);
+    }
+    const g = this.sim.fenix(); return !!g && Math.abs(g.fcuAlt - alt) <= 50;
+  };
+  const giveBack = async (msg) => { await setFcu(back); this.say(msg + ' J’ai remis le FCU sur ' + fl0(back) + ', je te rends la main.', 'red'); return { ok: false, reason: 'final' }; };
+  if (!(await setFcu(target))) { if (this.cancel) return { ok: false, reason: 'annulé' }; return giveBack('Je n’arrive pas à régler le FCU pour l’approche.'); }
+  if (this.cancel) return { ok: false, reason: 'annulé' };
+  this.sim.step('S_FCU_ALTITUDE', -1); // poussé : descente gérée
+  const t0 = Date.now();
+  while (!this.cancel && Date.now() - t0 < this.opts.startMs) {
+    await sleep(this.opts.wait * 2);
+    f = this.sim.fenix();
+    if (!f || this.check(f)) { this.say('Pilote automatique coupé : je te rends la main.', 'red'); return { ok: false, reason: 'ap' }; }
+    if (f.managed) { this.say('Je descends vers ' + fl0(target) + ' en mode géré (' + why + '), en suivant les contraintes du MCDU. Vérifie la STAR et l’approche au MCDU.'); return { ok: true }; }
+  }
+  if (this.cancel) return { ok: false, reason: 'annulé' };
+  return giveBack('La descente gérée ne s’engage pas (STAR ou approche absente du MCDU ?).');
+};
+
+function distNm(aLat, aLon, bLat, bLon) {
+  const r = Math.PI / 180, dLat = (bLat - aLat) * r, dLon = (bLon - aLon) * r;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
 module.exports = { AutoFcu, parseAtcAltitude, planDescentTarget, MIN_ALT };

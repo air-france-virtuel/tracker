@@ -51,6 +51,14 @@ let copiloteQnh = null, copiloteLineup = false;
 // GSX (n'importe quel avion) : étapes annoncées par Max, durées et passagers dans le rapport
 const { GsxWatch } = require('./gsx');
 const gsxWatch = new GsxWatch(); // QNH réel à l'arrivée (envoyé par le tracker), alignement autorisé par BeyondATC
+// Approche finale prévue (FAF de l'approche conseillée à l'arrivée) donnée à Max pour la descente sous le FL100
+let lastArrAdv = null;
+function applyFinal() {
+  const fd = flight && flight.plan && flight.plan.destination;
+  if (!fd || !lastArrAdv || String(fd.icao).toUpperCase() !== lastArrAdv.icao) return;
+  const ap = lastArrAdv.adv && lastArrAdv.adv.approach;
+  auto.setFinal(ap && ap.fafFt ? { alt: ap.fafFt, fix: ap.faf, label: ap.label, dest: { lat: +fd.lat, lon: +fd.lon, icao: fd.icao } } : null);
+}
 function copiloteTick() {
   if (!sim.fenix()) return;
   const ph = flight && flight.mode !== 'demo' ? flight.engine.phase : (copilote.phase >= 7 ? 8 : null); // après la fin du vol : gestes de la porte
@@ -202,6 +210,8 @@ function handleTelemetry(t) {
   if (flight.mode !== 'demo' && sim.fenix()) {
     const d = flight.plan && flight.plan.destination;
     try { approche.tick({ phase: flight.engine.phase, dest: d && d.lat != null ? { lat: +d.lat, lon: +d.lon } : null }); } catch (err) { console.error('copilote d’approche :', err); }
+    // Max aux commandes : descente vers l'approche finale (mode géré) et question pour armer APPR
+    try { if (!auto.final) applyFinal(); if (auto.tick(sim.fenix()) === 'appr') { const F = auto.final || {}; send('auto:askAppr', { label: F.label || '', icao: (d && d.icao) || '' }); } } catch (err) { console.error('Max au FCU :', err); }
   }
   saveFlightState(evs.some((e) => e.type === 'phase'));
   if (live && !flight.demo && flight.mode !== 'demo') {
@@ -934,8 +944,12 @@ app.whenReady().then(() => {
     const A = require('./approches');
     let procs = null; try { procs = await sim.procedures(x.icao); } catch (e) { procs = null; }
     const adv = A.advise({ procs, rwy: x.rwy, metar: x.metar, plan: { star: x.star, route_points: x.route_points } });
+    // altitude d'approche finale (FAF) de l'approche conseillée, pour la descente de Max sous le FL100
+    lastArrAdv = { icao: String(x.icao || '').toUpperCase(), adv };
+    applyFinal();
     return { adv, text: A.phrase(adv, x.say || x.icao), body: A.phrase(adv, '', { body: true }), sim: !!procs };
   });
+  ipcMain.handle('auto:appr', () => auto.armAppr());
   ipcMain.handle('copilote:qnh', (_e, q) => { copiloteQnh = Number.isFinite(+q) && +q > 900 && +q < 1100 ? Math.round(+q) : null; return true; });
   approche.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'approche', text: m.text }); });
   auto.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'auto', text: m.text }); });

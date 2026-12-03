@@ -9,11 +9,12 @@ function fakeFenix(o) {
   st.writes = [];
   return {
     st,
-    fenix: () => ({ at: Date.now(), fcuAlt: st.fcuAlt, alt: st.alt, vs: st.vs, ap: st.ap, onGround: st.onGround }),
+    fenix: () => ({ at: Date.now(), fcuAlt: st.fcuAlt, alt: st.alt, vs: st.vs, ap: st.ap, onGround: st.onGround, managed: !!st.managed, appr: !!st.appr, lat: st.lat, lon: st.lon }),
+    press(name) { st.writes.push([name, 'press']); if (name === 'S_FCU_APPR' && st.apprOk !== false) st.appr = true; return true; },
     step(name, d) {
       st.writes.push([name, d]);
       if (name === 'E_FCU_ALTITUDE') { st.e += d; if (st.fcuOk) st.fcuAlt += d * 100; }
-      if (name === 'S_FCU_ALTITUDE') { st.s += d; if (st.react) st.vs = st.fcuAlt > st.alt ? 1500 : -2000; }
+      if (name === 'S_FCU_ALTITUDE') { st.s += d; if (st.react) st.vs = st.fcuAlt > st.alt ? 1500 : -2000; if (d < 0 && st.mcdu) st.managed = true; }
       return true;
     }
   };
@@ -62,5 +63,33 @@ const make = (o) => { const sim = fakeFenix(o); const a = new AutoFcu(sim, { wai
   // plan SimBrief uniquement : chaque palier une seule fois
   t = make(); t.a.onStep({ ident: 'CASLU', alt: 37000 }); await t.a.busy; assert.strictEqual(t.sim.st.fcuAlt, 37000);
   t.a.onStep({ ident: 'CASLU', alt: 37000 }); assert.strictEqual(t.a.busy, null, 'pas deux fois le même palier');
+
+  // sous le FL100 : descente vers le FAF seulement en mode géré, puis question pour APPR près de la piste
+  const dest = { lat: 32.69, lon: -16.77, icao: 'LPMA' };
+  t = make({ alt: 10000, fcuAlt: 10000, mcdu: true, lat: 33.5, lon: -16.0 });
+  t.a.done.add('tod'); t.a.todTarget = 10000;
+  t.a.setFinal({ alt: 2950, fix: 'MA05F', label: 'RNAV 05', dest });
+  assert.strictEqual(t.a.final.alt, 3000, 'arrondi au-dessus');
+  assert.strictEqual(t.a.tick(t.sim.fenix()), null); await t.a.busy;
+  assert.strictEqual(t.sim.st.fcuAlt, 3000);
+  assert.deepStrictEqual(t.sim.st.writes.slice(-1)[0], ['S_FCU_ALTITUDE', -1], 'bouton poussé, jamais tiré');
+  assert.ok(/mode géré.*RNAV 05.*MCDU/.test(t.said.join(' ')), t.said.join(' '));
+  assert.strictEqual(t.a.tick(t.sim.fenix()), null, 'loin de la piste : pas encore de question');
+  t.sim.st.alt = 4000; t.sim.st.lat = 32.85; t.sim.st.lon = -16.6;
+  assert.strictEqual(t.a.tick(t.sim.fenix()), 'appr');
+  assert.strictEqual(t.a.tick(t.sim.fenix()), null, 'une seule fois');
+  assert.ok(await t.a.armAppr()); assert.ok(/APPR armé/.test(t.said.slice(-1)[0]));
+  // pas de STAR/approche au MCDU : le mode géré ne s'engage pas → FCU remis à l'altitude actuelle
+  t = make({ alt: 10000, fcuAlt: 10000, mcdu: false });
+  t.a.done.add('tod'); t.a.todTarget = 10000; t.a.setFinal({ alt: 3000, dest });
+  t.a.tick(t.sim.fenix()); await t.a.busy;
+  assert.strictEqual(t.sim.st.fcuAlt, 10000, 'FCU remis');
+  assert.ok(!t.sim.st.writes.some((w) => w[0] === 'S_FCU_ALTITUDE' && w[1] > 0), 'jamais tiré');
+  assert.ok(/ne s’engage pas.*rends la main/.test(t.said.join(' ')));
+  // sans altitude d'approche finale : Max reste au FL100 et le dit
+  t = make({ alt: 10000, fcuAlt: 10000 }); t.a.done.add('tod'); t.a.todTarget = 10000;
+  t.a.tick(t.sim.fenix()); assert.ok(/reste au FL100/.test(t.said[0]));
+  // APPR qui ne s'arme pas
+  t = make({ apprOk: false }); assert.ok(!(await t.a.armAppr())); assert.ok(/appuie toi-même/.test(t.said[0]));
   console.log('MAX AU FCU DU FENIX : TOUS LES TESTS PASSENT');
 })().catch((e) => { console.error(e); process.exit(1); });

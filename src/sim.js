@@ -44,13 +44,15 @@ const FENIX = ['L:N_FCU_ALTITUDE', 'L:I_FCU_ALTITUDE_MANAGED', 'L:E_FCU_ALTITUDE
   // GSX : état des services (4 demandé, 5 en cours, 6 terminé), passagers, passerelle (voir gsx.js)
   ...require('./gsx').VARS.map((n) => 'L:' + n),
   // code transpondeur affiché sur le panneau ATC du Fenix (pour vérifier le code mis par Max)
-  'L:N_FREQ_XPDR_SELECTED'];
+  'L:N_FREQ_XPDR_SELECTED',
+  // mode approche (APPR) armé : voyant du bouton
+  'L:I_FCU_APPR'];
 // commandes que Max peut actionner (une définition chacune) : positions écrites telles quelles, ou compteurs (boutons tournés / tirés)
 const FENIX_WRITE = {};
 ['E_FCU_ALTITUDE', 'S_FCU_ALTITUDE', 'S_FC_FLAPS', 'S_MIP_GEAR', 'A_FC_SPEEDBRAKE', 'S_OH_EXT_LT_LANDING_L', 'S_OH_EXT_LT_LANDING_R', 'S_MIP_AUTOBRAKE_LO', 'S_MIP_AUTOBRAKE_MED',
   'S_OH_SIGNS', 'S_OH_EXT_LT_BEACON', 'S_OH_EXT_LT_STROBE', 'S_OH_EXT_LT_NOSE', 'S_OH_EXT_LT_RWY_TURNOFF', 'S_XPDR_MODE', 'S_XPDR_OPERATION',
   'S_OH_ELEC_APU_MASTER', 'S_OH_ELEC_APU_START', 'S_OH_PNEUMATIC_APU_BLEED', 'S_MIP_AUTOBRAKE_MAX',
-  'S_FCU_EFIS1_BARO_STD', 'S_FCU_EFIS2_BARO_STD', 'E_FCU_EFIS1_BARO', 'E_FCU_EFIS2_BARO'].forEach((n, i) => { FENIX_WRITE[n] = 10 + i; });
+  'S_FCU_EFIS1_BARO_STD', 'S_FCU_EFIS2_BARO_STD', 'E_FCU_EFIS1_BARO', 'E_FCU_EFIS2_BARO', 'S_FCU_APPR'].forEach((n, i) => { FENIX_WRITE[n] = 10 + i; });
 
 const VARS = [
   ['PLANE LATITUDE', 'degrees'],
@@ -202,7 +204,7 @@ SimLink.prototype.fenix = function () {
     seatbelts: on('S_OH_SIGNS'), beacon: on('S_OH_EXT_LT_BEACON'), strobe: Math.round(g('S_OH_EXT_LT_STROBE')), nose: Math.round(g('S_OH_EXT_LT_NOSE')), turnoff: on('S_OH_EXT_LT_RWY_TURNOFF'),
     tcas: Math.round(g('S_XPDR_MODE')), xpdr: Math.round(g('S_XPDR_OPERATION')), apuMaster: on('S_OH_ELEC_APU_MASTER'), apuAvail: on('I_OH_ELEC_APU_START_U'), apuBleed: on('S_OH_PNEUMATIC_APU_BLEED'),
     baroStd: !on('I_FCU_EFIS1_QNH') && !on('I_FCU_EFIS2_QNH'), baroQnh: on('I_FCU_EFIS1_QNH') && on('I_FCU_EFIS2_QNH'), baroHpa: on('S_FCU_EFIS1_BARO_MODE'),
-    qnh1: Math.round(g('N_FCU_EFIS1_BARO_HPA')), qnh2: Math.round(g('N_FCU_EFIS2_BARO_HPA')), fuelKg: d.fuelKg, gsxRefuel: Math.round(g('FSDT_GSX_REFUELING_STATE') || 0) };
+    qnh1: Math.round(g('N_FCU_EFIS1_BARO_HPA')), qnh2: Math.round(g('N_FCU_EFIS2_BARO_HPA')), fuelKg: d.fuelKg, appr: on('I_FCU_APPR'), gsxRefuel: Math.round(g('FSDT_GSX_REFUELING_STATE') || 0) };
 };
 // État de GSX (n'importe quel avion), null si GSX ne tourne pas ou données trop vieilles
 SimLink.prototype.gsx = function () {
@@ -257,7 +259,7 @@ SimLink.prototype.procedures = function (icao) {
       const A = (n) => h.addToFacilityDefinition(DEF_APT, n);
       ['OPEN AIRPORT', 'LATITUDE',
         'OPEN RUNWAY', 'PRIMARY_NUMBER', 'PRIMARY_DESIGNATOR', 'PRIMARY_ILS_ICAO', 'PRIMARY_ILS_REGION', 'SECONDARY_NUMBER', 'SECONDARY_DESIGNATOR', 'SECONDARY_ILS_ICAO', 'SECONDARY_ILS_REGION', 'CLOSE RUNWAY',
-        'OPEN APPROACH', 'TYPE', 'SUFFIX', 'RUNWAY_NUMBER', 'RUNWAY_DESIGNATOR', 'CLOSE APPROACH',
+        'OPEN APPROACH', 'TYPE', 'SUFFIX', 'RUNWAY_NUMBER', 'RUNWAY_DESIGNATOR', 'FAF_ICAO', 'FAF_ALTITUDE', 'CLOSE APPROACH',
         'OPEN ARRIVAL', 'NAME', 'OPEN RUNWAY_TRANSITION', 'RUNWAY_NUMBER', 'RUNWAY_DESIGNATOR', 'CLOSE RUNWAY_TRANSITION', 'OPEN ENROUTE_TRANSITION', 'NAME', 'CLOSE ENROUTE_TRANSITION', 'CLOSE ARRIVAL',
         'CLOSE AIRPORT'].forEach(A);
       ['OPEN VOR', 'FREQUENCY', 'LOCALIZER', 'CLOSE VOR'].forEach((n) => h.addToFacilityDefinition(DEF_ILS, n));
@@ -282,7 +284,9 @@ SimLink.prototype.procedures = function (icao) {
       }
     } else if (r.type === FacilityDataType.APPROACH) {
       const type = b.readInt32(), suf = b.readInt32(), n = b.readInt32(), d = b.readInt32(), id = rwyId(n, d);
-      res.approaches.push({ type, suffix: suf > 32 && suf < 127 ? String.fromCharCode(suf).trim() : '', rwy: id ? { r: id.slice(0, 2), d: id.slice(2) } : null });
+      const faf = b.readString8().trim(), fafM = b.readFloat32(); // point d'approche finale (FAF) et son altitude, en mètres
+      res.approaches.push({ type, suffix: suf > 32 && suf < 127 ? String.fromCharCode(suf).trim() : '', rwy: id ? { r: id.slice(0, 2), d: id.slice(2) } : null,
+        faf, fafFt: fafM > 100 && fafM < 6000 ? Math.round(fafM * 3.28084) : null });
     } else if (r.type === FacilityDataType.ARRIVAL) {
       const a = { name: b.readString8().trim(), rwys: [], trans: [] }; res.arrivals.push(a); arrById[r.uniqueRequestId] = a;
     } else if (r.type === FacilityDataType.RUNWAY_TRANSITION || r.type === FacilityDataType.ENROUTE_TRANSITION) {

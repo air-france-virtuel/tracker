@@ -51,6 +51,7 @@ function speakable(text) {
     .replace(/\bMETARS?\b/g, 'métar') // « métar », pas M-E-T-A-R
     .replace(/\bSim\s?Brief\b/gi, 'simebrif') // « simebrif », pas « simbriefe »
     .replace(/\bFMS\b/g, 'F M S')
+    .replace(/\bbeacons?\b/gi, 'bicones') // « bicone », comme en anglais
     .replace(/\b(transpondeur(?: sur)?|squawk)\s+([0-7]{4})\b/gi, (_m, w, c) => w + ' ' + c.split('').join(' ')) // « 4 5 2 1 », pas « quatre mille… »
     .replace(/\bILS\b/g, 'I L S') // pas « ils »
     .replace(/\bRNAV\b/g, 'ère-nav')

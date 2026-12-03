@@ -44,7 +44,7 @@ class Copilote extends EventEmitter {
       const fuelDone = f.gsxRefuel === 6 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97);
       const fuelOk = fuelDone || f.engOn;
       add('belts-on', fuelOk, (g) => g.seatbelts, set('S_OH_SIGNS', 1), fuelDone ? 'Le carburant est terminé, j’allume maintenant les ceintures pour les passagers.' : 'J’allume maintenant les ceintures pour les passagers.', 'allumer les ceintures pour les passagers');
-      add('beacon-on', !f.parkBrake || f.engOn || ctx.gsxPush, (g) => g.beacon, set('S_OH_EXT_LT_BEACON', 1), 'Beacon allumé.'); // aussi dès le repoussage GSX
+      add('beacon-on', !f.parkBrake || f.engOn || ctx.gsxPush, (g) => g.beacon, set('S_OH_EXT_LT_BEACON', 1), 'J’ai allumé les beacons.'); // aussi dès le repoussage GSX
       const both = this.held('engBoth', f.engBoth, now);
       add('apu-bleed-off', both > 30000 && f.apuBleed, (g) => !g.apuBleed, set('S_OH_PNEUMATIC_APU_BLEED', 0), 'APU bleed coupé.');
       add('apu-off', both > 60000 && !f.apuBleed && f.apuMaster, (g) => !g.apuMaster, set('S_OH_ELEC_APU_MASTER', 0), 'APU coupé.');
@@ -100,7 +100,7 @@ class Copilote extends EventEmitter {
     }
     // --- à la porte, moteurs coupés depuis 10 s
     if (ground && (ph === P.LANDING || ph === P.PARKING) && this.held('engOff', !f.engOn && f.gs < 1, now) > 10000) {
-      add('beacon-off', f.beacon, (g) => !g.beacon, set('S_OH_EXT_LT_BEACON', 0), 'Beacon éteint.');
+      add('beacon-off', f.beacon, (g) => !g.beacon, set('S_OH_EXT_LT_BEACON', 0), 'J’ai éteint les beacons.');
       add('belts-off-gate', f.seatbelts, (g) => !g.seatbelts, set('S_OH_SIGNS', 0), 'J’ai éteint les ceintures pour les passagers. Bienvenue à destination !', 'éteindre les ceintures pour les passagers');
       add('nose-off-gate', f.nose > 0, (g) => g.nose === 0, set('S_OH_EXT_LT_NOSE', 0), 'Feu de nez éteint.');
       add('turnoff-off-gate', f.turnoff, (g) => !g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 0), 'Feux de virage éteints.');

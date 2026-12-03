@@ -94,7 +94,8 @@
       "Copilote d’approche : volets sortis 3 kt sous la vitesse maxi de l’A320 (volets 2 sous 197 kt au lieu de 190), pour ne plus rester bloqué en volets 1 quand l’avion tient la vitesse S. Si l’avion reste trop rapide, Max te dit de réduire et à quelle vitesse",
       "SimBrief : dès que tu génères un nouveau plan sur SimBrief (hors vol), le tracker le détecte tout seul en 1 min 30 au plus (ou dès que tu reviens sur le tracker) et le charge. Max te dit « Ton plan de vol est prêt dans SimBrief… je l’ai chargé tout seul »",
       "Départ : quand tu demandes la piste de départ (ou « quelle SID ? »), Max te donne aussi la SID qui part de cette piste et le QNH réel. Si BeyondATC te donne une autre SID dans la clairance, Max la prend et te dit de la changer au MCDU",
-      "Ceintures : Max dit maintenant « Le carburant est terminé, j’allume maintenant les ceintures pour les passagers. » (ou « J’allume maintenant les ceintures pour les passagers. » si c’est le démarrage des moteurs qui les déclenche)"
+      "Ceintures : Max dit maintenant « Le carburant est terminé, j’allume maintenant les ceintures pour les passagers. » (ou « J’allume maintenant les ceintures pour les passagers. » si c’est le démarrage des moteurs qui les déclenche)",
+      "Copilote : « J’ai allumé les beacons. » / « J’ai éteint les beacons. » au lieu de « Beacon allumé / éteint », prononcé « bicone » comme en anglais"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

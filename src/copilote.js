@@ -66,7 +66,7 @@ class Copilote extends EventEmitter {
     if (!ground && ph >= P.CLIMB && ph <= P.CRUISE) {
       add('nose-off', f.agl > 1500 && f.nose > 0, (g) => g.nose === 0, set('S_OH_EXT_LT_NOSE', 0), 'Feu de nez éteint.');
       add('turnoff-off', f.agl > 1500 && f.turnoff, (g) => !g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 0), 'Feux de virage éteints.');
-      if (ctx.transAlt) add('baro-std', f.vs > 0 && f.alt >= ctx.transAlt - 100 && !f.baroStd, (g) => g.baroStd, () => { this.sim.step('S_FCU_EFIS1_BARO_STD', 1); this.sim.step('S_FCU_EFIS2_BARO_STD', 1); }, 'Calage standard.');
+      if (ctx.transAlt) add('baro-std', f.vs > 0 && f.alt >= ctx.transAlt - 100 && !f.baroStd, (g) => g.baroStd, () => { this.sim.step('S_FCU_EFIS1_BARO_STD', 1); this.sim.step('S_FCU_EFIS2_BARO_STD', 1); }, 'J’ai mis le QNH sur standard.');
       add('landing-off', ph === P.CLIMB && f.vs > 0 && f.alt > 10300 && !f.landingOff, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Niveau cent : phares rentrés.');
     }
     if (ph === P.CRUISE) add('belts-off', this.held('cruise', true, now) > 5 * 60000 && f.seatbelts, (g) => !g.seatbelts, set('S_OH_SIGNS', 0), 'J’ai éteint les ceintures pour les passagers.', 'éteindre les ceintures pour les passagers');

@@ -51,7 +51,7 @@ fly(7, { gs: 20, strobe: 2, nose: 2, tcas: 2 }, 40);  // piste dégagée : after
 fly(8, { gs: 0, engOn: false, engBoth: false, parkBrake: true }, 40); // porte, moteurs coupés
 
 const order = ['J’ai allumé les ceintures pour les passagers.', 'Beacon allumé.', 'APU bleed coupé.', 'APU coupé.', 'Transpondeur en AUTO.', 'Feu de roulage allumé.', 'Feux de virage allumés.', 'Spoilers armés pour le décollage.', 'Autobrake MAX armé.',
-  'Strobes allumés.', 'Phares d’atterrissage allumés.', 'Feu de décollage allumé.', 'TCAS en TA/RA.', 'Feu de nez éteint.', 'Feux de virage éteints.', 'Calage standard.', 'Niveau cent : phares rentrés.',
+  'Strobes allumés.', 'Phares d’atterrissage allumés.', 'Feu de décollage allumé.', 'TCAS en TA/RA.', 'Feu de nez éteint.', 'Feux de virage éteints.', 'J’ai mis le QNH sur standard.', 'Niveau cent : phares rentrés.',
   'J’ai éteint les ceintures pour les passagers.', 'J’ai rallumé les ceintures pour les passagers.', 'Calage QNH.', 'QNH 1022 réglé.', 'QNH 1022 réglé des deux côtés.',
   'Volets rentrés.', 'Spoilers désarmés.', 'Strobes en AUTO.', 'Phares rentrés.', 'Feu de roulage.', 'Feux de virage allumés.', 'TCAS en veille.', 'APU master sur ON.', 'Démarrage de l’APU.',
   'Beacon éteint.', 'J’ai éteint les ceintures pour les passagers. Bienvenue à destination !', 'Feu de nez éteint.', 'Feux de virage éteints.'];

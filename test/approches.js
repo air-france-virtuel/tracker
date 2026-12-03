@@ -127,5 +127,8 @@ console.log('APPROCHES : TOUS LES TESTS PASSENT');
   assert.ok(/plus face au vent.*SimBrief\. Approche RNAV conseillée\. STAR GALD1A\. QNH 1018\./.test(ask('quelle piste pour atterrir ?').text));
   assert.ok(/GALD1A.*prévoyait la GALD1B/.test(ask('quelle STAR ?').text));
   assert.strictEqual(ask('combien de temps avant l’approche ?').id === 'approche', false);
+  const br = M.answer('que me conseille tu de faire pour l’arrivée ?', Object.assign({}, ctx, { tod: { distNm: 184, minutes: 27 }, abAdvice: { level: 'MED' }, now: Date.parse('2026-12-03T20:21:00Z') }));
+  assert.strictEqual(br.id, 'conseilarr');
+  assert.ok(/^Pour l’arrivée à LPMA : TOD dans 184 nautiques, vers 20h48 UTC, prépare tout avant\. Piste 05\. Approche RNAV conseillée\. STAR GALD1A\. QNH 1018\. Autobrake MEDIUM conseillé\. À faire : entre la STAR/.test(br.text), br.text);
   console.log('APPROCHES (questions à Max) : TOUS LES TESTS PASSENT');
 }

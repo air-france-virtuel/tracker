@@ -122,7 +122,7 @@ async function askMax(q) {
   let vol = null; try { const nx = nextDayLeg(); vol = nx && nx.f; } catch (e) { vol = null; }
   if (/(ferme|clsd|closed|notam|travaux)/.test(AskMax.norm(q)) && S.plan) { try { await loadClosed(S.plan); } catch (e) { /* rien */ } }
   if (S.plan && /(qnh|calage|altimetre|pression|meteo|metar|vent|temperature|pluie|nuage|orage|temps qu|ciel|piste)/.test(AskMax.norm(q))) { try { await Promise.race([refreshBriefWx(S.plan, false), new Promise((r2) => setTimeout(r2, 6000))]); } catch (e) { /* météo du dossier */ } }
-  const r = AskMax.answer(q, { vol, atcSid: atcSid(), depAdv: depAdvice(), arrAdv: arrAdvice(), arrChoice: arrChoice(), closed: S.closed && S.plan && S.closed.key === planKey(S.plan) ? S.closed : null, pistes: S.pistes, t: S.lastT, plan: livePlan(), route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
+  const r = AskMax.answer(q, { vol, abAdvice: S.abAdvice, atcSid: atcSid(), depAdv: depAdvice(), arrAdv: arrAdvice(), arrChoice: arrChoice(), closed: S.closed && S.plan && S.closed.key === planKey(S.plan) ? S.closed : null, pistes: S.pistes, t: S.lastT, plan: livePlan(), route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
   S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text: 'Toi : ' + q }]).slice(-4);
   maxStop();
   if (r.action === 'taxi') {

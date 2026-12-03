@@ -51,6 +51,7 @@
   // Chaque sujet : mots-clés reconnus et réponse (les sujets précis d'abord : « météo à l'arrivée » est une question météo)
   const TOPICS = [
     { id: 'pointroute', k: { test: () => false }, a: () => '' }, // remplacé par la recherche d'un point de la route (voir answer)
+    { id: 'conseilarr', k: /(conseill|que faire|quoi faire|faut.il faire|dois.je faire|je fais quoi|prepar|brief).*(arriv|atterri|approche|descente)|(arriv|atterri|approche|descente).*(conseill|que faire|quoi faire|je fais quoi|prepar)/, a: (c) => briefArr(c) },
     { id: 'aide', k: /\b(aide|help|que (peux|sais)|quoi demander|questions?)\b/, a: () => 'Tu peux me demander : temps restant, distance, heure de décollage, heure d’atterrissage, altitude, vitesse, carburant (et le détail prévu : bloc, réserve, extra), TOD (distance, temps et heure), route, position, cap, vario, pistes, METAR et TAF, approche (ILS, RNAV, VOR), QNH, vent (à l’arrivée ou actuel), SID, STAR, dégagement, cost index, temps de vol prévu, prochain point, paliers, transition, passagers, masses ou phase. Tu peux aussi citer un point de la route, par exemple « carburant à BAXOD ».' },
     { id: 'fuelplan', k: /\b(carburant|fuel|kerosene)\b.*\b(prevu|bloc|block|plan|depart|decollage|atterrissage|arrivee|reserve|extra|contingence|delestage|trip|detail)|\b(reserve finale|carburant de reserve|bloc carburant|block fuel|contingence|extra fuel|trip fuel)\b/, a: (c) => {
       const F = c.plan && c.plan.fuel; if (!F) return 'Je n’ai pas le détail du carburant dans le plan.';
@@ -190,6 +191,24 @@
     if (/(depart|decoll|on part|partir|alignement|aligner)/.test(q) || mentions(q, c.plan && c.plan.origin)) return 'dep';
     if (/(arriv|atterri|approche|poser|se pose)/.test(q) || mentions(q, c.plan && c.plan.destination)) return 'arr';
     return c.phase == null || c.phase <= 2 ? 'dep' : 'arr';
+  }
+  // « Que me conseilles-tu pour l'arrivée ? » : ce qu'il faut préparer, dans l'ordre
+  function briefArr(c) {
+    const p = c.plan; if (!p || !p.destination) return 'Charge d’abord ton plan SimBrief, je te prépare l’arrivée ensuite.';
+    const out = ['Pour l’arrivée à ' + p.destination.icao + ' :'];
+    if (c.phase != null && c.phase >= 5 || (c.tod && c.tod.passed)) out.push('le TOD est passé, on est en descente.');
+    else if (c.tod && c.tod.distNm != null) out.push('TOD dans ' + fmt(c.tod.distNm) + ' nautiques' + (c.tod.minutes != null ? ', vers ' + hhmm(c.now + c.tod.minutes * 60000) : '') + ', prépare tout avant.');
+    const d = c.pistes && c.pistes.arr;
+    const r = (c.arrChoice || (d && d.rwy) || p.destination.rwy || '').toUpperCase();
+    if (r) out.push('Piste ' + r + '.');
+    if (c.arrAdv && c.arrAdv.body && c.arrAdv.rwy === r) out.push(c.arrAdv.body);
+    else {
+      if (p.star) out.push('STAR ' + p.star + ' (plan SimBrief).');
+      const q = /\bQ(\d{4})\b/.exec(p.metarArr || ''); if (q) out.push('QNH ' + +q[1] + '.');
+    }
+    if (c.abAdvice && c.abAdvice.level) out.push('Autobrake ' + (c.abAdvice.level === 'MED' ? 'MEDIUM' : 'LOW') + ' conseillé.');
+    out.push('À faire : entre la STAR et l’approche au MCDU, règle les minimums, fais le briefing d’approche, et active la phase d’approche vers 15 nautiques de la piste pour que l’avion ralentisse et que je sorte les volets.');
+    return out.join(' ');
   }
   // Approche conseillée à l'arrivée (calculée par le tracker avec les données du simulateur)
   function approcheAnswer(c) {

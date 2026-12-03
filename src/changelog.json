@@ -103,7 +103,8 @@
       "Roulage : distances écrites et dites en « mètres » (« environ 953 mètres ») au lieu de « m » ; Max dit aussi « kilomètres » au lieu de « km »",
       "Copilote : feu de nez annoncé comme dans le vrai cockpit : « Nose light taxi. », « Nose light T.O. », « Nose light off. » (prononcé à l’anglaise)",
       "Max aux commandes du Fenix : il suit les montées données par BeyondATC. Au sol, l’altitude initiale de la clairance (« climb initially 6000 feet ») est réglée au FCU ; en vol, « climb FL240 » : il règle le FCU et monte en mode géré pour garder les contraintes de la SID. Les descentes restent celles du plan SimBrief",
-      "Max aux commandes du Fenix : quand BeyondATC te donne une descente, Max te demande « Le contrôle demande de descendre au FL120. Je descends ? » et descend seulement si tu dis oui (bouton ou à la voix). Sous le FL100, uniquement en descente gérée"
+      "Max aux commandes du Fenix : quand BeyondATC te donne une descente, Max te demande « Le contrôle demande de descendre au FL120. Je descends ? » et descend seulement si tu dis oui (bouton ou à la voix). Sous le FL100, uniquement en descente gérée",
+      "Max : à « que me conseilles-tu pour l’arrivée ? » (ou « je fais quoi pour l’approche ? »), il ne donne plus l’heure d’arrivée mais un vrai briefing : TOD, piste, approche, STAR, QNH, autobrake et ce qu’il faut préparer au MCDU"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

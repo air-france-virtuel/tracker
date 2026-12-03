@@ -45,6 +45,8 @@ function speakable(text) {
     .replace(/(\d)\s?ft\b/g, '$1 pieds')
     .replace(/(\d)\s?kt\b/g, '$1 nœuds')
     .replace(/(\d)\s?NM\b/g, '$1 nautiques')
+    .replace(/(\d)\s?km\b/g, '$1 kilomètres')
+    .replace(/(\d)\s?m\b(?![²³])/g, '$1 mètres') // « 953 m » → « 953 mètres »
     .replace(/(\d)\s?°/g, '$1 degrés')
     .replace(/(\d)\s?%/g, '$1 pour cent')
     .replace(/(\d)\s(?=\d{3}\b)/g, '$1') // 10 000 → 10000

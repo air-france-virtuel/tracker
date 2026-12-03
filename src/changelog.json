@@ -99,7 +99,8 @@
       "Copilote : pendant le repoussage (tracteur du simulateur ou de GSX), Max n’allume plus les feux de virage ni le feu de roulage, et ne fait plus le transpondeur, les spoilers et l’autobrake : il attend que tu roules par tes moteurs",
       "Copilote : « J’ai allumé les feux de virage. » / « J’ai éteint les feux de virage. »",
       "Voix de Max : « autobrake » prononcé « auto brèque » comme en anglais, et MEDIUM / LOW / MAX dits « médium », « lo », « max »",
-      "Copilote : l’autobrake MAX est armé une fois les deux moteurs démarrés, jamais avant ni pendant le repoussage"
+      "Copilote : l’autobrake MAX est armé une fois les deux moteurs démarrés, jamais avant ni pendant le repoussage",
+      "Roulage : distances écrites et dites en « mètres » (« environ 953 mètres ») au lieu de « m » ; Max dit aussi « kilomètres » au lieu de « km »"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

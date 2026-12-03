@@ -234,16 +234,16 @@ function sentence(r, rwy) {
   if (!r.ok) return r.error;
   if (r.atc) {
     const to = r.park ? (r.park.gate ? 'à la porte ' : 'au parking ') + r.park.ref : r.holding ? 'au point d’arrêt ' + (r.holding !== 'point d’arrêt' ? r.holding + ' ' : '') + 'de la piste ' + rwy : 'à la piste ' + rwy;
-    return 'Roulage donné par le contrôle : via ' + r.legs.join(', ') + ' jusqu’' + to + '. Je te l’ai tracé sur la carte, environ ' + (r.lengthM >= 1000 ? (r.lengthM / 1000).toFixed(1).replace('.', ',') + ' km' : r.lengthM + ' m') + '.' +
+    return 'Roulage donné par le contrôle : via ' + r.legs.join(', ') + ' jusqu’' + to + '. Je te l’ai tracé sur la carte, environ ' + (r.lengthM >= 1000 ? (r.lengthM / 1000).toFixed(1).replace('.', ',') + ' km' : r.lengthM + ' mètres') + '.' +
       (r.crossings.length ? ' Attention : tu traverses ' + r.crossings.join(', ') + ', attends l’autorisation.' : '') +
       ''; // (taxiways absents du plan OpenStreetMap : plus signalés, à la demande de la direction)
   }
   const via = r.legs.length ? 'Roule via ' + r.legs.join(', ') : 'Roule tout droit';
-  const len = r.lengthM >= 1000 ? (r.lengthM / 1000).toFixed(1).replace('.', ',') + ' km' : r.lengthM + ' m';
+  const len = r.lengthM >= 1000 ? (r.lengthM / 1000).toFixed(1).replace('.', ',') + ' km' : r.lengthM + ' mètres';
   const cross = r.crossings.length ? ' Attention : tu traverses ' + r.crossings.join(', ') + ', attends l’autorisation.' : '';
   if (r.park) return via + ' jusqu’' + (r.park.gate ? 'à la porte ' : 'au parking ') + r.park.ref + ', environ ' + len + '.' + cross +
     (r.park.asked ? '' : ' Je ne connais pas ta place : je t’emmène vers le parking le plus central. Dis-moi « roulage vers le parking F23 » pour un chemin exact.');
-  return via + ' jusqu’au ' + (r.holding ? 'point d’arrêt' + (r.holding !== 'point d’arrêt' ? ' ' + r.holding : '') : 'seuil') + ' de la piste ' + rwy + ', environ ' + (r.lengthM >= 1000 ? (r.lengthM / 1000).toFixed(1).replace('.', ',') + ' km' : r.lengthM + ' m') + '.' +
+  return via + ' jusqu’au ' + (r.holding ? 'point d’arrêt' + (r.holding !== 'point d’arrêt' ? ' ' + r.holding : '') : 'seuil') + ' de la piste ' + rwy + ', environ ' + (r.lengthM >= 1000 ? (r.lengthM / 1000).toFixed(1).replace('.', ',') + ' km' : r.lengthM + ' mètres') + '.' +
     (r.crossings.length ? ' Attention : tu traverses ' + r.crossings.join(', ') + ', attends l’autorisation.' : '');
 }
 

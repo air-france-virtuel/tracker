@@ -58,9 +58,13 @@ const m3 = []; S.activate(['LFPG'], community, pkgs, m3);
 const autre = pkg('Portugal/lpma-autre', { title: 'Madeira autre', content_type: 'SCENERY' });
 fs.symlinkSync(autre, path.join(community, 'lpma-autre'), 'junction');
 const cf = S.conflicts(['LFPG', 'LPMA', 'GCTS'], path.join(root, 'Packages'));
-assert.deepStrictEqual(cf.find((c) => c.icao === 'LFPG'), { icao: 'LFPG', kind: 'jeu', deactivate: ['Paris CDG (Marketplace)'], keep: ['Paris Charles de Gaulle'] }, 'scène du jeu à désactiver ; base Asobo ignorée');
+assert.deepStrictEqual(cf.find((c) => c.icao === 'LFPG'), { icao: 'LFPG', kind: 'jeu', deactivate: ['LFPG base', 'Paris CDG (Marketplace)'], keep: ['Paris Charles de Gaulle'] }, 'scènes du jeu à désactiver, base Asobo comprise');
+off('asobo-airport-gcts', { title: 'Tenerife Sur (base)', content_type: 'SCENERY', creator: 'Asobo Studio' });
 assert.strictEqual(cf.find((c) => c.icao === 'LPMA').kind, 'community');
-assert.ok(!cf.some((c) => c.icao === 'GCTS'));
+assert.ok(!cf.some((c) => c.icao === 'GCTS'), 'pas de scène GCTS dans le Community : pas de conflit');
+const m5 = []; S.activate(['GCTS'], community, pkgs, m5);
+const cg = S.conflicts(['GCTS'], path.join(root, 'Packages'));
+assert.deepStrictEqual(cg, [{ icao: 'GCTS', kind: 'base', deactivate: ['Tenerife Sur (base)'], keep: ['Tenerife South'] }], 'scène de base Asobo de GCTS détectée');
 // pas de 2e scène si une autre du même aéroport est déjà cochée dans Addons Linker
 const m4 = []; const r4 = S.activate(['LPMA'], community, pkgs.filter((p) => p.name === 'madeira-scenery'), m4, { community: S.scan([community], 2) });
 assert.strictEqual(r4.added.length, 0); assert.strictEqual(r4.already[0].name, 'lpma-autre');

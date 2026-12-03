@@ -105,18 +105,20 @@ function release(mine, keep) {
 }
 
 // Conflits de scènes pour des aéroports : même aéroport dans le jeu (Marketplace, dossiers « Official… ») et dans le Community,
-// ou deux scènes du même aéroport dans le Community. Les aéroports de base d'Asobo / Microsoft ne comptent pas.
+// ou deux scènes du même aéroport dans le Community. Les aéroports de base d'Asobo / Microsoft comptent aussi (kind « base »).
 function officialDirs(root) {
   try { return fs.readdirSync(root).filter((n) => /^official/i.test(n)).map((n) => path.join(root, n)); } catch (e) { return []; }
 }
 function conflicts(icaos, root, cache) {
   const community = path.join(root, 'Community');
   const cPkgs = (cache && cache.community) || scan([community], 2);
-  const oPkgs = ((cache && cache.official) || scan(officialDirs(root), 3)).filter((p) => !/asobo|microsoft/i.test(p.creator) && !/^(asobo|microsoft|fs-base|fs2024)/i.test(p.name));
+  // toutes les scènes du jeu, y compris les aéroports de base d'Asobo / Microsoft (à la demande de la direction)
+  const oPkgs = (cache && cache.official) || scan(officialDirs(root), 3);
+  const base = (p) => /asobo|microsoft/i.test(p.creator) || /^(asobo|microsoft|fs-base|fs2024)/i.test(p.name);
   const out = [];
   for (const icao of [...new Set(icaos.filter(Boolean).map((x) => x.toUpperCase()))]) {
     const c = forIcao(cPkgs, icao), o = forIcao(oPkgs, icao);
-    if (c.length && o.length) out.push({ icao, kind: 'jeu', deactivate: o.map((p) => p.title || p.name), keep: c.map((p) => p.title || p.name) });
+    if (c.length && o.length) out.push({ icao, kind: o.every(base) ? 'base' : 'jeu', deactivate: o.map((p) => p.title || p.name), keep: c.map((p) => p.title || p.name) });
     else if (c.length > 1) out.push({ icao, kind: 'community', deactivate: c.slice(1).map((p) => p.title || p.name), keep: [c[0].title || c[0].name] });
   }
   return out;

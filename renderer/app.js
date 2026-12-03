@@ -698,6 +698,7 @@ $('btnScenesLib').addEventListener('click', async () => { await afv.scenesChoose
 // conflit de scènes : laquelle désactiver
 function conflictTxt(c) {
   const ap = spokenAirports(c.icao);
+  if (c.kind === 'base') return 'Conflit à ' + ap + ' : la scène de base du jeu (« ' + c.deactivate.join(' », « ') + ' ») est aussi active. Désactive-la dans le gestionnaire de contenu de MSFS si le jeu le permet, je garde « ' + c.keep[0] + ' » du Community.';
   return c.kind === 'jeu'
     ? 'Conflit à ' + ap + ' : tu as aussi « ' + c.deactivate.join(' », « ') + ' » dans le jeu. Désactive-la dans le gestionnaire de contenu de MSFS, je garde « ' + c.keep[0] + ' » du Community.'
     : 'Conflit à ' + ap + ' : deux scènes dans ton Community. Décoche « ' + c.deactivate.join(' », « ') + ' » dans Addons Linker et garde « ' + c.keep[0] + ' ».';

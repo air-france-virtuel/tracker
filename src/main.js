@@ -270,7 +270,7 @@ function finishFlight() {
     }
     // dernier vol de la journée fait : la journée est retirée toute seule du planning
     const dayDone = Array.isArray(store.genDay) && store.genDay.length && store.genDay.every((x) => x.doneAt);
-    if (dayDone) { store.genFlight = null; store.genDay = null; }
+    if (dayDone) { store.genFlight = null; store.genDay = null; store.genDayDate = null; }
     saveStore(); send('gen:changed', { flight: store.genFlight, day: store.genDay || null, dayDone: !!dayDone });
   }
   fs.mkdirSync(reportsDir(), { recursive: true });
@@ -668,21 +668,25 @@ app.whenReady().then(() => {
   // générateur de vols du Planning du jour
   ipcMain.handle('gen:flights', async (_e, o) => { const p = await program(false); return generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports })); });
   ipcMain.handle('gen:day', async (_e, o) => { const p = await program(false); return generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports })); });
-  ipcMain.handle('gen:get', () => ({ flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports }));
+  // date locale du PC (AAAA-MM-JJ)
+  const localDate = (t) => { const d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  ipcMain.handle('gen:get', () => ({ flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports,
+    dayDate: store.genDayDate || (store.genDay && store.genFlight && store.genFlight.pickedAt ? localDate(store.genFlight.pickedAt) : null), today: localDate() }));
   // journée complète : tous les vols sont gardés, le premier devient le vol en cours
   ipcMain.handle('gen:pickDay', (_e, legs) => {
     const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg'];
     store.genDay = Array.isArray(legs) && legs.length ? legs.slice(0, 8).map((f) => Object.fromEntries(k.map((x) => [x, f[x]]))) : null;
     store.genFlight = store.genDay ? Object.assign({}, store.genDay[0], { pickedAt: Date.now() }) : null;
+    store.genDayDate = store.genDay ? localDate() : null; // jour de la journée : le lendemain, une journée pas finie est remplacée
     saveStore();
-    return { flight: store.genFlight, day: store.genDay };
+    return { flight: store.genFlight, day: store.genDay, dayDate: store.genDayDate };
   });
   ipcMain.handle('gen:pick', (_e, f) => {
     if (f && typeof f === 'object') {
       const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg'];
       store.genFlight = Object.assign(Object.fromEntries(k.map((x) => [x, f[x]])), { pickedAt: Date.now() });
     } else store.genFlight = null;
-    store.genDay = null; // un vol seul remplace une journée
+    store.genDay = null; store.genDayDate = null; // un vol seul remplace une journée
     saveStore();
     return store.genFlight;
   });

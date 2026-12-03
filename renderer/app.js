@@ -1697,6 +1697,30 @@ async function genLoad() {
   } catch (e) { S.gen[S.gen.mode === 'jour' ? 'dayRes' : 'res'] = { ok: false, error: 'Impossible de générer les vols.' }; }
   renderPlanning();
 }
+// Changement de jour : une journée d'hier (ou d'avant) pas terminée est annulée toute seule (l'avion est libéré)
+// et une nouvelle journée est préparée, même avion et même type de vols, depuis là où il se trouve.
+async function dayRollover() {
+  if (S.flight || S.gen.busy || S.gen.rolling) return;
+  let g; try { g = await afv.genGet(); } catch (e) { return; }
+  if (!g || !g.day || !g.dayDate || g.dayDate >= g.today || g.day.every((x) => x.doneAt)) return;
+  S.gen.rolling = true;
+  try {
+    try { await loadBookings(true); } catch (e) { /* réservations indisponibles */ }
+    const old = g.day, reg = (old.find((x) => !x.doneAt) || old[0]).reg, cat = old[0].cat;
+    if (reg && (bookingOf(reg) || {}).mine) { try { await afv.fleetRelease(reg, 0); await loadBookings(true); } catch (e) { /* rien */ } }
+    S.gen.flight = await afv.genPick(null); S.gen.day = null;
+    if (reg) S.plan2.myReg = reg;
+    const p = genPlane();
+    if (!p) { renderPlanning(); maxSays('Ta journée d’hier n’était pas finie : je l’ai annulée. Choisis ta journée du jour dans le Planning.'); return; }
+    const cats = GEN_CATS[p.type] || ['court', 'moyen'];
+    const res = await afv.genDay({ type: p.type, cat: cats.includes(cat) ? cat : cats[0], from: genFromOf(p), seed: Date.now() % 100000 });
+    if (res && res.ok && res.legs && res.legs.length) await genTakeDay(res.legs, { quiet: true, intro: 'Nouvelle journée ! Celle d’hier n’était pas finie, je l’ai annulée.' });
+    else { renderPlanning(); maxSays('Ta journée d’hier n’était pas finie : je l’ai annulée. Je n’ai pas pu en préparer une nouvelle, choisis-la dans le Planning.'); }
+    renderDayNext(false); loadInfosNext();
+  } finally { S.gen.rolling = false; }
+}
+setTimeout(dayRollover, 15000); // au démarrage du tracker
+setInterval(dayRollover, 10 * 60000); // et après minuit, tracker ouvert
 const apName = (icao) => { const a = (S.gen.airports || {})[icao]; return a ? a.city || a.name : ''; };
 function renderPlanning() {
   if (!$('genPlanes')) return;
@@ -1777,7 +1801,7 @@ function renderGenDay(cur, from) {
       '<div class="gen-facts" style="grid-template-columns:repeat(4,110px)">' + genTimes(f) + '<span><small>Durée</small>' + hm(f.blockMin) + '</span><span><small>Distance</small>' + fmt(f.distKm) + ' km</span></div></div>').join('') + '</div>' +
     (busy ? '<p class="muted small">' + esc(cur.reg) + ' est déjà pris : choisis l’autre avion ou attends qu’il soit libre.</p>' : '<p class="muted small">L’avion reste réservé pour toi toute la journée. Chaque vol se coche tout seul une fois au parking, et Max prépare le suivant.</p>') + '</div>';
 }
-async function genTakeDay(legs) {
+async function genTakeDay(legs, opts) {
   const own = genPlane(); if (!own || !legs.length) return;
   S.gen.busy = true; S.gen.msg = ''; renderPlanning();
   try {
@@ -1790,8 +1814,8 @@ async function genTakeDay(legs) {
     S.gen.flight = d.flight; S.gen.day = d.day;
     renderDayNext(false); loadInfosNext();
     const f = legs[0];
-    maxSays('Ta journée est prête : ' + legs.length + ' vols avec ' + own.reg + '. On commence par ' + f.number + ', ' + f.from + ' vers ' + f.to + ', départ prévu ' + sayTime(f.depEst) + '.');
-    loadNextPlan(f, f.number);
+    maxSays((opts && opts.intro ? opts.intro + ' ' : '') + 'Ta journée est prête : ' + legs.length + ' vols avec ' + own.reg + '. On commence par ' + f.number + ', ' + f.from + ' vers ' + f.to + ', départ prévu ' + sayTime(f.depEst) + '.');
+    if (!(opts && opts.quiet)) loadNextPlan(f, f.number); // nouvelle journée automatique : SimBrief ne s'ouvre pas tout seul
   } finally { S.gen.busy = false; renderPlanning(); }
 }
 // prendre un vol (générateur du Planning du jour) : l'avion de la compagnie est réservé, puis SimBrief s'ouvre déjà rempli

@@ -86,4 +86,15 @@ assert.deepStrictEqual(rd.said, ['Volets 1.', 'Volets rentrés.'], rd.said.join(
 assert.deepStrictEqual(td.st.acts, ['S_FC_FLAPS=1', 'S_FC_FLAPS=0']);
 const tv = fake({ alt: 2000, agl: 1900, ias: 190, vs: -200, flaps: 2 }); run(tv, [{ phase: 3, ticks: 6 }]);
 assert.strictEqual(tv.st.acts.length, 0, 'pas en descente');
+// cas du pilote : volets 1, 200 kt à 2 000 ft près de la piste (vitesse gérée bloquée à S) → Max demande de réduire, puis sort les volets 2
+{
+  const sf = fake({ alt: 2030, agl: 2000, ias: 200, vs: 0, flaps: 1, landingLights: true, autobrake: 'LO', lat: 28.10, lon: -16.52 });
+  const a = new Approche(sf, { gap: 0, check: 3000, slowHint: 0 }); a.setEnabled(true);
+  const said = []; a.on('say', (m) => said.push(m.text));
+  a.tick({ phase: 6, dest }, 1000); a.tick({ phase: 6, dest }, 2000); a.tick({ phase: 6, dest }, 3000);
+  assert.ok(/volets 2, mais tu es à 200 kt : réduis sous 197 kt/.test(said.join(' ')), said.join(' | '));
+  assert.strictEqual(said.filter((x) => /réduis/.test(x)).length, 1, 'une seule fois');
+  sf.st.ias = 195; a.tick({ phase: 6, dest }, 4000);
+  assert.deepStrictEqual(sf.st.acts, ['S_FC_FLAPS=2']);
+}
 console.log('COPILOTE D’APPROCHE : TOUS LES TESTS PASSENT');

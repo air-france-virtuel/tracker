@@ -24,7 +24,9 @@ function autobrakeAdvice(o) {
 const { EventEmitter } = require('events');
 
 // vitesses maximales volets sortis de l'A320 (VFE) moins une marge, et vitesse maxi train sorti
-const FLAP_SPEED = { 1: 215, 2: 190, 3: 176, 4: 168 };
+// VFE de l'A320 : 1+F 215, CONF 2 200, CONF 3 185, FULL 177 kt ; Max sort chaque cran 3 kt sous la VFE
+const FLAP_SPEED = { 1: 212, 2: 197, 3: 182, 4: 174 };
+const SLOW_HINT_MS = 15000; // volets attendus mais vitesse trop haute depuis 15 s : Max dit au pilote de réduire
 const GEAR_SPEED = 240;
 // rentrée des volets après le décollage : volets 1 au-dessus de la vitesse F, volets 0 au-dessus de la vitesse S
 // (marges prises pour un A320 lourd, toujours sous les vitesses maxi volets sortis : 185 kt en 3, 200 en 2, 215 en 1+F)
@@ -50,7 +52,7 @@ class Approche extends EventEmitter {
   }
   setEnabled(on) { this.on_ = !!on; }
   setAdvice(a) { this.advice = a && (a.level === 'MED' || a.level === 'LO') ? { level: a.level, why: String(a.why || '').slice(0, 120) } : null; }
-  reset() { this.last = 0; this.pending = null; this.failed = new Set(); this.stopped = false; this.said = new Set(); }
+  reset() { this.last = 0; this.pending = null; this.failed = new Set(); this.stopped = false; this.said = new Set(); this.fastSince = {}; }
   say(text, level) { this.emit('say', { text, level: level || '' }); }
 
   // Après le décollage : volets rentrés comme un vrai copilote, en montée au-dessus de 1 000 ft sol,
@@ -74,8 +76,11 @@ class Approche extends EventEmitter {
     }
     const near = ctx.distNm != null && ctx.distNm < 20 && f.agl < 6000 && ctx.phase >= 5;
     if (!near) return null;
-    const flap = (n, cond) => cond && f.flaps === n - 1 && f.ias < FLAP_SPEED[n] && !this.failed.has('flaps' + n)
-      ? { key: 'flaps' + n, text: FLAP_NAME[n] + '.', act: () => this.sim.set('S_FC_FLAPS', n), done: (g) => g.flaps >= n } : null;
+    const flap = (n, cond) => {
+      if (!cond || f.flaps !== n - 1 || this.failed.has('flaps' + n)) return null;
+      if (f.ias >= FLAP_SPEED[n]) { this.tooFast(n, f.ias); return null; }
+      return { key: 'flaps' + n, text: FLAP_NAME[n] + '.', act: () => this.sim.set('S_FC_FLAPS', n), done: (g) => g.flaps >= n };
+    };
     return flap(1, true) ||
       flap(2, ctx.distNm < 12 || f.agl < 3500) ||
       (!f.gearDown && f.flaps >= 2 && f.ias < GEAR_SPEED && !this.failed.has('gear') ? { key: 'gear', text: 'Train sorti.', act: () => this.sim.set('S_MIP_GEAR', 1), done: (g) => g.gearDown } : null) ||
@@ -85,6 +90,16 @@ class Approche extends EventEmitter {
       null;
   }
 
+  // Volets attendus mais avion trop rapide (vitesse gérée bloquée à S ou F, phase d'approche pas activée…) : Max le dit une fois
+  tooFast(n, ias) {
+    const k = 'slow' + n, now = Date.now();
+    this.fastSince = this.fastSince || {};
+    if (this.said.has(k)) return;
+    if (!this.fastSince[k]) { this.fastSince[k] = now; return; }
+    if (now - this.fastSince[k] < (this.opts.slowHint != null ? this.opts.slowHint : SLOW_HINT_MS)) return;
+    this.said.add(k);
+    this.say('Je veux sortir les ' + FLAP_NAME[n] + ', mais tu es à ' + Math.round(ias) + ' kt : réduis sous ' + FLAP_SPEED[n] + ' kt (vitesse sélectionnée, ou active la phase d’approche au MCDU).', 'red');
+  }
   // À chaque paquet du simulateur pendant le vol. ctx : { phase, dest: { lat, lon } }
   tick(ctx, now) {
     now = now || Date.now();

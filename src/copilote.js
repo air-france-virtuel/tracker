@@ -76,7 +76,8 @@ class Copilote extends EventEmitter {
     if (ph === P.CRUISE) add('belts-off', this.held('cruise', true, now) > 5 * 60000 && f.seatbelts, (g) => !g.seatbelts, set('S_OH_SIGNS', 0), 'J’ai éteint les ceintures pour les passagers.', 'éteindre les ceintures pour les passagers');
     // --- descente : ceintures, niveau de transition (QNH réel de l'arrivée)
     if (!ground && ph >= P.DESCENT && ph <= P.APPROACH) {
-      add('belts-on-desc', !f.seatbelts, (g) => g.seatbelts, set('S_OH_SIGNS', 1), 'J’ai rallumé les ceintures pour les passagers.', 'rallumer les ceintures pour les passagers');
+      // ceintures en descente : en passant le FL100 (comme la plupart des compagnies), pas au début de la descente
+      add('belts-on-desc', !f.seatbelts && (f.alt < 10300 || ph === P.APPROACH), (g) => g.seatbelts, set('S_OH_SIGNS', 1), 'J’ai rallumé les ceintures pour les passagers.', 'rallumer les ceintures pour les passagers');
       const tl = ctx.transLevel || 0;
       if (tl && f.vs < 0 && f.alt <= tl + 100) {
         add('baro-qnh', !f.baroQnh, (g) => g.baroQnh, () => { this.sim.step('S_FCU_EFIS1_BARO_STD', -1); this.sim.step('S_FCU_EFIS2_BARO_STD', -1); }, 'Calage QNH.');

@@ -47,7 +47,9 @@ fly(3, { agl: 2000, alt: 2100 }, 10);                  // feux éteints
 fly(3, { alt: 5200, agl: 5000 }, 6);                   // calage standard
 fly(3, { alt: 10500, agl: 10300 }, 6);                 // phares rentrés
 fly(4, { alt: 35000, vs: 0 }, 320);                    // croisière : ceintures éteintes
-fly(5, { alt: 20000, vs: -2000 }, 6);                  // descente : ceintures
+fly(5, { alt: 20000, vs: -2000 }, 6);                  // début de descente : pas encore les ceintures
+assert.ok(!said.includes('J’ai rallumé les ceintures pour les passagers.'), 'pas de ceintures au début de la descente');
+fly(5, { alt: 9800 }, 6);                              // FL100 : ceintures
 fly(5, { alt: 6900 }, 25);                             // niveau de transition : QNH 1022
 fly(7, { onGround: true, agl: 0, alt: 200, vs: 0, gs: 60, flaps: 4, spoilersArmed: true, landingLights: true, landingOff: false, apuMaster: false, apuAvail: false }, 3);
 fly(7, { gs: 20, strobe: 2, nose: 2, tcas: 2 }, 40);  // piste dégagée : after landing

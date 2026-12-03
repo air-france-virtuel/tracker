@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld('afv', {
   launchSim: () => ipcRenderer.invoke('sim:launch'),
   scenesStatus: () => ipcRenderer.invoke('scenes:status'),
   scenesChooseLib: () => ipcRenderer.invoke('scenes:chooseLib'),
+  scenesCheck: () => ipcRenderer.invoke('scenes:check'),
   copiloteQnh: (q) => ipcRenderer.invoke('copilote:qnh', q),
   autobrakeAdvice: (a) => ipcRenderer.invoke('approche:advice', a),
   notamsClosed: (plan) => ipcRenderer.invoke('notams:closed', plan),

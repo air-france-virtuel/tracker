@@ -49,5 +49,20 @@ assert.strictEqual(out2.removed.length, 0); assert.ok(fs.existsSync(path.join(co
 // garder les aéroports encore utiles
 const m2 = []; S.activate(['GCTS', 'LPMA'], community, pkgs, m2);
 const out3 = S.release(m2, ['LPMA']); assert.deepStrictEqual(out3.removed.map((x) => x.icao), ['GCTS']); assert.deepStrictEqual(out3.left.map((x) => x.icao), ['LPMA']);
+// conflits : scène LFPG du Marketplace (dossier Official) + LFPG dans le Community ; deux LPMA dans le Community
+const off = (rel, m) => { const d = path.join(root, 'Packages', 'Official2024', 'OneStore', rel); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'manifest.json'), JSON.stringify(m)); };
+off('marketplace-lfpg-paris', { title: 'Paris CDG (Marketplace)', content_type: 'SCENERY', creator: 'Studio X' });
+off('asobo-airport-lfpg', { title: 'LFPG base', content_type: 'SCENERY', creator: 'Asobo Studio' });
+fs.rmdirSync(path.join(community, 'aerosoft-lfpg-paris'));
+const m3 = []; S.activate(['LFPG'], community, pkgs, m3);
+const autre = pkg('Portugal/lpma-autre', { title: 'Madeira autre', content_type: 'SCENERY' });
+fs.symlinkSync(autre, path.join(community, 'lpma-autre'), 'junction');
+const cf = S.conflicts(['LFPG', 'LPMA', 'GCTS'], path.join(root, 'Packages'));
+assert.deepStrictEqual(cf.find((c) => c.icao === 'LFPG'), { icao: 'LFPG', kind: 'jeu', deactivate: ['Paris CDG (Marketplace)'], keep: ['Paris Charles de Gaulle'] }, 'scène du jeu à désactiver ; base Asobo ignorée');
+assert.strictEqual(cf.find((c) => c.icao === 'LPMA').kind, 'community');
+assert.ok(!cf.some((c) => c.icao === 'GCTS'));
+// pas de 2e scène si une autre du même aéroport est déjà cochée dans Addons Linker
+const m4 = []; const r4 = S.activate(['LPMA'], community, pkgs.filter((p) => p.name === 'madeira-scenery'), m4, { community: S.scan([community], 2) });
+assert.strictEqual(r4.added.length, 0); assert.strictEqual(r4.already[0].name, 'lpma-autre');
 fs.rmSync(root, { recursive: true, force: true });
 console.log('SCÈNES : TOUS LES TESTS PASSENT');

@@ -129,9 +129,11 @@ function scenesApply(icaos) {
       // les scènes d'aéroports qui ne servent plus sont retirées d'abord
       const keep = [...new Set(icaos.filter(Boolean).map((x) => x.toUpperCase()))];
       const rel = scenes.release(store.sceneLinks, keep); store.sceneLinks = rel.left;
-      const r = scenes.activate(keep.filter((i) => !store.sceneLinks.some((l) => l.icao === i)), community, scenes.scan(libs), store.sceneLinks);
+      const r = scenes.activate(keep.filter((i) => !store.sceneLinks.some((l) => l.icao === i)), community, scenes.scan(libs), store.sceneLinks, { community: scenes.scan([community], 2) });
       saveStore();
-      send('scenes:changed', { added: r.added, already: r.already, missing: r.missing, removed: rel.removed, simRunning: sim.connected });
+      // scènes en double pour ces aéroports (jeu + Community, ou deux dans le Community) : à désactiver
+      let conflicts = []; try { conflicts = scenes.conflicts(keep, path.dirname(community)); } catch (e) { /* rien */ }
+      send('scenes:changed', { added: r.added, already: r.already, missing: r.missing, removed: rel.removed, conflicts, simRunning: sim.connected });
     } catch (e) { send('scenes:changed', { error: 'Scènes : ' + ((e && e.message) || e) }); }
   }, 50);
 }
@@ -699,6 +701,14 @@ app.whenReady().then(() => {
   ipcMain.handle('scenes:status', () => {
     const community = scenes.communityDir();
     return { community, libs: community ? scenes.libraries(community, store.settings.scenesLib || []) : [], linked: (store.sceneLinks || []).map((l) => ({ icao: l.icao, name: l.name })) };
+  });
+  // vérification des conflits pour les aéroports de la journée (ou du vol) en cours
+  ipcMain.handle('scenes:check', () => {
+    const root = scenes.packagesRoot();
+    if (!root) return { error: 'Je ne trouve pas le dossier des paquets de MSFS 2024.' };
+    const icaos = store.genDay ? store.genDay.flatMap((f) => [f.from, f.to]) : store.genFlight ? [store.genFlight.from, store.genFlight.to] : [];
+    if (!icaos.length) return { error: 'Choisis d’abord une journée ou un vol : je vérifie les scènes de ses aéroports.' };
+    return { conflicts: scenes.conflicts(icaos, root), icaos: [...new Set(icaos)] };
   });
   ipcMain.handle('scenes:chooseLib', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Dossier de ta bibliothèque de scènes (celle d’Addons Linker)', properties: ['openDirectory'] });

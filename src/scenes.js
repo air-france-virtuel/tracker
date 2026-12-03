@@ -9,7 +9,8 @@ const path = require('path');
 const os = require('os');
 
 // Dossier Community de MSFS 2024 (Steam ou Microsoft Store), d'après UserCfg.opt (InstalledPackagesPath)
-function communityDir(env) {
+function communityDir(env) { const r = packagesRoot(env); return r ? path.join(r, 'Community') : null; }
+function packagesRoot(env) {
   env = env || process.env;
   const cands = [
     path.join(env.APPDATA || '', 'Microsoft Flight Simulator 2024', 'UserCfg.opt'),
@@ -18,7 +19,7 @@ function communityDir(env) {
   for (const f of cands) {
     try {
       const m = /InstalledPackagesPath\s+"([^"]+)"/.exec(fs.readFileSync(f, 'utf8'));
-      if (m) { const c = path.join(m[1], 'Community'); if (fs.existsSync(c)) return c; }
+      if (m && fs.existsSync(path.join(m[1], 'Community'))) return m[1];
     } catch (e) { /* pas cette version */ }
   }
   return null;
@@ -42,15 +43,16 @@ function libraries(community, extra) {
 }
 
 // Paquets d'une bibliothèque (dossiers avec manifest.json), sur 4 niveaux au plus
-function scan(roots) {
+function scan(roots, maxDepth) {
+  maxDepth = maxDepth == null ? 4 : maxDepth;
   const out = [], seen = new Set();
   const walk = (dir, depth) => {
-    if (seen.has(dir) || depth > 4) return;
+    if (seen.has(dir) || depth > maxDepth) return;
     seen.add(dir);
     let names; try { names = fs.readdirSync(dir); } catch (e) { return; }
     if (names.includes('manifest.json')) {
       let m = {}; try { m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8').replace(/^﻿/, '')); } catch (e) { /* manifest illisible */ }
-      out.push({ dir, name: path.basename(dir), title: String(m.title || ''), type: String(m.content_type || '').toUpperCase() });
+      out.push({ dir, name: path.basename(dir), title: String(m.title || ''), type: String(m.content_type || '').toUpperCase(), creator: String(m.creator || '') });
       return;
     }
     for (const n of names) { const p = path.join(dir, n); try { if (fs.statSync(p).isDirectory()) walk(p, depth + 1); } catch (e) { /* rien */ } }
@@ -67,11 +69,14 @@ function forIcao(pkgs, icao) {
 
 // Active les scènes des aéroports : liens créés dans Community. Renvoie ce qui a été fait.
 // mine : liens déjà créés par le tracker [{ link, target, icao }] (complété ici)
-function activate(icaos, community, pkgs, mine) {
+function activate(icaos, community, pkgs, mine, opts) {
   const added = [], already = [], missing = [];
   for (const icao of [...new Set(icaos.filter(Boolean).map((x) => x.toUpperCase()))]) {
     const found = forIcao(pkgs, icao);
     if (!found.length) { missing.push(icao); continue; }
+    // une autre scène de cet aéroport est déjà dans le Community (cochée dans Addons Linker) : on n'en ajoute pas une 2e
+    const inC = opts && opts.community ? forIcao(opts.community, icao).filter((c) => !found.some((f) => f.name === c.name)) : [];
+    if (inC.length) { already.push({ icao, name: inC[0].name }); continue; }
     for (const p of found) {
       const link = path.join(community, p.name);
       if (fs.existsSync(link) || isLink(link)) { already.push({ icao, name: p.name }); continue; } // déjà là (Addons Linker ou vraie copie) : on n'y touche pas
@@ -99,4 +104,22 @@ function release(mine, keep) {
   return { removed, left };
 }
 
-module.exports = { communityDir, libraries, scan, forIcao, activate, release, isLink };
+// Conflits de scènes pour des aéroports : même aéroport dans le jeu (Marketplace, dossiers « Official… ») et dans le Community,
+// ou deux scènes du même aéroport dans le Community. Les aéroports de base d'Asobo / Microsoft ne comptent pas.
+function officialDirs(root) {
+  try { return fs.readdirSync(root).filter((n) => /^official/i.test(n)).map((n) => path.join(root, n)); } catch (e) { return []; }
+}
+function conflicts(icaos, root, cache) {
+  const community = path.join(root, 'Community');
+  const cPkgs = (cache && cache.community) || scan([community], 2);
+  const oPkgs = ((cache && cache.official) || scan(officialDirs(root), 3)).filter((p) => !/asobo|microsoft/i.test(p.creator) && !/^(asobo|microsoft|fs-base|fs2024)/i.test(p.name));
+  const out = [];
+  for (const icao of [...new Set(icaos.filter(Boolean).map((x) => x.toUpperCase()))]) {
+    const c = forIcao(cPkgs, icao), o = forIcao(oPkgs, icao);
+    if (c.length && o.length) out.push({ icao, kind: 'jeu', deactivate: o.map((p) => p.title || p.name), keep: c.map((p) => p.title || p.name) });
+    else if (c.length > 1) out.push({ icao, kind: 'community', deactivate: c.slice(1).map((p) => p.title || p.name), keep: [c[0].title || c[0].name] });
+  }
+  return out;
+}
+
+module.exports = { communityDir, packagesRoot, libraries, scan, forIcao, activate, release, conflicts, isLink };

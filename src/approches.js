@@ -27,7 +27,7 @@ function serves(procRwy, rwy) {
 // Météo du METAR : plafond (pieds), visibilité (mètres), vent, QNH (hPa)
 function wxOf(metar) {
   const m = String(metar || '').toUpperCase();
-  const out = { ceiling: null, vis: null, windDir: null, windKt: null, qnh: null };
+  const out = { ceiling: null, vis: null, windDir: null, windKt: null, qnh: null, temp: null };
   if (/\bCAVOK\b/.test(m)) out.vis = 10000;
   const v = /\s(\d{4})(?:NDV)?\s/.exec(' ' + m + ' '); if (v && out.vis == null) out.vis = +v[1];
   const sm = /\s(\d+)(?:\s(\d)\/(\d))?SM\b/.exec(' ' + m); if (sm && out.vis == null) out.vis = Math.round((+sm[1] + (sm[2] ? sm[2] / sm[3] : 0)) * 1609);
@@ -37,6 +37,8 @@ function wxOf(metar) {
   if (w) { out.windDir = w[1] === 'VRB' ? null : +w[1]; out.windKt = +w[2] * (w[3] === 'MPS' ? 1.94 : 1); }
   const q = /\bQ(\d{4})\b/.exec(m), a = /\bA(\d{4})\b/.exec(m);
   if (q) out.qnh = +q[1]; else if (a) out.qnh = Math.round(+a[1] / 100 * 33.8639);
+  const tp = /\s(M?\d{2})\/(M?\d{2})?(?=\s|$)/.exec(' ' + m); // température / point de rosée
+  out.temp = tp ? (tp[1][0] === 'M' ? -1 : 1) * +tp[1].replace('M', '') : null;
   return out;
 }
 // Vent arrière sur une piste (nœuds, > 0 = arrière)

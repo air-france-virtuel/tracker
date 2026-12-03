@@ -296,7 +296,7 @@ setInterval(() => {
   if (!S.plan || S.plan.demo) return;
   refreshBriefWx(S.plan, false);
   refreshArrAdvice(false); if (!S.flight || (S.phase != null && S.phase <= 2)) refreshDepAdvice(false);
-  if (S.flight) { refreshAutobrake(); const q = /\bQ(\d{4})\b/.exec(livePlan().metarArr || ''); afv.copiloteQnh(q ? +q[1] : null); } // QNH réel de l'arrivée pour le copilote
+  if (S.flight) { refreshAutobrake(); const q = /\bQ(\d{4})\b/.exec(livePlan().metarArr || ''); afv.copiloteQnh(q ? +q[1] : null); afv.metarArr(livePlan().metarArr || ''); } // QNH réel de l'arrivée pour le copilote
 }, 30000);
 // Piste d'arrivée choisie par le pilote (entre celle en service et celle du plan SimBrief)
 S.arrChoice = null;
@@ -3035,6 +3035,13 @@ $('btnTaxiListen').addEventListener('click', () => { const d = S.taxi.data; if (
   svg.addEventListener('pointerup', () => { drag = null; });
 })();
 // Max aux commandes du FCU du Fenix : ce qu'il fait (montée, descente) ou pourquoi il rend la main
+// Météo d'arrivée dans le MCDU du Fenix : seulement si le pilote dit oui
+afv.on('mcdu:offer', (m) => {
+  if (!m || !m.text) return;
+  maxSays(m.text);
+  setPrompt({ text: m.text, yes: 'Oui, entre-la', no: 'Non, je le fais', onYes: () => { maxSays('J’entre la météo dans le MCDU, ne touche pas au MCDU pendant quelques secondes.'); afv.mcduAppr(); }, onNo: () => maxSays('D’accord, je te laisse l’entrer.'),
+    voice: (q) => /\b(oui|vas-y|vas y|entre|ok|d.accord)\b/.test(q) ? 'yes' : /\bnon\b/.test(q) ? 'no' : null });
+});
 // Descente donnée par BeyondATC : Max demande avant de descendre
 afv.on('auto:askDescent', (m) => {
   if (!m || !m.alt) return;

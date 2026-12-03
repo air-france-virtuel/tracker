@@ -50,11 +50,11 @@ fly(7, { onGround: true, agl: 0, alt: 200, vs: 0, gs: 60, flaps: 4, spoilersArme
 fly(7, { gs: 20, strobe: 2, nose: 2, tcas: 2 }, 40);  // piste dégagée : after landing
 fly(8, { gs: 0, engOn: false, engBoth: false, parkBrake: true }, 40); // porte, moteurs coupés
 
-const order = ['Plein terminé : signes ceinture allumés.', 'Beacon allumé.', 'APU bleed coupé.', 'APU coupé.', 'Transpondeur en AUTO.', 'Feu de roulage allumé.', 'Feux de virage allumés.', 'Spoilers armés pour le décollage.', 'Autobrake MAX armé.',
+const order = ['J’ai allumé les ceintures pour les passagers.', 'Beacon allumé.', 'APU bleed coupé.', 'APU coupé.', 'Transpondeur en AUTO.', 'Feu de roulage allumé.', 'Feux de virage allumés.', 'Spoilers armés pour le décollage.', 'Autobrake MAX armé.',
   'Strobes allumés.', 'Phares d’atterrissage allumés.', 'Feu de décollage allumé.', 'TCAS en TA/RA.', 'Feu de nez éteint.', 'Feux de virage éteints.', 'Calage standard.', 'Niveau cent : phares rentrés.',
-  'Croisière : signes ceinture éteints.', 'Descente : signes ceinture allumés.', 'Calage QNH.', 'QNH 1022 réglé.', 'QNH 1022 réglé des deux côtés.',
+  'J’ai éteint les ceintures pour les passagers.', 'J’ai rallumé les ceintures pour les passagers.', 'Calage QNH.', 'QNH 1022 réglé.', 'QNH 1022 réglé des deux côtés.',
   'Volets rentrés.', 'Spoilers désarmés.', 'Strobes en AUTO.', 'Phares rentrés.', 'Feu de roulage.', 'Feux de virage allumés.', 'TCAS en veille.', 'APU master sur ON.', 'Démarrage de l’APU.',
-  'Beacon éteint.', 'Signes ceinture éteints. Bienvenue à destination !', 'Feu de nez éteint.', 'Feux de virage éteints.'];
+  'Beacon éteint.', 'J’ai éteint les ceintures pour les passagers. Bienvenue à destination !', 'Feu de nez éteint.', 'Feux de virage éteints.'];
 assert.deepStrictEqual(said, order, '\n' + said.join('\n'));
 assert.strictEqual(sim.st.qnh1, 1022); assert.strictEqual(sim.st.qnh2, 1022);
 assert.ok(!said.some((x) => /n’arrive pas/.test(x)));
@@ -65,7 +65,7 @@ const n = said.length; sim.st.seatbelts = true; fly(4, { onGround: false, alt: 3
 const dead = fake(); dead.set = (nm) => { dead.st.acts.push(nm); return true; };
 const c2 = new Copilote(dead, { gap: 1000, check: 3000 }); c2.setEnabled(true); const s2 = []; c2.on('say', (m) => s2.push(m.text));
 let t2 = 0; for (let i = 0; i < 10; i++) { t2 += 1000; c2.tick({ phase: 0 }, t2); }
-assert.ok(/n’arrive pas à faire « Plein terminé : signes ceinture allumés »/.test(s2[0]), s2.join(' | '));
+assert.ok(/Je n’arrive pas à allumer les ceintures pour les passagers : fais-le toi-même/.test(s2[0]), s2.join(' | '));
 assert.strictEqual(dead.st.acts.filter((a) => a === 'S_OH_SIGNS').length, 1);
 // réglage coupé : rien
 const off = fake(); const c3 = new Copilote(off); c3.tick({ phase: 0 }, 1e6); assert.strictEqual(off.st.acts.length, 0);

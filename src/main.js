@@ -957,8 +957,8 @@ app.whenReady().then(() => {
   });
   batc.on('line', (l) => {
     if (/^\[Instruction\]\s*[^,]+,.*\b(line up|cleared for take-?off)\b/i.test(l)) copiloteLineup = true;
-    // montée donnée par le contrôle : Max la règle au FCU (les descentes restent celles du plan SimBrief)
-    if (flight && flight.mode !== 'demo') { const c = parseAtcAltitude(l); if (c && c.kind === 'climb') auto.onAtc(c); }
+    // montée donnée par le contrôle : Max la règle au FCU ; descente : il demande d'abord au pilote
+    if (flight && flight.mode !== 'demo') { const c = parseAtcAltitude(l); if (c) auto.onAtc(c); }
   });
   // Max aux commandes du FCU : réglage, messages, essai de la liaison avec le Fenix (lecture seule)
   const autoApply = () => { auto.setEnabled(store.settings.autoFcu === true); approche.setEnabled(store.settings.autoApproach === true); copilote.setEnabled(store.settings.autoApproach === true); approche.opts.autobrake = ['LO', 'MED'].includes(store.settings.autobrake) ? store.settings.autobrake : 'AUTO'; };
@@ -977,6 +977,8 @@ app.whenReady().then(() => {
     return { adv, text: A.phrase(adv, x.say || x.icao), body: A.phrase(adv, '', { body: true }), sim: !!procs };
   });
   ipcMain.handle('auto:appr', () => auto.armAppr());
+  auto.on('ask', (q) => send('auto:askDescent', q));
+  ipcMain.handle('auto:descent', (_e, alt) => { auto.atcDescent(+alt); return true; });
   // Départ : SID qui part de la piste conseillée, QNH réel
   ipcMain.handle('depart:conseil', async (_e, x) => {
     x = x || {};

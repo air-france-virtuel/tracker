@@ -87,12 +87,26 @@ class AutoFcu extends EventEmitter {
   // Montée autorisée par BeyondATC (« climb FL180 », « climb initially 6000 feet ») : Max règle le FCU et monte.
   // Les descentes restent celles du plan SimBrief (à la demande de la direction).
   onAtc(c) { // { kind, alt } d'après BeyondATC
-    if (!this.on_ || !c || c.kind !== 'climb') return;
-    this.atcSeen = true;
+    if (!this.on_ || !c) return;
     const f = this.sim.fenix();
+    if (c.kind === 'descend') {
+      // descente du contrôle : Max demande d'abord au pilote (événement « ask »)
+      if (!f || f.onGround || c.alt >= f.alt - 200 || Math.abs(f.fcuAlt - c.alt) < 50) return;
+      if (this.asked && this.asked.alt === c.alt && Date.now() - this.asked.at < 120000) return; // même consigne (collationnement, répétition)
+      this.asked = { alt: c.alt, at: Date.now() };
+      this.emit('ask', { kind: 'descend', alt: c.alt, text: 'Le contrôle demande de descendre ' + (c.alt >= 10000 ? 'au ' + fl(c.alt) : 'à ' + c.alt.toLocaleString('fr-FR') + ' pieds') + '. Je descends ?' });
+      return;
+    }
+    if (c.kind !== 'climb') return;
+    this.atcSeen = true;
     if (f && f.onGround) return this.setOnGround(c.alt); // clairance au sol : altitude initiale au FCU, rien d'autre
     if (f && c.alt <= f.alt + 200) return; // pas une montée pour nous
     this.go(c.alt, 'contrôle', { atcClimb: true });
+  }
+  // Le pilote a dit oui à la descente du contrôle. Sous le FL100 : seulement en descente gérée (contraintes du MCDU).
+  atcDescent(alt) {
+    if (!this.on_ || !(alt >= 1000)) return null;
+    return alt >= MIN_ALT ? this.go(alt, 'contrôle') : this.go(Math.max(FINAL_MIN, alt), 'contrôle', { final: true });
   }
   // Au sol (clairance de départ) : seulement l'altitude du FCU, sans tirer ni pousser le bouton
   async setOnGround(alt) {

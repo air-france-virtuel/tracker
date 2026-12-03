@@ -3035,6 +3035,13 @@ $('btnTaxiListen').addEventListener('click', () => { const d = S.taxi.data; if (
   svg.addEventListener('pointerup', () => { drag = null; });
 })();
 // Max aux commandes du FCU du Fenix : ce qu'il fait (montée, descente) ou pourquoi il rend la main
+// Descente donnée par BeyondATC : Max demande avant de descendre
+afv.on('auto:askDescent', (m) => {
+  if (!m || !m.alt) return;
+  maxSays(m.text);
+  setPrompt({ text: m.text, yes: 'Oui, descends', no: 'Non, je le fais', onYes: () => afv.autoDescent(m.alt), onNo: () => maxSays('D’accord, je te laisse gérer la descente.'),
+    voice: (q) => /\b(oui|vas-y|vas y|descends|ok|d.accord)\b/.test(q) ? 'yes' : /\bnon\b/.test(q) ? 'no' : null });
+});
 // Max propose d'armer l'approche (APPR) : le pilote décide (bouton ou à la voix)
 afv.on('auto:askAppr', (m) => {
   const text = 'On approche' + (m.icao ? ' de ' + m.icao : '') + '. J’arme APPR' + (m.label ? ' pour l’approche ' + m.label : '') + ' ?';

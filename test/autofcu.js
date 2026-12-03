@@ -99,6 +99,14 @@ const make = (o) => { const sim = fakeFenix(o); const a = new AutoFcu(sim, { wai
   assert.ok(/Altitude initiale 6 000 pieds réglée au FCU/.test(t.said[0].replace(/\u202f/g, ' ')), t.said[0]);
   t = make({ alt: 6000, fcuAlt: 6000, vs: 0 }); t.a.onAtc({ kind: 'climb', alt: 9000 }); await t.a.busy;
   assert.strictEqual(t.sim.st.fcuAlt, 9000); assert.deepStrictEqual(t.sim.st.writes.slice(-1)[0], ['S_FCU_ALTITUDE', -1], 'montée gérée (bouton poussé) pour la SID');
-  t = make({ alt: 30000, fcuAlt: 30000 }); t.a.onAtc({ kind: 'descend', alt: 20000 }); assert.strictEqual(t.a.busy, null, 'descente du contrôle : pas suivie');
+  // descente du contrôle : Max demande d'abord, descend seulement si le pilote dit oui
+  t = make({ alt: 30000, fcuAlt: 30000 }); const asks = []; t.a.on('ask', (q) => asks.push(q));
+  t.a.onAtc({ kind: 'descend', alt: 20000 }); assert.strictEqual(t.a.busy, null, 'rien sans l’accord du pilote');
+  assert.strictEqual(asks.length, 1); assert.strictEqual(asks[0].text, 'Le contrôle demande de descendre au FL200. Je descends ?');
+  t.a.onAtc({ kind: 'descend', alt: 20000 }); assert.strictEqual(asks.length, 1, 'collationnement : pas deux fois');
+  await t.a.atcDescent(20000); assert.strictEqual(t.sim.st.fcuAlt, 20000); assert.deepStrictEqual(t.sim.st.writes.slice(-1)[0], ['S_FCU_ALTITUDE', -1]);
+  // sous le FL100 : descente gérée seulement
+  t = make({ alt: 10000, fcuAlt: 10000, mcdu: true }); await t.a.atcDescent(5000);
+  assert.strictEqual(t.sim.st.fcuAlt, 5000); assert.ok(!t.sim.st.writes.some((w) => w[0] === 'S_FCU_ALTITUDE' && w[1] > 0), 'jamais tiré sous le FL100');
   console.log('MAX AU FCU DU FENIX : TOUS LES TESTS PASSENT');
 })().catch((e) => { console.error(e); process.exit(1); });

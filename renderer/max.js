@@ -14,7 +14,8 @@ const OK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="
 const ACT = /\b(je (règle|monte|descends|repasse|sors|rentre|mets|coupe|allume|éteins|arme|désarme)|j’ai (allumé|éteint|rallumé|réglé|armé|mis|coupé|sorti|rentré|désarmé)|réglée? au FCU|landing lights|flaps|gear (up|down)|spoilers|seat belts)\b/i;
 const DONE = /\b(j’ai|réglée?|armés?|engagé|désarmés?)\b/i;
 const RED = /^(attention|stop|alerte)\b/i;
-const KEEP_MS = 90000; // une bulle disparaît après 1 min 30
+const KEEP_MS = 90000; // une bulle disparaît après 1 min 30 au plus
+const HOLD_MS = 4000, FADE_MS = 3000; // une fois le message dit : visible 4 s, puis il s'efface en 3 s
 const CPS = 26; // lettres par seconde quand Max n'a pas de voix (voix coupée ou pas installée)
 
 let D = null; // dernières données du tracker
@@ -74,9 +75,14 @@ function frame() {
       if (n < text.length && !dots) { talking = true; ch = text[n] || ' '; }
       if (ACT.test(text) && (talking || dots)) acting = true;
     }
+    // message fini (écrit en entier, voix terminée) : il reste un peu, puis s'efface progressivement
+    const saying = speech && speech.text === it.text && n < text.length;
+    if (!dots && !saying && n >= text.length) { if (!st.doneAt) st.doneAt = now; } else st.doneAt = 0;
+    const fade = st.doneAt ? Math.max(0, Math.min(1, 1 - (now - st.doneAt - HOLD_MS) / FADE_MS)) : 1;
+    if (!fade) return '';
     const cls = 'bub' + (me ? ' me' : RED.test(text) ? ' red' : '') + (st.fresh ? ' new' : '');
     st.fresh = false;
-    const op = i === arr.length - 1 ? 1 : i === arr.length - 2 ? 0.8 : 0.6;
+    const op = Math.round((i === arr.length - 1 ? 1 : i === arr.length - 2 ? 0.8 : 0.6) * fade * 100) / 100;
     const body = dots ? '<span class="dots"><i></i><i></i><i></i></span>' : '<span>' + esc(text.slice(0, Math.max(1, n))) + '</span>';
     const tick = !me && !dots && n >= text.length && ACT.test(text) && DONE.test(text) ? OK : '';
     return '<div class="' + cls + '" style="opacity:' + op + '">' + tick + body + '</div>';

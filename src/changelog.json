@@ -173,7 +173,8 @@
       "Copilote Max : les phares d’atterrissage sont annoncés comme en vrai, « Landing lights on » à l’alignement et en approche, « Niveau cent, landing lights off » en montée, « Landing lights off » après l’atterrissage (au lieu de « phares rentrés »)",
       "Copilote Max : les ground spoilers sont désarmés après le décollage (ils restaient armés en montée)",
       "Copilote Max : les ceintures sont éteintes une minute après le passage du FL100 en montée (avant, seulement après 5 minutes de croisière)",
-      "Max au FCU du Fenix : il n’arrivait pas à régler l’altitude (ex. FL340, le FCU partait à 40 000) quand le sélecteur du FCU était sur 1 000 ft par cran. Il mesure maintenant de combien tourne le bouton et s’adapte ; si l’altitude demandée n’est pas ronde (ex. FL235) en pas de 1 000, il te demande de passer le sélecteur sur 100"
+      "Max au FCU du Fenix : il n’arrivait pas à régler l’altitude (ex. FL340, le FCU partait à 40 000) quand le sélecteur du FCU était sur 1 000 ft par cran. Il mesure maintenant de combien tourne le bouton et s’adapte ; si l’altitude demandée n’est pas ronde (ex. FL235) en pas de 1 000, il te demande de passer le sélecteur sur 100",
+      "Max : il ne te demande plus de choisir ta piste d’arrivée quand celle de ton plan SimBrief est parallèle à celle du trafic réel, dans le même sens (ex. 09L et 08R à Roissy). Il garde la piste du plan ; il ne te pose la question que si la piste en service est dans l’autre sens ou si la tienne est fermée"
     ]
   },
   {

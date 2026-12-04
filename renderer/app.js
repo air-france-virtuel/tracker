@@ -306,6 +306,12 @@ function askArrRunway(d) {
   const pl = S.plan; if (!pl || !d || arrChoice()) return;
   const plan = (pl.destination.rwy || '').toUpperCase(), cur = (d.rwy || '').toUpperCase();
   if (!cur || !plan || cur === plan) { if (d.say) maxSays(d.say); if (cur || plan) chooseArr(cur || plan, d, true).then((A) => { if (A && A.text) { addAlert('Approche', A.text); maxSays(A.text); } }); return; }
+  // piste du plan parallèle à celle en service (ex. 09L et 08R à Roissy, même sens) : pas de question, on garde celle du plan
+  if (!d.reversed && !d.planClosed) {
+    maxSays('Piste d’arrivée à ' + pl.destination.icao + ' : on garde la ' + plan + ' de ton plan SimBrief. Le trafic se pose dans le même sens' + (d.source === 'trafic' ? ' (sur la ' + cur + ')' : '') + ', c’est le contrôle qui te confirmera la piste.');
+    chooseArr(plan, d, true).then((A) => { if (A && A.text) { addAlert('Approche', A.text); maxSays(A.text); } });
+    return;
+  }
   const why = d.source === 'trafic' ? 'd’après le trafic réel' : d.source === 'vent' ? 'la plus face au vent' : 'en service';
   const text = 'Piste d’arrivée à ' + pl.destination.icao + ' : la ' + cur + ' est en service (' + why + '), ton plan SimBrief prévoit la ' + plan + (d.planClosed ? ', fermée par NOTAM' : '') + '. Laquelle tu prends ?';
   maxSays(text);

@@ -65,6 +65,7 @@ function speakable(text) {
     .replace(/(\d)\s?ft\b/g, '$1 pieds')
     .replace(/(\d)\s?kt\b/g, '$1 nœuds')
     .replace(/(\d)\s?NM\b/g, '$1 nautiques')
+    .replace(/\b(\d+)\s?min\b(?!\s*\/)/g, (_m, n) => n + (+n <= 1 ? ' minute' : ' minutes')) // « 12 min » → « 12 minutes »
     .replace(/(\d)\s?km(?![\wÀ-ÿ])/g, '$1 kilomètres')
     .replace(/(\d)\s?m(?![\wÀ-ÿ²³])/g, '$1 mètres') // « 953 m » → « 953 mètres »
     .replace(/(\d)\s?°/g, '$1 degrés')

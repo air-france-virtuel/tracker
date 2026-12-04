@@ -18,6 +18,8 @@ assert.strictEqual(speakable('via G4, GE6, E jusqu’au parking F23.'), 'via Gol
 assert.strictEqual(speakable('QNH 1018 sur LPMA.'), 'QNH 1018 sur LPMA.');
 assert.strictEqual(speakable('Autobrake medium.'), 'ôtô brèque médium.');
 assert.strictEqual(speakable('Landing lights off.'), 'landigue laïtse ofe.');
+assert.strictEqual(speakable('Nice dans 52 min, descente dans 1 min.'), 'Nice dans 52 minutes, descente dans 1 minute.');
+assert.strictEqual(speakable('1500 ft/min'), '1500 pieds par minute');
 assert.strictEqual(speakable('Flaps full.'), 'flapse foule.');
 assert.strictEqual(speakable('Squawk 4521 set.'), 'scouôk 4 5 2 1 sète.');
 assert.strictEqual(speakable('Positive climb.'), 'pozitive claïme.');

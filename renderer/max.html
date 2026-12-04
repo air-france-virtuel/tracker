@@ -29,10 +29,7 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Segoe UI',sys
 .tools button{width:34px;height:34px;border-radius:50%;border:2px solid var(--navy);background:#fff;color:var(--navy);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:0 2px 6px rgba(10,30,74,.25)}
 .tools button:hover{background:#E6ECF8}
 .tools button[aria-pressed="true"]{background:var(--red);border-color:var(--red);color:#fff}
-.tools button.rec{background:var(--red);border-color:var(--red);color:#fff;animation:rec 1.2s infinite}
-.tools button.busy{color:var(--gold)}
 .tools svg{width:16px;height:16px}
-@keyframes rec{0%,100%{box-shadow:0 0 0 0 rgba(200,16,46,.6)}50%{box-shadow:0 0 0 6px rgba(200,16,46,0)}}
 #guy{cursor:grab;filter:drop-shadow(0 6px 10px rgba(0,0,0,.35));touch-action:none}
 #guy:active{cursor:grabbing}
 .max{animation:bob 2.6s ease-in-out infinite}
@@ -42,8 +39,6 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Segoe UI',sys
 .act .arm{animation:reach 1s ease-in-out infinite}
 .arm{transform-box:view-box;transform-origin:170px 222px}
 @keyframes reach{0%,100%{transform:rotate(0)}50%{transform:rotate(-28deg)}}
-.hint{font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6);max-width:400px;text-align:right}
-.micset{max-width:400px;background:#fff;border:2px solid var(--navy);border-radius:14px;padding:8px 12px;font-size:12.5px;line-height:1.4}
 /* carte de roulage, à gauche du copilote pendant le roulage */
 .tmap{position:absolute;left:10px;top:10px;bottom:10px;right:470px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--red);border-radius:12px;padding:6px;display:flex;flex-direction:column;min-height:0;box-shadow:0 10px 30px rgba(10,30,74,.35)}
 .tmap .tt{display:flex;align-items:center;gap:6px;padding:0 2px 5px}
@@ -63,13 +58,10 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Segoe UI',sys
   <div class="lg"><span><i style="background:#C8102E"></i>Ton chemin</span><span><i style="background:#3B4660"></i>Pistes</span><span><i style="background:#C9D2E3"></i>Taxiways</span><span>Molette : zoom · glisser : déplacer</span></div>
 </div>
 <div class="col">
-  <div class="micset hit" id="micSet" hidden><span id="micSetTx">Pour t’écouter, je dois télécharger la reconnaissance vocale (environ 640 Mo, une seule fois). Elle fonctionne ensuite sans Internet.</span><div class="btns"><button type="button" id="micDl">Télécharger</button><button type="button" id="micNo">Plus tard</button></div></div>
   <div class="bubs hit" id="bubs" aria-live="polite"></div>
   <div class="pr hit" id="pr" hidden><div id="prT"></div><div class="btns"><button type="button" id="prY">Oui</button><button type="button" id="prN">Plus tard</button></div></div>
-  <div class="hint" id="hint" hidden></div>
   <div class="who hit">
     <div class="tools">
-      <button type="button" id="mic" title="Parler à Max au micro (clique encore quand tu as fini)" aria-label="Parler à Max au micro" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <button type="button" id="mute" title="Couper la voix de Max" aria-label="Couper la voix de Max" aria-pressed="false"></button>
       <button type="button" id="close" title="Fermer (Max reste dans le tracker)" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
@@ -102,7 +94,6 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Segoe UI',sys
     </svg>
   </div>
 </div>
-<script src="micro.js"></script>
 <script src="max.js"></script>
 </body>
 </html>

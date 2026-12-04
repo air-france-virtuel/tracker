@@ -1,5 +1,5 @@
 'use strict';
-/* global afv, Micro */
+/* global afv */
 // Le copilote par-dessus le simulateur : Max dessiné, sans fenêtre. Il parle en bulles BD avec sa voix,
 // ses lèvres suivent le son (et se ferment dès qu'il se tait), il tend le bras quand il agit sur l'avion,
 // et la carte de roulage s'ouvre à côté de lui quand BeyondATC donne le roulage.
@@ -155,44 +155,4 @@ $('mute').addEventListener('click', () => afv.maxAction({ type: 'mute' }));
 $('close').addEventListener('click', () => afv.maxAction({ type: 'close' }));
 $('mute').innerHTML = SPK;
 
-// ---------- micro : on clique, on parle, Max répond ----------
-let mic = null; let micBusy = false; let hintT = null;
-const hint = (t, ms) => { clearTimeout(hintT); $('hint').hidden = !t; $('hint').textContent = t || ''; if (t && ms) hintT = setTimeout(() => { $('hint').hidden = true; }, ms); };
-const micUi = (st, t, ms) => { $('mic').classList.toggle('rec', st === 'rec'); $('mic').classList.toggle('busy', st === 'busy'); $('mic').setAttribute('aria-pressed', String(st === 'rec')); hint(t, ms); };
-function micSetup(st) {
-  $('micSet').hidden = false;
-  if (st.downloading) { $('micSetTx').textContent = 'Téléchargement de la reconnaissance vocale : ' + (st.percent || 0) + ' %. Tu peux continuer à voler.'; $('micDl').hidden = true; $('micNo').textContent = 'Masquer'; }
-  else { $('micSetTx').textContent = (st.error ? 'Le téléchargement a échoué (' + st.error + '). ' : '') + 'Pour t’écouter, je dois télécharger la reconnaissance vocale (environ ' + (st.sizeMb || 640) + ' Mo, une seule fois). Elle fonctionne ensuite sans Internet.'; $('micDl').hidden = false; $('micDl').textContent = st.error ? 'Réessayer' : 'Télécharger'; $('micNo').textContent = 'Plus tard'; }
-}
-afv.on('ecoute:status', (st) => {
-  if ($('micSet').hidden) return;
-  if (st.installed && !st.downloading) { $('micSet').hidden = true; micUi('', 'C’est prêt : clique sur le micro et parle-moi.', 6000); } else micSetup(st);
-});
-$('micDl').addEventListener('click', () => { afv.ecouteDownload(); micSetup({ downloading: true, percent: 0 }); });
-// filet de sécurité : on redemande l'état toutes les 3 secondes tant que l'encart est affiché
-setInterval(async () => {
-  if ($('micSet').hidden) return;
-  const st = await afv.ecouteStatus();
-  if (st.installed && !st.downloading) { $('micSet').hidden = true; micUi('', 'C’est prêt : clique sur le micro et parle-moi.', 6000); } else if (st.downloading || st.error) micSetup(st);
-}, 3000);
-$('micNo').addEventListener('click', () => { $('micSet').hidden = true; });
-async function heard(samples, rate) {
-  mic = null;
-  if (!samples) { micUi('', 'Je n’ai rien entendu. Clique sur le micro et parle.', 4000); return; }
-  micBusy = true; micUi('busy', 'Je réfléchis…');
-  const r = await afv.ecouteText(Array.from(samples), rate);
-  micBusy = false;
-  if (r && r.text) { micUi(''); afv.maxAction({ type: 'ask', q: r.text.slice(0, 160), voice: true }); }
-  else micUi('', r && r.error ? 'Écoute impossible : ' + r.error : 'Je n’ai pas compris. Réessaie.', 5000);
-}
-$('mic').addEventListener('click', async () => {
-  if (micBusy) return;
-  if (mic) { mic.stop(); return; } // deuxième clic : j'ai fini de parler
-  const st = await afv.ecouteStatus();
-  if (!st.installed) { micSetup(st); return; }
-  afv.maxAction({ type: 'listen' }); // Max se tait pour ne pas s'entendre lui-même
-  afv.ecouteWarm();
-  try { micUi('rec', 'Je t’écoute… (clique encore sur le micro quand tu as fini)'); mic = await Micro.listen(heard); }
-  catch (e) { mic = null; micUi('', 'Micro introuvable ou bloqué : vérifie le micro dans les paramètres de confidentialité de Windows.', 7000); }
-});
 afv.maxAction({ type: 'ready' });

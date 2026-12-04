@@ -24,6 +24,13 @@ t('météo au départ', 'meteo', /LFPG.*rafales 22/);
 t('QNH ?', 'qnh', /QNH 1021.*FL50/);
 t('quelle piste à l’arrivée', 'piste', /04R/);
 t('piste de départ', 'piste', /27L/);
+// « départ » tout court : le résumé du départ (piste, horaire, vent, QNH)
+{ const g = (q) => answer(q, Object.assign({}, c, { phase: 0, t: null })); for (const q of ['Départ', 'départ ?', 'le départ', 'briefing départ', 'que me conseilles-tu pour le départ ?']) { const r = g(q); assert.strictEqual(r.id, 'briefdep', q + ' → ' + r.id); assert.ok(/27L/.test(r.text) && /QNH 1018/.test(r.text), q + ' : ' + r.text); } }
+assert.strictEqual(AskMax_fromSpeech('des parts'), 'départ');
+assert.strictEqual(AskMax_fromSpeech('Départs.'), 'départ');
+assert.strictEqual(answer(AskMax_fromSpeech('de part'), Object.assign({}, c, { phase: 0 })).id, 'briefdep');
+t('météo au départ', 'meteo', /LFPG/);
+t('heure de départ ?', 'heuredep');
 t('quelle est la STAR', 'star', /MERLU1A/);
 t('SID ?', 'sid', /OPAL5A/);
 t('dégagement', 'degagement', /LFML.*Marseille/);

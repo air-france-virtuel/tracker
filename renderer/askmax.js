@@ -52,7 +52,10 @@
   const TOPICS = [
     { id: 'pointroute', k: { test: () => false }, a: () => '' }, // remplacé par la recherche d'un point de la route (voir answer)
     { id: 'conseilarr', k: { test: (q) => !/\b(piste|runway|rwy)\b/.test(q) && /(conseill.*faire|que faire|quoi faire|faut.il faire|dois.je faire|je fais quoi|prepar|brief).*(arriv|atterri|approche|descente)|(arriv|atterri|approche|descente).*(conseill.*faire|que faire|quoi faire|je fais quoi|prepar)/.test(q) }, a: (c) => briefArr(c) },
-    { id: 'aide', k: /\b(aide|help|que (peux|sais)|quoi demander|questions?)\b/, a: () => 'Tu peux me demander : temps restant, distance, heure de décollage, heure d’atterrissage, altitude, vitesse, carburant (et le détail prévu : bloc, réserve, extra), TOD (distance, temps et heure), route, position, cap, vario, pistes, METAR et TAF, approche (ILS, RNAV, VOR), QNH, vent (à l’arrivée ou actuel), SID, STAR, dégagement, cost index, temps de vol prévu, prochain point, paliers, transition, passagers, masses ou phase. Tu peux aussi citer un point de la route, par exemple « carburant à BAXOD ».' },
+    // « Départ » tout court (ou « briefing départ », « que me conseilles-tu pour le départ ? ») : le résumé du départ
+    { id: 'briefdep', k: { test: (q) => /^(le |au |du |pour le |et le |briefing (du |de |de la |pour le )?|brief (du |de )?|infos? (du |de |pour le )?|conseils? (pour |du )?(le )?)?(depart|decollage)( stp| s il te plait)?$/.test(q.replace(/[\s?!.,…]+$/, '').trim()) ||
+      (/(conseill|que faire|quoi faire|prepar|brief|resume|infos?)/.test(q) && /\b(depart|decollage)\b/.test(q) && !/\b(piste|runway|rwy|heure|quand|meteo|metar|vent|qnh|sid|carburant|fuel|taf)\b/.test(q)) }, a: (c) => briefDep(c) },
+    { id: 'aide', k: /\b(aide|help|que (peux|sais)|quoi demander|questions?)\b/, a: () => 'Tu peux me demander : départ (résumé du départ), temps restant, distance, heure de décollage, heure d’atterrissage, altitude, vitesse, carburant (et le détail prévu : bloc, réserve, extra), TOD (distance, temps et heure), route, position, cap, vario, pistes, METAR et TAF, approche (ILS, RNAV, VOR), QNH, vent (à l’arrivée ou actuel), SID, STAR, dégagement, cost index, temps de vol prévu, prochain point, paliers, transition, passagers, masses ou phase. Tu peux aussi citer un point de la route, par exemple « carburant à BAXOD ».' },
     { id: 'fuelplan', k: /\b(carburant|fuel|kerosene)\b.*\b(prevu|bloc|block|plan|depart|decollage|atterrissage|arrivee|reserve|extra|contingence|delestage|trip|detail)|\b(reserve finale|carburant de reserve|bloc carburant|block fuel|contingence|extra fuel|trip fuel)\b/, a: (c) => {
       const F = c.plan && c.plan.fuel; if (!F) return 'Je n’ai pas le détail du carburant dans le plan.';
       const parts = [['au bloc', F.ramp], ['roulage', F.taxi], ['délestage du vol', F.trip], ['contingence', F.contingency], ['dégagement', F.alternate], ['réserve finale', F.reserve], ['extra', F.extra], ['prévu à l’atterrissage', F.landing]].filter((x) => x[1] != null && x[1] > 0);
@@ -209,6 +212,17 @@
     if (qnh) out.push('QNH ' + qnh);
     return out.length ? out.join(', ') + '.' : 'Je n’ai pas encore les infos de l’arrivée.';
   }
+  // « Départ » : piste et SID, horaire, vent et QNH du départ, en une phrase courte
+  function briefDep(c) {
+    const p = c.plan;
+    if (!p || !p.origin) return 'Charge d’abord ton plan SimBrief, je te prépare le départ ensuite.';
+    const cd = Object.assign({}, c, { q: 'piste de depart' });
+    const parts = [pisteAnswer(cd)];
+    if (c.phase == null || c.phase < 3) { const h = departTime(c); if (!/^Je n’ai pas d’horaire/.test(h)) parts.push(h); }
+    const m = p.metarDep, w = wind(m), qn = qnh(m);
+    if (w || qn) parts.push('À ' + p.origin.icao + ' : ' + [w, qn].filter(Boolean).join(', ') + '.');
+    return parts.join(' ');
+  }
   // Approche conseillée à l'arrivée (calculée par le tracker avec les données du simulateur)
   function approcheAnswer(c) {
     const A = c.arrAdv;
@@ -277,7 +291,10 @@
       .replace(/\b(?:t\.?\s?o\.?\s?d\.?|todd|taud|taude|toad|tode|t[ôo]de?|t[ée]\s?o\s?d[ée])\b/gi, 'TOD')
       .replace(/\b(?:q\.?\s?n\.?\s?h\.?|cu[ée]\s?n\s?ache|k[uy]\s?n\s?ache)\b/gi, 'QNH')
       .replace(/\bm[ée]tar(?:d|re)?\b/gi, 'METAR')
-      .replace(/\b(?:e\.?\s?t\.?\s?a\.?)\b/gi, 'ETA');
+      .replace(/\b(?:e\.?\s?t\.?\s?a\.?)\b/gi, 'ETA')
+      // « départ » entendu « des parts », « de part », « deux parts »
+      .replace(/^((?:le|au|du|pour le|briefing|briefing du|infos?)\s+)?(?:des|de|deux|d)\s*[’']?\s*parts?([.!?…]*)$/i, (m0, pre, end) => (pre || '') + 'départ' + (end || ''))
+      .replace(/\bd[ée]parts\b/gi, 'départ');
     const words = s.split(' ');
     const out = [];
     let run = [];

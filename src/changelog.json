@@ -114,7 +114,8 @@
       "4 nouveaux succès « Hub » : « Retour à la maison », « Rotation du hub » (partir du hub et y revenir le même jour), « Enfant du hub » (25 vols) et « Pilier du hub » (100 vols)",
       "Discord de la compagnie : au décollage, ton vol apparaît dans #vols-en-cours (indicatif, départ → arrivée, avion, pilote). À la fin du vol, ton rapport est posté dans #rapports-de-vol (temps de bloc et de vol, atterrissage, ponctualité). Réglages › « Annoncer mes vols sur le Discord de la compagnie » pour ne pas les poster. Les vols de démo ne sont jamais postés",
       "Discord de la compagnie : chaque nouvelle version du tracker est annoncée dans #mises-à-jour-tracker, avec la liste des nouveautés et le lien de téléchargement",
-      "Discord de la compagnie : le Planning du jour (vols du programme prévus aujourd’hui) est affiché dans #planning-du-jour et se met à jour tout seul, avec ✅ et le nom du pilote pour chaque vol déjà fait"
+      "Discord de la compagnie : le Planning du jour (vols du programme prévus aujourd’hui) est affiché dans #planning-du-jour et se met à jour tout seul, avec ✅ et le nom du pilote pour chaque vol déjà fait",
+      "Discord de la compagnie : #flotte-et-hangar annonce tout seul les avions pris par les pilotes, les maintenances, les atterrissages durs, les grandes visites, les fins de maintenance et les décisions de la direction, avec un « État de la flotte » toujours à jour"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

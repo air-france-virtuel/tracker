@@ -39,7 +39,7 @@ const r = run(sim, [
   { set: { ias: 150 }, ticks: 6 },                                               // volets FULL
   { set: { onGround: true }, ticks: 3 }
 ]);
-assert.deepStrictEqual(r.said, ['Phares d’atterrissage allumés.', 'Autobrake LOW armé.', 'volets 1.', 'volets 2.', 'Train sorti.', 'Spoilers armés.', 'volets 3.', 'volets FULL.'], r.said.join(' | '));
+assert.deepStrictEqual(r.said, ['Landing lights on.', 'Autobrake LOW armé.', 'volets 1.', 'volets 2.', 'Train sorti.', 'Spoilers armés.', 'volets 3.', 'volets FULL.'], r.said.join(' | '));
 assert.ok(!sim.st.acts.some((a) => /S_FC_FLAPS=0|S_MIP_GEAR=0/.test(a)), 'jamais rien de rentré');
 
 // trop vite : pas de volets ; trop loin : pas de volets
@@ -51,7 +51,7 @@ run(far, [{ ticks: 10 }]); assert.strictEqual(far.st.acts.length, 0, 'à plus de
 // commande sans effet : Max le dit et passe à la suite sans insister
 const dead = fake({ alt: 9000, agl: 8500, works: false });
 const d = run(dead, [{ phase: 5, ticks: 12 }]);
-assert.ok(/n’arrive pas à faire « Phares/.test(d.said[0]), d.said.join(' | '));
+assert.ok(/n’arrive pas à faire « Landing lights/.test(d.said[0]), d.said.join(' | '));
 assert.strictEqual(dead.st.acts.filter((a) => /LANDING_L/.test(a)).length, 1, 'une seule tentative');
 
 // remise des gaz : arrêt

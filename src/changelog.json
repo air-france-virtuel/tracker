@@ -168,7 +168,8 @@
       "Max : quand tu demandes « QNH ? », « vent ? » ou « METAR ? » sans préciser, il te donne ceux du départ tant que tu es au sol avant le décollage, puis ceux de l’arrivée en vol (avant, toujours l’arrivée)",
       "Max : l’altitude de croisière est dite seulement en niveau de vol (« FL320 »), sans « soit 32 000 pieds »",
       "Planning du jour : il ne te repropose plus la même rotation que la veille. Les lignes volées ces 3 derniers jours (aller ou retour) passent en dernier, et le tirage change chaque jour",
-      "Max : quand tu dis « départ » (ou « briefing départ », « que me conseilles-tu pour le départ ? »), il te donne le résumé du départ : piste et SID, horaire de départ, vent et QNH. Il comprend aussi « départ » quand la reconnaissance vocale entend « des parts » ou « de part »"
+      "Max : quand tu dis « départ » (ou « briefing départ », « que me conseilles-tu pour le départ ? »), il te donne le résumé du départ : piste et SID, horaire de départ, vent et QNH. Il comprend aussi « départ » quand la reconnaissance vocale entend « des parts » ou « de part »",
+      "Copilote Max : les phares d’atterrissage sont annoncés comme en vrai, « Landing lights on » à l’alignement et en approche, « Niveau cent, landing lights off » en montée, « Landing lights off » après l’atterrissage (au lieu de « phares rentrés »)"
     ]
   },
   {

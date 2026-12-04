@@ -62,7 +62,7 @@ class Copilote extends EventEmitter {
     const lineup = (ph === P.TAXI && (ctx.lineup || f.gs > 25)) || ph === P.TAKEOFF;
     if (lineup) {
       add('strobe-on', f.strobe < 2, (g) => g.strobe === 2, set('S_OH_EXT_LT_STROBE', 2), 'Strobes allumés.');
-      add('landing-on-to', !f.landingLights, (g) => g.landingLights, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 2); this.sim.set('S_OH_EXT_LT_LANDING_R', 2); }, 'Phares d’atterrissage allumés.');
+      add('landing-on-to', !f.landingLights, (g) => g.landingLights, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 2); this.sim.set('S_OH_EXT_LT_LANDING_R', 2); }, 'Landing lights on.');
       add('nose-to', f.nose < 2, (g) => g.nose === 2, set('S_OH_EXT_LT_NOSE', 2), 'Nose light T.O.');
       add('tcas-tara', f.tcas < 2, (g) => g.tcas === 2, set('S_XPDR_MODE', 2), 'TCAS en TA/RA.');
     }
@@ -71,7 +71,7 @@ class Copilote extends EventEmitter {
       add('nose-off', f.agl > 1500 && f.nose > 0, (g) => g.nose === 0, set('S_OH_EXT_LT_NOSE', 0), 'Nose light off.');
       add('turnoff-off', f.agl > 1500 && f.turnoff, (g) => !g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 0), 'J’ai éteint les feux de virage.');
       if (ctx.transAlt) add('baro-std', f.vs > 0 && f.alt >= ctx.transAlt - 100 && !f.baroStd, (g) => g.baroStd, () => { this.sim.step('S_FCU_EFIS1_BARO_STD', 1); this.sim.step('S_FCU_EFIS2_BARO_STD', 1); }, 'J’ai mis le QNH sur standard.');
-      add('landing-off', ph === P.CLIMB && f.vs > 0 && f.alt > 10300 && !f.landingOff, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Niveau cent : phares rentrés.');
+      add('landing-off', ph === P.CLIMB && f.vs > 0 && f.alt > 10300 && !f.landingOff, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Niveau cent, landing lights off.');
     }
     if (ph === P.CRUISE) add('belts-off', this.held('cruise', true, now) > 5 * 60000 && f.seatbelts, (g) => !g.seatbelts, set('S_OH_SIGNS', 0), 'J’ai éteint les ceintures pour les passagers.', 'éteindre les ceintures pour les passagers');
     // --- descente : ceintures, niveau de transition (QNH réel de l'arrivée)
@@ -95,7 +95,7 @@ class Copilote extends EventEmitter {
       add('flaps-up', f.flaps > 0, (g) => g.flaps === 0, set('S_FC_FLAPS', 0), 'Volets rentrés.');
       add('spoilers-disarm', f.spoilersArmed, (g) => !g.spoilersArmed, set('A_FC_SPEEDBRAKE', 1), 'Spoilers désarmés.');
       add('strobe-auto', f.strobe === 2, (g) => g.strobe === 1, set('S_OH_EXT_LT_STROBE', 1), 'Strobes en AUTO.');
-      add('landing-off-ld', !f.landingOff, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Phares rentrés.');
+      add('landing-off-ld', !f.landingOff, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Landing lights off.');
       add('nose-taxi-in', f.nose !== 1, (g) => g.nose === 1, set('S_OH_EXT_LT_NOSE', 1), 'Nose light taxi.');
       add('turnoff-on-in', !f.turnoff, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'J’ai allumé les feux de virage.');
       add('tcas-stby', f.tcas !== 0, (g) => g.tcas === 0, set('S_XPDR_MODE', 0), 'TCAS en veille.');

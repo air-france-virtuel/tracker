@@ -67,7 +67,7 @@ class Approche extends EventEmitter {
   // Ce qu'il faut faire maintenant (une seule action), d'après l'état de l'avion
   next(f, ctx) {
     const below100 = f.alt < 10000 && ctx.phase >= 5;
-    if (below100 && !f.landingLights && !this.failed.has('lights')) return { key: 'lights', text: 'Phares d’atterrissage allumés.', act: () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 2); this.sim.set('S_OH_EXT_LT_LANDING_R', 2); }, done: (g) => g.landingLights };
+    if (below100 && !f.landingLights && !this.failed.has('lights')) return { key: 'lights', text: 'Landing lights on.', act: () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 2); this.sim.set('S_OH_EXT_LT_LANDING_R', 2); }, done: (g) => g.landingLights };
     if (below100 && !f.autobrake && !this.failed.has('autobrake')) {
       // Automatique : choix du tracker d'après la piste et la météo (this.advice), LOW par défaut
       const auto = this.opts.autobrake === 'AUTO';

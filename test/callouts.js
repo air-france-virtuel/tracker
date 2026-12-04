@@ -14,7 +14,8 @@ for (let i = 0; i < 200000 && !demo.done; i++) {
 }
 console.log(said.join(' | '));
 const order = ['Positive climb.', 'Flight level one hundred.', 'One thousand to go.',
-  'Passing flight level one hundred.', 'Transition level, QNH.', 'Two thousand five hundred.', 'Five hundred.', 'One hundred above.', 'Minimum.', 'Seventy knots.'];
+  'Passing flight level one hundred.', 'Transition level, QNH.', 'Two thousand five hundred.', 'Five hundred.', 'One hundred above.', 'Seventy knots.'];
+assert.ok(!said.includes('Minimum.'), 'plus d’annonce « Minimum »');
 let k = -1;
 for (const o of order) { const j = said.indexOf(o); assert.ok(j > k, 'annonce manquante ou dans le désordre : ' + o); k = j; }
 assert.ok(said.some((s) => /^One thousand, /.test(s)), 'annonce des 1 000 ft');

@@ -43,7 +43,6 @@
       }
       if (crossDn(500, prev.agl, t.agl)) once('500', 'Five hundred.');
       if (crossDn(300, prev.agl, t.agl)) once('100above', 'One hundred above.');
-      if (crossDn(200, prev.agl, t.agl)) once('mins', 'Minimum.');
     }
     // remise des gaz : on remonte franchement après être descendu sous 1 000 ft
     if (phase >= P.APP && !t.onGround) {

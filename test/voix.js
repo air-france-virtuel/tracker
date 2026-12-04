@@ -17,7 +17,7 @@ assert.strictEqual(speakable('Je te guide jusqu’à la porte A12. Roule sur A.'
 assert.strictEqual(speakable('via G4, GE6, E jusqu’au parking F23.'), 'via Golf 4, Golf Echo 6, Echo jusqu\'au parking Foxtrot 23.');
 assert.strictEqual(speakable('QNH 1018 sur LPMA.'), 'QNH 1018 sur LPMA.');
 assert.strictEqual(speakable('Autobrake medium.'), 'ôtô brèque médium.');
-assert.strictEqual(speakable('Landing lights off.'), 'landingue laïte ofe.');
+assert.strictEqual(speakable('Landing lights off.'), 'lèndinng laïte ofe.');
 assert.strictEqual(speakable('Nice dans 52 min, descente dans 1 min.'), 'Nice dans 52 minutes, descente dans 1 minute.');
 assert.strictEqual(speakable('1500 ft/min'), '1500 pieds par minute');
 assert.strictEqual(speakable('Flaps full.'), 'flapse foule.');

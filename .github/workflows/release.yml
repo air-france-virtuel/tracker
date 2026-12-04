@@ -61,3 +61,20 @@ jobs:
           gh release create "v$V" --draft --title "Version $V" --notes-file notes.md \
             "dist/LesAilesTricolores-Tracker-Setup-$V.exe" dist/LesAilesTricolores-Tracker-Setup.exe dist/AirFranceVirtuel-Tracker-Setup.exe dist/latest.yml dist/beta.yml
           gh release edit "v$V" --draft=false --latest
+      # Annonce sur le Discord de la compagnie (#mises-à-jour-tracker) : seulement si le secret
+      # DISCORD_WEBHOOK_MAJ existe (dépôt › Settings › Secrets and variables › Actions), et seulement
+      # après une vraie publication (pas pour une version de test).
+      - name: Annoncer la version sur Discord
+        if: success()
+        shell: bash
+        env:
+          DISCORD_WEBHOOK_MAJ: ${{ secrets.DISCORD_WEBHOOK_MAJ }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_MAJ" ]; then echo "Pas de webhook Discord : rien à annoncer."; exit 0; fi
+          V=$(node -p "require('./package.json').version")
+          # déjà annoncée ? (workflow relancé sur une version existante) : la note « discord » est ajoutée après l'envoi
+          if gh release view "v$V" --json body -q .body | grep -q "<!-- discord -->"; then echo "Version déjà annoncée."; exit 0; fi
+          node build-res/discord-release.js > discord.json
+          curl -sS -f -H "Content-Type: application/json" --data @discord.json "$DISCORD_WEBHOOK_MAJ?wait=true" > /dev/null
+          gh release view "v$V" --json body -q .body > body.md && printf '\n<!-- discord -->\n' >> body.md && gh release edit "v$V" --notes-file body.md

@@ -39,7 +39,7 @@ const r = run(sim, [
   { set: { ias: 150 }, ticks: 6 },                                               // volets FULL
   { set: { onGround: true }, ticks: 3 }
 ]);
-assert.deepStrictEqual(r.said, ['Landing lights on.', 'Autobrake LOW armé.', 'volets 1.', 'volets 2.', 'Train sorti.', 'Spoilers armés.', 'volets 3.', 'volets FULL.'], r.said.join(' | '));
+assert.deepStrictEqual(r.said, ['Landing lights on.', 'Autobrake low.', 'Flaps one.', 'Flaps two.', 'Gear down.', 'Ground spoilers armed.', 'Flaps three.', 'Flaps full.'], r.said.join(' | '));
 assert.ok(!sim.st.acts.some((a) => /S_FC_FLAPS=0|S_MIP_GEAR=0/.test(a)), 'jamais rien de rentré');
 
 // trop vite : pas de volets ; trop loin : pas de volets
@@ -72,7 +72,7 @@ assert.strictEqual(autobrakeAdvice({ metar: 'X 27005KT 0800 FG VV002 10/10 Q1020
 const am = fake({ alt: 9000, agl: 8500, landingLights: true }); const aa = new Approche(am, { gap: 0, check: 3000 }); aa.setEnabled(true);
 aa.setAdvice(autobrakeAdvice({ metar: 'X 27012KT 4000 -RA BKN010 08/06 Q1018', lengthM: 4200, rwyHdg: 270 }));
 const said2 = []; aa.on('say', (m) => said2.push(m.text)); aa.tick({ phase: 5, dest }, 1000); aa.tick({ phase: 5, dest }, 2000);
-assert.deepStrictEqual(am.st.acts, ['press S_MIP_AUTOBRAKE_MED']); assert.strictEqual(said2[0], 'Autobrake MEDIUM armé.');
+assert.deepStrictEqual(am.st.acts, ['press S_MIP_AUTOBRAKE_MED']); assert.strictEqual(said2[0], 'Autobrake medium.');
 // départ : volets rentrés en montée, aux bonnes vitesses, jamais près du sol
 const td = fake({ alt: 500, agl: 400, ias: 160, vs: 2000, flaps: 2, gearDown: false, landingLights: true });
 const rd = run(td, [
@@ -82,7 +82,7 @@ const rd = run(td, [
   { phase: 3, set: { ias: 200 }, ticks: 4 },              // pas encore la vitesse S
   { phase: 3, set: { ias: 215, alt: 3000, agl: 2900 }, ticks: 6 } // volets rentrés
 ]);
-assert.deepStrictEqual(rd.said, ['Volets 1.', 'Volets rentrés.'], rd.said.join(' | '));
+assert.deepStrictEqual(rd.said, ['Flaps one.', 'Flaps zero.'], rd.said.join(' | '));
 assert.deepStrictEqual(td.st.acts, ['S_FC_FLAPS=1', 'S_FC_FLAPS=0']);
 const tv = fake({ alt: 2000, agl: 1900, ias: 190, vs: -200, flaps: 2 }); run(tv, [{ phase: 3, ticks: 6 }]);
 assert.strictEqual(tv.st.acts.length, 0, 'pas en descente');

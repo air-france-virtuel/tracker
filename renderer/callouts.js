@@ -20,36 +20,36 @@
     // ----- décollage -----
     // (« Cent nœuds » retiré à la demande de la direction)
     if (!t.onGround && prev.onGround && !st.landed) st.airborne = true;
-    if (st.airborne && !st.landed && t.vs > 300 && t.agl > 20 && t.agl < 1500) once('posrate', 'Vario positif.');
+    if (st.airborne && !st.landed && t.vs > 300 && t.agl > 20 && t.agl < 1500) once('posrate', 'Positive climb.');
     // (« Train rentré » retiré à la demande de la direction)
 
     // ----- montée -----
     // (« Altitude de transition, calage standard » retiré à la demande de la direction)
-    if (phase <= P.CLIMB && crossUp(10000, prev.alt, t.alt) && t.vs > 0) once('fl100up', 'Niveau cent.');
+    if (phase <= P.CLIMB && crossUp(10000, prev.alt, t.alt) && t.vs > 0) once('fl100up', 'Flight level one hundred.');
     const crz = plan && plan.cruiseAlt;
-    if (crz && t.vs > 300 && crossUp(crz - 1000, prev.alt, t.alt)) once('1000togo', 'Mille pieds avant le niveau.');
+    if (crz && t.vs > 300 && crossUp(crz - 1000, prev.alt, t.alt)) once('1000togo', 'One thousand to go.');
 
     // ----- descente -----
-    if (phase >= P.CRUISE && t.vs < 0 && crossDn(10000, prev.alt, t.alt)) once('fl100dn', 'Niveau cent, phares allumés.');
+    if (phase >= P.CRUISE && t.vs < 0 && crossDn(10000, prev.alt, t.alt)) once('fl100dn', 'Passing flight level one hundred.');
     const tl = plan && plan.transLevel;
-    if (tl && phase >= P.CRUISE && t.vs < 0 && crossDn(tl, prev.alt, t.alt)) once('tl', 'Niveau de transition, calage QNH.');
+    if (tl && phase >= P.CRUISE && t.vs < 0 && crossDn(tl, prev.alt, t.alt)) once('tl', 'Transition level, QNH.');
 
     // ----- approche (hauteur radio-sonde) -----
     if (phase >= P.DESC && !t.onGround && t.vs < 0) {
-      if (crossDn(2500, prev.agl, t.agl)) once('2500', 'Deux mille cinq cents.');
+      if (crossDn(2500, prev.agl, t.agl)) once('2500', 'Two thousand five hundred.');
       if (crossDn(1000, prev.agl, t.agl)) {
         const stable = t.gearDown && t.vs > -1200 && (t.flapsIdx == null || t.flapsIdx >= 2);
-        once('1000', stable ? 'Mille, stabilisé.' : 'Mille, non stabilisé. Remise des gaz ?');
+        once('1000', stable ? 'One thousand, stabilized.' : 'One thousand, not stabilized. Go around?');
       }
-      if (crossDn(500, prev.agl, t.agl)) once('500', 'Cinq cents.');
-      if (crossDn(300, prev.agl, t.agl)) once('100above', 'Cent au-dessus.');
-      if (crossDn(200, prev.agl, t.agl)) once('mins', 'Minimums.');
+      if (crossDn(500, prev.agl, t.agl)) once('500', 'Five hundred.');
+      if (crossDn(300, prev.agl, t.agl)) once('100above', 'One hundred above.');
+      if (crossDn(200, prev.agl, t.agl)) once('mins', 'Minimum.');
     }
     // remise des gaz : on remonte franchement après être descendu sous 1 000 ft
     if (phase >= P.APP && !t.onGround) {
       st.minAgl = Math.min(st.minAgl == null ? Infinity : st.minAgl, t.agl);
       if (st.minAgl < 1000 && t.vs > 500 && t.agl > st.minAgl + 200 && !st.said.ga) {
-        once('ga', 'Remise des gaz, vario positif.');
+        once('ga', 'Go around, positive climb.');
         for (const k of ['2500', '1000', '500', '100above', 'mins', 'spoil', '70kt']) delete st.said[k]; // nouvelle approche
         st.minAgl = null;
       }
@@ -58,8 +58,8 @@
     // ----- atterrissage -----
     if (st.airborne && t.onGround && !prev.onGround) st.landed = true;
     if (st.landed && t.onGround) {
-      if (t.spoilers != null && t.spoilers > 50 && (prev.spoilers == null || prev.spoilers <= 50)) once('spoil', 'Spoilers sortis.');
-      if (crossDn(70, prev.ias, t.ias)) once('70kt', 'Soixante-dix nœuds.');
+      if (t.spoilers != null && t.spoilers > 50 && (prev.spoilers == null || prev.spoilers <= 50)) once('spoil', 'Spoilers.');
+      if (crossDn(70, prev.ias, t.ias)) once('70kt', 'Seventy knots.');
     }
     return out;
   }

@@ -34,6 +34,7 @@ const RETRACT = { to1: 175, to0: 210 };
 const GAP_MS = 6000; // au moins 6 s entre deux actions, comme un vrai copilote
 const CHECK_MS = 3000; // une action doit se voir dans le cockpit dans ce délai
 const FLAP_NAME = { 1: 'volets 1', 2: 'volets 2', 3: 'volets 3', 4: 'volets FULL' };
+const FLAP_CALL = { 1: 'Flaps one', 2: 'Flaps two', 3: 'Flaps three', 4: 'Flaps full' }; // annonces en anglais, comme dans le cockpit
 
 function distNm(a, b) {
   const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
@@ -59,8 +60,8 @@ class Approche extends EventEmitter {
   // d'abord volets 1 (au-dessus de la vitesse F), puis volets 0 (au-dessus de la vitesse S). Jamais l'inverse.
   nextDep(f) {
     if (f.agl < 1000 || f.vs < 300 || !f.flaps) return null;
-    if (f.flaps >= 2 && f.ias >= RETRACT.to1 && !this.failed.has('up1')) return { key: 'up1', text: 'Volets 1.', act: () => this.sim.set('S_FC_FLAPS', 1), done: (g) => g.flaps <= 1 };
-    if (f.flaps === 1 && f.ias >= RETRACT.to0 && !this.failed.has('up0')) return { key: 'up0', text: 'Volets rentrés.', act: () => this.sim.set('S_FC_FLAPS', 0), done: (g) => g.flaps === 0 };
+    if (f.flaps >= 2 && f.ias >= RETRACT.to1 && !this.failed.has('up1')) return { key: 'up1', text: 'Flaps one.', act: () => this.sim.set('S_FC_FLAPS', 1), done: (g) => g.flaps <= 1 };
+    if (f.flaps === 1 && f.ias >= RETRACT.to0 && !this.failed.has('up0')) return { key: 'up0', text: 'Flaps zero.', act: () => this.sim.set('S_FC_FLAPS', 0), done: (g) => g.flaps === 0 };
     return null;
   }
 
@@ -72,19 +73,19 @@ class Approche extends EventEmitter {
       // Automatique : choix du tracker d'après la piste et la météo (this.advice), LOW par défaut
       const auto = this.opts.autobrake === 'AUTO';
       const ab = auto ? (this.advice && this.advice.level === 'MED' ? 'MED' : 'LO') : this.opts.autobrake === 'MED' ? 'MED' : 'LO';
-      return { key: 'autobrake', text: 'Autobrake ' + (ab === 'MED' ? 'MEDIUM' : 'LOW') + ' armé.', /* sans la raison, à la demande de la direction */ act: () => this.sim.press('S_MIP_AUTOBRAKE_' + ab), done: (g) => !!g.autobrake };
+      return { key: 'autobrake', text: 'Autobrake ' + (ab === 'MED' ? 'medium' : 'low') + '.', /* sans la raison, à la demande de la direction */ act: () => this.sim.press('S_MIP_AUTOBRAKE_' + ab), done: (g) => !!g.autobrake };
     }
     const near = ctx.distNm != null && ctx.distNm < 20 && f.agl < 6000 && ctx.phase >= 5;
     if (!near) return null;
     const flap = (n, cond) => {
       if (!cond || f.flaps !== n - 1 || this.failed.has('flaps' + n)) return null;
       if (f.ias >= FLAP_SPEED[n]) { this.tooFast(n, f.ias); return null; }
-      return { key: 'flaps' + n, text: FLAP_NAME[n] + '.', act: () => this.sim.set('S_FC_FLAPS', n), done: (g) => g.flaps >= n };
+      return { key: 'flaps' + n, text: FLAP_CALL[n] + '.', act: () => this.sim.set('S_FC_FLAPS', n), done: (g) => g.flaps >= n };
     };
     return flap(1, true) ||
       flap(2, ctx.distNm < 12 || f.agl < 3500) ||
-      (!f.gearDown && f.flaps >= 2 && f.ias < GEAR_SPEED && !this.failed.has('gear') ? { key: 'gear', text: 'Train sorti.', act: () => this.sim.set('S_MIP_GEAR', 1), done: (g) => g.gearDown } : null) ||
-      (f.gearDown && !f.spoilersArmed && !this.failed.has('spoilers') ? { key: 'spoilers', text: 'Spoilers armés.', act: () => this.sim.set('A_FC_SPEEDBRAKE', 0), done: (g) => g.spoilersArmed } : null) ||
+      (!f.gearDown && f.flaps >= 2 && f.ias < GEAR_SPEED && !this.failed.has('gear') ? { key: 'gear', text: 'Gear down.', act: () => this.sim.set('S_MIP_GEAR', 1), done: (g) => g.gearDown } : null) ||
+      (f.gearDown && !f.spoilersArmed && !this.failed.has('spoilers') ? { key: 'spoilers', text: 'Ground spoilers armed.', act: () => this.sim.set('A_FC_SPEEDBRAKE', 0), done: (g) => g.spoilersArmed } : null) ||
       flap(3, f.gearDown) ||
       flap(4, f.gearDown && f.agl < 2500) ||
       null;

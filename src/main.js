@@ -1013,7 +1013,7 @@ app.whenReady().then(() => {
     const say = (text, level) => { send('auto:say', { text, level: level || '' }); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'copilote', text }); };
     const check = (left) => setTimeout(() => {
       const shown = sim.fenixSquawk();
-      if (shown == null || shown === code) { squawkDone = code; squawkAt = Date.now(); squawkBusy = false; say('Transpondeur ' + code + ' affiché.'); return; }
+      if (shown == null || shown === code) { squawkDone = code; squawkAt = Date.now(); squawkBusy = false; say('Squawk ' + code + ' set.'); return; }
       if (left > 0) { sim.setSquawk(code); check(left - 1); return; }
       squawkBusy = false; say('Je n’ai pas réussi à mettre le transpondeur sur ' + code + ', fais-le toi-même.', 'red');
     }, 2500);

@@ -38,7 +38,7 @@ fly(0, {}, 5);                                          // embarquement : ceintu
 fly(0, { parkBrake: false, engOn: true, gs: 4, pushback: true }, 8); // repoussage, moteurs : beacon (pas de feux de roulage pendant le push)
 assert.ok(!said.some((x) => /roulage|virage|Transpondeur|Spoilers|Autobrake/.test(x)), 'rien du roulage pendant le repoussage : ' + said.join(' | '));
 fly(0, { gs: 0, pushback: false }, 1);
-assert.ok(!said.includes('Autobrake MAX armé.'), 'pas d’autobrake avec un seul moteur');
+assert.ok(!said.includes('Autobrake max.'), 'pas d’autobrake avec un seul moteur');
 fly(0, { engBoth: true }, 70);                         // APU bleed puis APU coupés
 fly(1, { gs: 12 }, 20);                                // roulage : transpondeur, feux, spoilers, autobrake MAX
 fly(1, { gs: 30 }, 20);                                // alignement : strobes, phares, TO, TCAS
@@ -48,18 +48,18 @@ fly(3, { alt: 5200, agl: 5000 }, 6);                   // calage standard
 fly(3, { alt: 10500, agl: 10300 }, 6);                 // phares rentrés
 fly(4, { alt: 35000, vs: 0 }, 320);                    // croisière : ceintures éteintes
 fly(5, { alt: 20000, vs: -2000 }, 6);                  // début de descente : pas encore les ceintures
-assert.ok(!said.includes('J’ai rallumé les ceintures pour les passagers.'), 'pas de ceintures au début de la descente');
+assert.ok(!said.includes('Seat belts on.'), 'pas de ceintures au début de la descente');
 fly(5, { alt: 9800 }, 6);                              // FL100 : ceintures
 fly(5, { alt: 6900 }, 25);                             // niveau de transition : QNH 1022
 fly(7, { onGround: true, agl: 0, alt: 200, vs: 0, gs: 60, flaps: 4, spoilersArmed: true, landingLights: true, landingOff: false, apuMaster: false, apuAvail: false }, 3);
 fly(7, { gs: 20, strobe: 2, nose: 2, tcas: 2 }, 40);  // piste dégagée : after landing
 fly(8, { gs: 0, engOn: false, engBoth: false, parkBrake: true }, 40); // porte, moteurs coupés
 
-const order = ['Le carburant est terminé, j’allume maintenant les ceintures pour les passagers.', 'J’ai allumé les beacons.', 'Autobrake MAX armé.', 'APU bleed coupé.', 'APU coupé.', 'Transpondeur en AUTO.', 'Nose light taxi.', 'J’ai allumé les feux de virage.', 'Spoilers armés pour le décollage.',
-  'Strobes allumés.', 'Landing lights on.', 'Nose light T.O.', 'TCAS en TA/RA.', 'Nose light off.', 'J’ai éteint les feux de virage.', 'J’ai mis le QNH sur standard.', 'Niveau cent, landing lights off.',
-  'J’ai éteint les ceintures pour les passagers.', 'J’ai rallumé les ceintures pour les passagers.', 'Calage QNH.', 'QNH 1022 réglé.', 'QNH 1022 réglé des deux côtés.',
-  'Volets rentrés.', 'Spoilers désarmés.', 'Strobes en AUTO.', 'Landing lights off.', 'Nose light taxi.', 'J’ai allumé les feux de virage.', 'TCAS en veille.', 'APU master sur ON.', 'Démarrage de l’APU.',
-  'J’ai éteint les beacons.', 'J’ai éteint les ceintures pour les passagers. Bienvenue à destination !', 'Nose light off.', 'J’ai éteint les feux de virage.'];
+const order = ['Refueling complete, seat belts on.', 'Beacon on.', 'Autobrake max.', 'APU bleed off.', 'APU off.', 'Transponder auto.', 'Nose light taxi.', 'Runway turn off lights on.', 'Ground spoilers armed.',
+  'Strobes on.', 'Landing lights on.', 'Nose light T.O.', 'TCAS TA/RA.', 'Nose light off.', 'Runway turn off lights off.', 'Ground spoilers disarmed.', 'Standard set.', 'Landing lights off.',
+  'Seat belts off.', 'Seat belts on.', 'QNH set.', 'QNH 1022 set.', 'QNH 1022 set, both sides.',
+  'Flaps zero.', 'Ground spoilers disarmed.', 'Strobes auto.', 'Landing lights off.', 'Nose light taxi.', 'Runway turn off lights on.', 'TCAS standby.', 'APU master on.', 'APU start.',
+  'Beacon off.', 'Seat belts off.', 'Nose light off.', 'Runway turn off lights off.'];
 assert.deepStrictEqual(said, order, '\n' + said.join('\n'));
 assert.strictEqual(sim.st.qnh1, 1022); assert.strictEqual(sim.st.qnh2, 1022);
 assert.ok(!said.some((x) => /n’arrive pas/.test(x)));

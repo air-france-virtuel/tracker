@@ -29,8 +29,28 @@ function heures(h, m) {
 // « GE6 » → « Golf Echo 6 »
 const NATO = { A: 'Alfa', B: 'Bravo', C: 'Charlie', D: 'Delta', E: 'Echo', F: 'Foxtrot', G: 'Golf', H: 'Hôtel', I: 'India', J: 'Juliett', K: 'Kilo', L: 'Lima', M: 'Mike', N: 'November', O: 'Oscar', P: 'Papa', Q: 'Québec', R: 'Roméo', S: 'Sierra', T: 'Tango', U: 'Uniform', V: 'Victor', W: 'Whisky', X: 'X-ray', Y: 'Yankee', Z: 'Zoulou' };
 function nato(tok) { const m = /^([A-Z]+)(\d*)$/.exec(tok); return m ? m[1].split('').map((c) => NATO[c]).join(' ') + (m[2] ? ' ' + m[2] : '') : tok; }
+// Annonces du copilote en anglais (comme dans le cockpit) : écrites pour que la voix française les dise à l'anglaise
+const EN_CALLS = [
+  [/\bGo around, positive climb\b/g, 'gô araounde, pozitive claïme'], [/\bPositive climb\b/g, 'pozitive claïme'],
+  [/\bPassing flight level one hundred\b/g, 'passingue flaïte lèvel ouane honedrède'], [/\bFlight level one hundred\b/g, 'flaïte lèvel ouane honedrède'],
+  [/\bOne thousand to go\b/g, 'ouane tâouzande tou gô'], [/\bTransition level, QNH\b/g, 'trannezichone lèvel, Q N H'],
+  [/\bTwo thousand five hundred\b/g, 'tou tâouzande faïve honedrède'], [/\bOne thousand, not stabilized\. Go around\?/g, 'ouane tâouzande, notte stébilaïzde. Gô araounde ?'],
+  [/\bOne thousand, stabilized\b/g, 'ouane tâouzande, stébilaïzde'], [/\bFive hundred\b/g, 'faïve honedrède'], [/\bOne hundred above\b/g, 'ouane honedrède abeuve'],
+  [/\bMinimum\b/g, 'minimome'], [/\bSeventy knots\b/g, 'sèveunti notse'],
+  [/\bGround spoilers (armed|disarmed)\b/g, (_m, w) => 'graounde spoïleurz ' + (w === 'armed' ? 'armde' : 'disarmde')], [/\bSpoilers\.$/g, 'spoïleurz.'],
+  [/\bLanding lights (on|off)\b/g, (_m, w) => 'landingue laïtse ' + (w === 'on' ? 'onne' : 'ofe')],
+  [/\bRunway turn off lights (on|off)\b/g, (_m, w) => 'reunouè teurne ofe laïtse ' + (w === 'on' ? 'onne' : 'ofe')],
+  [/\bStrobes (on|auto)\b/g, (_m, w) => 'strôbze ' + (w === 'on' ? 'onne' : 'ôtô')], [/\bBeacon (on|off)\b/g, (_m, w) => 'bicone ' + (w === 'on' ? 'onne' : 'ofe')],
+  [/\bTCAS TA\/RA\b/g, 'ti-kasse ti-é ar-é'], [/\bTCAS standby\b/g, 'ti-kasse stannebaï'], [/\bTransponder auto\b/g, 'trannesepondeur ôtô'],
+  [/\bRefueling complete, seat belts on\b/g, 'rifiouelingue compliite, sîte bèltse onne'], [/\bSeat belts (on|off)\b/g, (_m, w) => 'sîte bèltse ' + (w === 'on' ? 'onne' : 'ofe')],
+  [/\bAPU (start|off|master on|bleed off)\b/g, (_m, w) => 'A P U ' + ({ start: 'starte', off: 'ofe', 'master on': 'masteur onne', 'bleed off': 'blide ofe' })[w]],
+  [/\bAutobrake (max|low|medium)\b/g, (_m, w) => 'ôtô brèque ' + ({ max: 'max', low: 'lo', medium: 'médium' })[w]],
+  [/\bQNH set\b/g, 'Q N H sète'], [/\bQNH (\d{4}) set(, both sides)?/g, (_m, n, b) => 'Q N H ' + n + ' sète' + (b ? ', bôte saïdze' : '')], [/\bStandard set\b/g, 'standarde sète'], [/\bSquawk ([0-7]{4}) set\b/g, (_m, c) => 'scouôk ' + c.split('').join(' ') + ' sète'],
+  [/\bFlaps (zero|one|two|three|full)\b/g, (_m, w) => 'flapse ' + ({ zero: 'ziro', one: 'ouane', two: 'tou', three: 'tri', full: 'foule' })[w]],
+  [/\bGear down\b/g, 'guire daoune']
+];
 function speakable(text) {
-  return String(text || '')
+  return EN_CALLS.reduce((s, [re, by]) => s.replace(re, by), String(text || ''))
     .replace(/<[^>]+>/g, ' ')
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
     // heures : « 15h », « 12h28 UTC », « 11:45Z », durées « 4 h 15 » → « 15 heures », « 12 heures 28 UTC »…

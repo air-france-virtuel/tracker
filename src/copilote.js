@@ -43,71 +43,75 @@ class Copilote extends EventEmitter {
       // ceintures : seulement une fois le plein fait (GSX terminé, ou carburant prévu à bord), sinon au démarrage des moteurs
       const fuelDone = f.gsxRefuel === 6 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97);
       const fuelOk = fuelDone || f.engOn;
-      add('belts-on', fuelOk, (g) => g.seatbelts, set('S_OH_SIGNS', 1), fuelDone ? 'Le carburant est terminé, j’allume maintenant les ceintures pour les passagers.' : 'J’allume maintenant les ceintures pour les passagers.', 'allumer les ceintures pour les passagers');
-      add('beacon-on', !f.parkBrake || f.engOn || ctx.gsxPush, (g) => g.beacon, set('S_OH_EXT_LT_BEACON', 1), 'J’ai allumé les beacons.'); // aussi dès le repoussage GSX
+      add('belts-on', fuelOk, (g) => g.seatbelts, set('S_OH_SIGNS', 1), fuelDone ? 'Refueling complete, seat belts on.' : 'Seat belts on.', 'allumer les ceintures pour les passagers');
+      add('beacon-on', !f.parkBrake || f.engOn || ctx.gsxPush, (g) => g.beacon, set('S_OH_EXT_LT_BEACON', 1), 'Beacon on.'); // aussi dès le repoussage GSX
       const both = this.held('engBoth', f.engBoth, now);
-      add('apu-bleed-off', both > 30000 && f.apuBleed, (g) => !g.apuBleed, set('S_OH_PNEUMATIC_APU_BLEED', 0), 'APU bleed coupé.');
-      add('apu-off', both > 60000 && !f.apuBleed && f.apuMaster, (g) => !g.apuMaster, set('S_OH_ELEC_APU_MASTER', 0), 'APU coupé.');
+      add('apu-bleed-off', both > 30000 && f.apuBleed, (g) => !g.apuBleed, set('S_OH_PNEUMATIC_APU_BLEED', 0), 'APU bleed off.');
+      add('apu-off', both > 60000 && !f.apuBleed && f.apuMaster, (g) => !g.apuMaster, set('S_OH_ELEC_APU_MASTER', 0), 'APU off.');
       // roulage : l'avion avance par ses moteurs ; pas pendant le repoussage (tracteur du simulateur ou de GSX)
       const pushing = f.pushback || ctx.gsxPush;
       const taxiing = !pushing && f.engOn && (ph === P.TAXI || f.gs > 3);
-      add('xpdr-auto', taxiing && f.xpdr === 0, (g) => g.xpdr >= 1, set('S_XPDR_OPERATION', 1), 'Transpondeur en AUTO.');
+      add('xpdr-auto', taxiing && f.xpdr === 0, (g) => g.xpdr >= 1, set('S_XPDR_OPERATION', 1), 'Transponder auto.');
       add('nose-taxi', taxiing && f.nose < 1, (g) => g.nose >= 1, set('S_OH_EXT_LT_NOSE', 1), 'Nose light taxi.');
-      add('turnoff-on', taxiing && !f.turnoff, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'J’ai allumé les feux de virage.');
-      add('spoilers-arm', taxiing && f.engOn && !f.spoilersArmed, (g) => g.spoilersArmed, set('A_FC_SPEEDBRAKE', 0), 'Spoilers armés pour le décollage.');
+      add('turnoff-on', taxiing && !f.turnoff, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'Runway turn off lights on.');
+      add('spoilers-arm', taxiing && f.engOn && !f.spoilersArmed, (g) => g.spoilersArmed, set('A_FC_SPEEDBRAKE', 0), 'Ground spoilers armed.');
       // autobrake MAX : une fois les deux moteurs démarrés (et stables 5 s), jamais avant, ni pendant le repoussage
-      add('ab-max', both > 5000 && f.engBoth && !pushing && f.autobrake !== 'MAX', (g) => g.autobrake === 'MAX', () => this.sim.press('S_MIP_AUTOBRAKE_MAX'), 'Autobrake MAX armé.');
+      add('ab-max', both > 5000 && f.engBoth && !pushing && f.autobrake !== 'MAX', (g) => g.autobrake === 'MAX', () => this.sim.press('S_MIP_AUTOBRAKE_MAX'), 'Autobrake max.');
     }
     // --- alignement / décollage : strobes, phares, feu de nez TO, TCAS
     const lineup = (ph === P.TAXI && (ctx.lineup || f.gs > 25)) || ph === P.TAKEOFF;
     if (lineup) {
-      add('strobe-on', f.strobe < 2, (g) => g.strobe === 2, set('S_OH_EXT_LT_STROBE', 2), 'Strobes allumés.');
+      add('strobe-on', f.strobe < 2, (g) => g.strobe === 2, set('S_OH_EXT_LT_STROBE', 2), 'Strobes on.');
       add('landing-on-to', !f.landingLights, (g) => g.landingLights, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 2); this.sim.set('S_OH_EXT_LT_LANDING_R', 2); }, 'Landing lights on.');
       add('nose-to', f.nose < 2, (g) => g.nose === 2, set('S_OH_EXT_LT_NOSE', 2), 'Nose light T.O.');
-      add('tcas-tara', f.tcas < 2, (g) => g.tcas === 2, set('S_XPDR_MODE', 2), 'TCAS en TA/RA.');
+      add('tcas-tara', f.tcas < 2, (g) => g.tcas === 2, set('S_XPDR_MODE', 2), 'TCAS TA/RA.');
     }
     // --- après le décollage et en montée
     if (!ground && ph >= P.CLIMB && ph <= P.CRUISE) {
       add('nose-off', f.agl > 1500 && f.nose > 0, (g) => g.nose === 0, set('S_OH_EXT_LT_NOSE', 0), 'Nose light off.');
-      add('turnoff-off', f.agl > 1500 && f.turnoff, (g) => !g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 0), 'J’ai éteint les feux de virage.');
-      if (ctx.transAlt) add('baro-std', f.vs > 0 && f.alt >= ctx.transAlt - 100 && !f.baroStd, (g) => g.baroStd, () => { this.sim.step('S_FCU_EFIS1_BARO_STD', 1); this.sim.step('S_FCU_EFIS2_BARO_STD', 1); }, 'J’ai mis le QNH sur standard.');
-      add('landing-off', ph === P.CLIMB && f.vs > 0 && f.alt > 10300 && !f.landingOff, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Niveau cent, landing lights off.');
+      add('turnoff-off', f.agl > 1500 && f.turnoff, (g) => !g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 0), 'Runway turn off lights off.');
+      if (ctx.transAlt) add('baro-std', f.vs > 0 && f.alt >= ctx.transAlt - 100 && !f.baroStd, (g) => g.baroStd, () => { this.sim.step('S_FCU_EFIS1_BARO_STD', 1); this.sim.step('S_FCU_EFIS2_BARO_STD', 1); }, 'Standard set.');
+      // après le décollage : ground spoilers désarmés (comme dans la check-list après décollage)
+      add('spoilers-disarm-to', f.agl > 1500 && f.spoilersArmed, (g) => !g.spoilersArmed, set('A_FC_SPEEDBRAKE', 1), 'Ground spoilers disarmed.');
+      // ceintures éteintes une fois le FL100 passé en montée (au bout d'une minute), sinon en croisière
+      add('belts-off', ph === P.CLIMB && f.vs > 0 && this.held('climb100', f.alt > 10300, now) > 60000 && f.seatbelts, (g) => !g.seatbelts, set('S_OH_SIGNS', 0), 'Seat belts off.', 'éteindre les ceintures pour les passagers');
+      add('landing-off', ph === P.CLIMB && f.vs > 0 && f.alt > 10300 && !f.landingOff, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Landing lights off.');
     }
-    if (ph === P.CRUISE) add('belts-off', this.held('cruise', true, now) > 5 * 60000 && f.seatbelts, (g) => !g.seatbelts, set('S_OH_SIGNS', 0), 'J’ai éteint les ceintures pour les passagers.', 'éteindre les ceintures pour les passagers');
+    if (ph === P.CRUISE) add('belts-off', this.held('cruise', true, now) > 5 * 60000 && f.seatbelts, (g) => !g.seatbelts, set('S_OH_SIGNS', 0), 'Seat belts off.', 'éteindre les ceintures pour les passagers');
     // --- descente : ceintures, niveau de transition (QNH réel de l'arrivée)
     if (!ground && ph >= P.DESCENT && ph <= P.APPROACH) {
       // ceintures en descente : en passant le FL100 (comme la plupart des compagnies), pas au début de la descente
-      add('belts-on-desc', !f.seatbelts && (f.alt < 10300 || ph === P.APPROACH), (g) => g.seatbelts, set('S_OH_SIGNS', 1), 'J’ai rallumé les ceintures pour les passagers.', 'rallumer les ceintures pour les passagers');
+      add('belts-on-desc', !f.seatbelts && (f.alt < 10300 || ph === P.APPROACH), (g) => g.seatbelts, set('S_OH_SIGNS', 1), 'Seat belts on.', 'rallumer les ceintures pour les passagers');
       const tl = ctx.transLevel || 0;
       if (tl && f.vs < 0 && f.alt <= tl + 100) {
-        add('baro-qnh', !f.baroQnh, (g) => g.baroQnh, () => { this.sim.step('S_FCU_EFIS1_BARO_STD', -1); this.sim.step('S_FCU_EFIS2_BARO_STD', -1); }, 'Calage QNH.');
+        add('baro-qnh', !f.baroQnh, (g) => g.baroQnh, () => { this.sim.step('S_FCU_EFIS1_BARO_STD', -1); this.sim.step('S_FCU_EFIS2_BARO_STD', -1); }, 'QNH set.');
         const q = ctx.qnh;
         if (q && f.baroHpa && f.baroQnh && this.did.has('baro-qnh')) {
           // bouton de calage tourné de la différence (1 hPa par cran), vérifié ; un essai de plus tant qu'il avance
           const step = (n, cur) => () => { const d = Math.max(-30, Math.min(30, q - cur)); if (d) this.sim.step(n, d); };
-          add('qnh1', f.qnh1 !== q, (g) => g.qnh1 === q, step('E_FCU_EFIS1_BARO', f.qnh1), 'QNH ' + q + ' réglé.');
-          add('qnh2', f.qnh1 === q && f.qnh2 !== q, (g) => g.qnh2 === q, step('E_FCU_EFIS2_BARO', f.qnh2), 'QNH ' + q + ' réglé des deux côtés.');
+          add('qnh1', f.qnh1 !== q, (g) => g.qnh1 === q, step('E_FCU_EFIS1_BARO', f.qnh1), 'QNH ' + q + ' set.');
+          add('qnh2', f.qnh1 === q && f.qnh2 !== q, (g) => g.qnh2 === q, step('E_FCU_EFIS2_BARO', f.qnh2), 'QNH ' + q + ' set, both sides.');
         }
       }
     }
     // --- après l'atterrissage (piste dégagée : moins de 30 kt depuis 5 s)
     if (ground && ph === P.LANDING && this.held('slow', f.gs < 30, now) > 5000) {
-      add('flaps-up', f.flaps > 0, (g) => g.flaps === 0, set('S_FC_FLAPS', 0), 'Volets rentrés.');
-      add('spoilers-disarm', f.spoilersArmed, (g) => !g.spoilersArmed, set('A_FC_SPEEDBRAKE', 1), 'Spoilers désarmés.');
-      add('strobe-auto', f.strobe === 2, (g) => g.strobe === 1, set('S_OH_EXT_LT_STROBE', 1), 'Strobes en AUTO.');
+      add('flaps-up', f.flaps > 0, (g) => g.flaps === 0, set('S_FC_FLAPS', 0), 'Flaps zero.');
+      add('spoilers-disarm', f.spoilersArmed, (g) => !g.spoilersArmed, set('A_FC_SPEEDBRAKE', 1), 'Ground spoilers disarmed.');
+      add('strobe-auto', f.strobe === 2, (g) => g.strobe === 1, set('S_OH_EXT_LT_STROBE', 1), 'Strobes auto.');
       add('landing-off-ld', !f.landingOff, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Landing lights off.');
       add('nose-taxi-in', f.nose !== 1, (g) => g.nose === 1, set('S_OH_EXT_LT_NOSE', 1), 'Nose light taxi.');
-      add('turnoff-on-in', !f.turnoff, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'J’ai allumé les feux de virage.');
-      add('tcas-stby', f.tcas !== 0, (g) => g.tcas === 0, set('S_XPDR_MODE', 0), 'TCAS en veille.');
-      add('apu-master', !f.apuMaster && !f.apuAvail, (g) => g.apuMaster, set('S_OH_ELEC_APU_MASTER', 1), 'APU master sur ON.');
-      add('apu-start', this.did.has('apu-master') && f.apuMaster && !f.apuAvail, () => true, () => this.sim.press('S_OH_ELEC_APU_START'), 'Démarrage de l’APU.');
+      add('turnoff-on-in', !f.turnoff, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'Runway turn off lights on.');
+      add('tcas-stby', f.tcas !== 0, (g) => g.tcas === 0, set('S_XPDR_MODE', 0), 'TCAS standby.');
+      add('apu-master', !f.apuMaster && !f.apuAvail, (g) => g.apuMaster, set('S_OH_ELEC_APU_MASTER', 1), 'APU master on.');
+      add('apu-start', this.did.has('apu-master') && f.apuMaster && !f.apuAvail, () => true, () => this.sim.press('S_OH_ELEC_APU_START'), 'APU start.');
     }
     // --- à la porte, moteurs coupés depuis 10 s
     if (ground && (ph === P.LANDING || ph === P.PARKING) && this.held('engOff', !f.engOn && f.gs < 1, now) > 10000) {
-      add('beacon-off', f.beacon, (g) => !g.beacon, set('S_OH_EXT_LT_BEACON', 0), 'J’ai éteint les beacons.');
-      add('belts-off-gate', f.seatbelts, (g) => !g.seatbelts, set('S_OH_SIGNS', 0), 'J’ai éteint les ceintures pour les passagers. Bienvenue à destination !', 'éteindre les ceintures pour les passagers');
+      add('beacon-off', f.beacon, (g) => !g.beacon, set('S_OH_EXT_LT_BEACON', 0), 'Beacon off.');
+      add('belts-off-gate', f.seatbelts, (g) => !g.seatbelts, set('S_OH_SIGNS', 0), 'Seat belts off.', 'éteindre les ceintures pour les passagers');
       add('nose-off-gate', f.nose > 0, (g) => g.nose === 0, set('S_OH_EXT_LT_NOSE', 0), 'Nose light off.');
-      add('turnoff-off-gate', f.turnoff, (g) => !g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 0), 'J’ai éteint les feux de virage.');
+      add('turnoff-off-gate', f.turnoff, (g) => !g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 0), 'Runway turn off lights off.');
     }
     return A;
   }

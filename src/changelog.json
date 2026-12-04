@@ -115,7 +115,8 @@
       "Discord de la compagnie : au décollage, ton vol apparaît dans #vols-en-cours (indicatif, départ → arrivée, avion, pilote). À la fin du vol, ton rapport est posté dans #rapports-de-vol (temps de bloc et de vol, atterrissage, ponctualité). Réglages › « Annoncer mes vols sur le Discord de la compagnie » pour ne pas les poster. Les vols de démo ne sont jamais postés",
       "Discord de la compagnie : chaque nouvelle version du tracker est annoncée dans #mises-à-jour-tracker, avec la liste des nouveautés et le lien de téléchargement",
       "Discord de la compagnie : le Planning du jour (vols du programme prévus aujourd’hui) est affiché dans #planning-du-jour et se met à jour tout seul, avec ✅ et le nom du pilote pour chaque vol déjà fait",
-      "Discord de la compagnie : #flotte-et-hangar annonce tout seul les avions pris par les pilotes, les maintenances, les atterrissages durs, les grandes visites, les fins de maintenance et les décisions de la direction, avec un « État de la flotte » toujours à jour"
+      "Discord de la compagnie : #flotte-et-hangar annonce tout seul les avions pris par les pilotes, les maintenances, les atterrissages durs, les grandes visites, les fins de maintenance et les décisions de la direction, avec un « État de la flotte » toujours à jour",
+      "Copilote Max : toutes ses annonces sont en anglais, comme dans un vrai cockpit (« Positive climb », « Flight level one hundred », « One thousand, stabilized », « Minimum », « Seventy knots », « Flaps one », « Gear down », « Ground spoilers armed », « Seat belts on », « Beacon on », « Strobes on », « TCAS TA/RA », « QNH set », « Squawk 4521 set »…), prononcées à l’anglaise par la voix de Max. Ses explications et ses réponses restent en français"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",
@@ -169,7 +170,9 @@
       "Max : l’altitude de croisière est dite seulement en niveau de vol (« FL320 »), sans « soit 32 000 pieds »",
       "Planning du jour : il ne te repropose plus la même rotation que la veille. Les lignes volées ces 3 derniers jours (aller ou retour) passent en dernier, et le tirage change chaque jour",
       "Max : quand tu dis « départ » (ou « briefing départ », « que me conseilles-tu pour le départ ? »), il te donne le résumé du départ : piste et SID, horaire de départ, vent et QNH. Il comprend aussi « départ » quand la reconnaissance vocale entend « des parts » ou « de part »",
-      "Copilote Max : les phares d’atterrissage sont annoncés comme en vrai, « Landing lights on » à l’alignement et en approche, « Niveau cent, landing lights off » en montée, « Landing lights off » après l’atterrissage (au lieu de « phares rentrés »)"
+      "Copilote Max : les phares d’atterrissage sont annoncés comme en vrai, « Landing lights on » à l’alignement et en approche, « Niveau cent, landing lights off » en montée, « Landing lights off » après l’atterrissage (au lieu de « phares rentrés »)",
+      "Copilote Max : les ground spoilers sont désarmés après le décollage (ils restaient armés en montée)",
+      "Copilote Max : les ceintures sont éteintes une minute après le passage du FL100 en montée (avant, seulement après 5 minutes de croisière)"
     ]
   },
   {

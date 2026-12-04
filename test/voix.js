@@ -16,7 +16,11 @@ assert.strictEqual(speakable('Dans 100 mètres, tourne à gauche sur B, puis à 
 assert.strictEqual(speakable('Je te guide jusqu’à la porte A12. Roule sur A.'), 'Je te guide jusqu\'à la porte Alfa 12. Roule sur Alfa.');
 assert.strictEqual(speakable('via G4, GE6, E jusqu’au parking F23.'), 'via Golf 4, Golf Echo 6, Echo jusqu\'au parking Foxtrot 23.');
 assert.strictEqual(speakable('QNH 1018 sur LPMA.'), 'QNH 1018 sur LPMA.');
-assert.strictEqual(speakable('Autobrake MEDIUM armé.'), 'auto brèque médium armé.');
+assert.strictEqual(speakable('Autobrake medium.'), 'ôtô brèque médium.');
+assert.strictEqual(speakable('Landing lights off.'), 'landingue laïtse ofe.');
+assert.strictEqual(speakable('Flaps full.'), 'flapse foule.');
+assert.strictEqual(speakable('Squawk 4521 set.'), 'scouôk 4 5 2 1 sète.');
+assert.strictEqual(speakable('Positive climb.'), 'pozitive claïme.');
 assert.strictEqual(speakable('environ 953 m. Dans 100 mètres. 1,2 km.'), 'environ 953 mètres. Dans 100 mètres. 1,2 kilomètres.');
 assert.strictEqual(speakable('Nose light T.O.'), 'nôze laïte ti-o.');
 assert.ok(/star GALD 1 Alfa/.test(speakable('STAR GALD1A.')));

@@ -1,7 +1,7 @@
 -- Planning du jour sur le Discord de la compagnie (#planning-du-jour).
--- Les vols du programme Les Ailes Tricolores prévus aujourd'hui (UTC), comme dans le Planning du jour du tracker,
--- avec ✅ et le pilote pour les vols déjà faits. La liste se remet à jour toute seule :
---   • toutes les heures (pg_cron), donc aussi au changement de jour ;
+-- Les vols du programme Les Ailes Tricolores qui restent à faire aujourd'hui (départ après l'heure actuelle, UTC),
+-- dans l'ordre des départs ; les vols déjà faits par un pilote sont retirés. La liste se remet à jour toute seule :
+--   • toutes les 15 minutes (pg_cron) : les vols déjà partis disparaissent, et le soir ceux du lendemain s'affichent ;
 --   • quand la direction modifie le programme ;
 --   • quand un pilote termine un vol (au plus une fois toutes les 3 minutes).
 -- À chaque mise à jour, les anciens messages sont supprimés et la nouvelle liste est postée.
@@ -70,7 +70,7 @@ declare
   jours text[] := array['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
   mois text[] := array['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
   line text; chunk text := ''; chunks text[] := '{}'; total int := 0; done int := 0; embeds jsonb := '[]';
-  title text; i int; n int; prev text := ''; seq int := 0; head text;
+  title text; i int; n int; k int; prev text := ''; seq int := 0; head text; tomorrow boolean := false;
 begin
   select url into hook from public.discord_webhooks where kind = 'planning';
   if hook is null then return 0; end if;
@@ -85,33 +85,39 @@ begin
     delete from public.discord_planning_msgs where request_id = m.request_id;
   end loop;
 
-  -- 2. les vols du jour, groupés par aéroport de départ (blocs de 1 800 caractères au plus)
-  for f in
-    select c.number, c.dep_airport, c.arr_airport, c.dep_utc, c.block_min, c.aircraft_type,
-           (select l.pseudo from public.company_flight_log l
-             where upper(l.flight_number) = upper(c.number) and (l.flown_at at time zone 'utc')::date = d
-             order by l.flown_at limit 1) as by_pilot
-    from public.company_flights c
-    where coalesce(c.active, true) and (c.days is null or cardinality(c.days) = 0 or dow = any(c.days))
-    order by c.dep_airport, c.dep_utc, c.number
-  loop
-    total := total + 1;
-    if f.dep_airport <> prev then line := E'\n**🛫 ' || f.dep_airport || E'**\n'; prev := f.dep_airport; else line := ''; end if;
-    if f.by_pilot is not null then
-      done := done + 1;
-      line := line || '✅ ~~`' || f.dep_utc || 'Z` ' || f.number || ' → ' || f.arr_airport || '~~ · ' || discord_clean(f.by_pilot, 24) || E'\n';
-    else
-      line := line || '`' || f.dep_utc || 'Z` **' || f.number || '** → ' || f.arr_airport || ' · ' || discord_hm(f.block_min) || ' · ' || f.aircraft_type || E'\n';
-    end if;
-    if char_length(chunk) + char_length(line) > 1800 then chunks := chunks || chunk; chunk := ''; end if;
-    chunk := chunk || line;
+  -- 2. les vols qui restent à faire aujourd'hui (départ après l'heure actuelle), dans l'ordre des départs,
+  --    groupés par heure ; plus aucun vol aujourd'hui : ceux de demain
+  done := (select count(distinct upper(l.flight_number)) from public.company_flight_log l
+           join public.company_flights c on upper(c.number) = upper(l.flight_number)
+           where (l.flown_at at time zone 'utc')::date = d);
+  for k in 0 .. 1 loop
+    for f in
+      select c.number, c.dep_airport, c.arr_airport, c.dep_utc, c.block_min, c.aircraft_type
+      from public.company_flights c
+      where coalesce(c.active, true)
+        and (c.days is null or cardinality(c.days) = 0 or ((dow + k - 1) % 7) + 1 = any(c.days))
+        and (k = 1 or c.dep_utc > to_char(now() at time zone 'utc', 'HH24:MI'))
+        and not exists (select 1 from public.company_flight_log l
+                        where upper(l.flight_number) = upper(c.number) and (l.flown_at at time zone 'utc')::date = d + k)
+      order by c.dep_utc, c.dep_airport, c.number
+    loop
+      total := total + 1;
+      if left(f.dep_utc, 2) <> prev then line := E'\n**🕒 ' || left(f.dep_utc, 2) || E' h UTC**\n'; prev := left(f.dep_utc, 2); else line := ''; end if;
+      line := line || '`' || f.dep_utc || 'Z` **' || f.number || '** ' || f.dep_airport || ' → ' || f.arr_airport || ' · ' || discord_hm(f.block_min) || ' · ' || f.aircraft_type || E'\n';
+      if char_length(chunk) + char_length(line) > 1800 then chunks := chunks || chunk; chunk := ''; end if;
+      chunk := chunk || line;
+    end loop;
+    exit when total > 0;
+    tomorrow := true;
   end loop;
   if chunk <> '' then chunks := chunks || chunk; end if;
-  if total = 0 then chunks := array[E'Aucun vol au programme aujourd\'hui.']; end if;
+  if total = 0 then chunks := array[E'Aucun vol au programme.']; end if;
   n := array_length(chunks, 1);
 
-  title := '🗓️ Planning du jour · ' || jours[dow] || ' ' || extract(day from d)::int || ' ' || mois[extract(month from d)::int] || ' ' || extract(year from d)::int;
-  head := total || ' vols au programme · ' || done || E' déjà faits · heures UTC\n';
+  title := '🗓️ ' || case when tomorrow then 'Vols de demain' else 'Vols à faire aujourd''hui' end || ' · ' || jours[case when tomorrow then (dow % 7) + 1 else dow end] || ' '
+    || extract(day from d + tomorrow::int)::int || ' ' || mois[extract(month from d + tomorrow::int)::int];
+  head := case when tomorrow then total || E' vols au programme demain (plus aucun vol aujourd\'hui) · heures UTC\n'
+    else total || ' vols restent à faire · ' || done || E' déjà faits aujourd\'hui · liste à ' || to_char(now() at time zone 'utc', 'HH24:MI') || E' UTC\n' end;
 
   -- 3. préparer les messages (3 blocs au plus par message, pour rester sous la limite de Discord)
   for i in 1 .. n loop
@@ -119,7 +125,7 @@ begin
       'title', case when i = 1 then title end,
       'description', case when i = 1 then head else '' end || chunks[i],
       'color', 660042,
-      'footer', case when i = n then jsonb_build_object('text', 'Choisis ton vol dans le tracker › Planning du jour · mis à jour toutes les heures') end,
+      'footer', case when i = n then jsonb_build_object('text', 'Choisis ton vol dans le tracker › Planning du jour · mis à jour toutes les 15 minutes') end,
       'timestamp', case when i = n then to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') end)));
     if jsonb_array_length(embeds) = 3 or i = n then
       seq := seq + 1;
@@ -151,8 +157,8 @@ drop trigger if exists company_flight_log_discord_planning on public.company_fli
 create trigger company_flight_log_discord_planning after insert on public.company_flight_log
   for each statement execute function public.discord_planning_trigger();
 
--- toutes les heures (minute 2) : nouvelle journée et rattrapage
+-- toutes les 15 minutes : la liste suit l'heure actuelle
 select cron.unschedule(jobid) from cron.job where jobname in ('discord-planning', 'discord-planning-pump');
-select cron.schedule('discord-planning', '2 * * * *', $$select public.discord_planning_refresh(true)$$);
+select cron.schedule('discord-planning', '*/15 * * * *', $$select public.discord_planning_refresh(true)$$);
 -- chaque minute : message suivant de la liste (quand elle tient en plusieurs messages)
 select cron.schedule('discord-planning-pump', '* * * * *', $$select public.discord_planning_pump()$$);

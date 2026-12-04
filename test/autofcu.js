@@ -13,7 +13,7 @@ function fakeFenix(o) {
     press(name) { st.writes.push([name, 'press']); if (name === 'S_FCU_APPR' && st.apprOk !== false) st.appr = true; return true; },
     step(name, d) {
       st.writes.push([name, d]);
-      if (name === 'E_FCU_ALTITUDE') { st.e += d; if (st.fcuOk) st.fcuAlt += d * 100; }
+      if (name === 'E_FCU_ALTITUDE') { st.e += d; if (st.fcuOk) st.fcuAlt = Math.max(100, Math.min(49000, st.fcuAlt + d * (st.per || 100))); }
       if (name === 'S_FCU_ALTITUDE') { st.s += d; if (st.react) st.vs = st.fcuAlt > st.alt ? 1500 : -2000; if (d < 0 && st.mcdu) st.managed = true; }
       return true;
     }
@@ -31,11 +31,18 @@ const make = (o) => { const sim = fakeFenix(o); const a = new AutoFcu(sim, { wai
   assert.strictEqual(parseAtcAltitude('[Instruction] Paris Control, LFV 2211, passing FL202 climbing to FL370.'), null, 'message du pilote');
   assert.strictEqual(parseAtcAltitude('[Instruction] LFV 2211, taxi to holding point D1, runway 09R, via A, B.'), null);
 
-  // palier SimBrief : FL350 → FL370, 20 crans puis bouton tiré
+  // palier SimBrief : FL350 → FL370, un cran pour mesurer le pas du bouton, puis 19, puis bouton tiré
   let t = make(); let r = await t.a.go(37000, 'palier');
   assert.ok(r.ok, JSON.stringify(r)); assert.strictEqual(t.sim.st.fcuAlt, 37000);
-  assert.deepStrictEqual(t.sim.st.writes, [['E_FCU_ALTITUDE', 20], ['S_FCU_ALTITUDE', 1]]);
+  assert.deepStrictEqual(t.sim.st.writes, [['E_FCU_ALTITUDE', 1], ['E_FCU_ALTITUDE', 19], ['S_FCU_ALTITUDE', 1]]);
   assert.ok(/Je monte au FL370/.test(t.said.join(' ')));
+  // FCU réglé sur 1 000 ft par cran : Max s'en rend compte et ne dépasse pas (FL300 → FL340)
+  t = make({ per: 1000, fcuAlt: 30000, alt: 30000 }); r = await t.a.go(34000, 'contrôle');
+  assert.ok(r.ok, JSON.stringify(r)); assert.strictEqual(t.sim.st.fcuAlt, 34000);
+  assert.ok(t.sim.st.writes.filter((w) => w[0] === 'E_FCU_ALTITUDE').every((w) => Math.abs(w[1]) <= 3), JSON.stringify(t.sim.st.writes));
+  // en 1 000 ft par cran, FL235 impossible : Max demande de passer sur 100
+  t = make({ per: 1000, fcuAlt: 30000, alt: 30000 }); r = await t.a.go(23500, 'contrôle');
+  assert.ok(!r.ok && r.reason === 'pas', JSON.stringify(r)); assert.ok(/passe le sélecteur sur 100/.test(t.said.join(' ')));
 
   // descente au TOD : jamais sous le FL100, bouton poussé (descente gérée)
   const plan = { cruiseAlt: 35000, route_points: [{ ident: 'TOC', alt: 35000 }, { ident: 'TOD', alt: 35000 }, { ident: 'MERLU', alt: 7000 }] };

@@ -74,6 +74,34 @@ class AutoFcu extends EventEmitter {
     for (let i = 0; i < 8 && !this.cancel; i++) { const f = this.sim.fenix(); if (f && (f.at == null || f.at > t + 100)) return; await sleep(this.opts.wait / 2); }
   }
 
+  // Tourne le bouton d'altitude du FCU jusqu'à « alt ». Le bouton du Fenix avance de 100 ft ou de 1 000 ft par cran
+  // (sélecteur 100/1000 du FCU) : Max mesure de combien il a bougé et s'adapte, au lieu de supposer 100 ft.
+  // Renvoie true (réglé), 'pas' (en 1 000 ft, impossible de tomber sur une altitude non ronde) ou false.
+  async dial(alt, tries, ground) {
+    for (let i = 0; i < tries && !this.cancel; i++) {
+      const g = this.sim.fenix(); if (!g || (!ground && this.check(g))) return false;
+      const diff = alt - g.fcuAlt;
+      if (Math.abs(diff) < 50) return true;
+      const per = this.perClick || 100;
+      if (per === 1000 && Math.abs(diff) < 1000) return 'pas';
+      const clicks = Math.round(diff / per) || Math.sign(diff);
+      // pas encore mesuré : un seul cran pour voir de combien le bouton avance
+      const n = this.perClick ? Math.max(-CHUNK, Math.min(CHUNK, clicks)) : Math.sign(clicks);
+      const tw = Date.now();
+      this.sim.step('E_FCU_ALTITUDE', n);
+      await this.fresh(tw);
+      const h = this.sim.fenix();
+      const moved = h ? h.fcuAlt - g.fcuAlt : 0;
+      if (moved && Math.sign(moved) === Math.sign(n)) {
+        const r = Math.abs(moved) / Math.abs(n);
+        if (r >= 500) this.perClick = 1000; else if (r >= 50) this.perClick = 100;
+      }
+    }
+    const g = this.sim.fenix(); return !!g && Math.abs(g.fcuAlt - alt) < 50;
+  }
+  // message quand le FCU est en pas de 1 000 ft et que l'altitude n'est pas ronde
+  stepMsg(alt) { return 'Ton FCU tourne de 1 000 pieds par cran : pour régler ' + (alt >= 10000 ? fl(alt) : alt.toLocaleString('fr-FR') + ' pieds') + ', passe le sélecteur sur 100 et redis-moi.'; }
+
   // ok pour agir ? (Fenix A320, en vol, pilote automatique engagé)
   check(f) {
     if (!this.on_) return 'off';
@@ -112,14 +140,9 @@ class AutoFcu extends EventEmitter {
   async setOnGround(alt) {
     alt = Math.round(alt / 100) * 100;
     if (alt < 1000 || alt > MAX_ALT) return false;
-    for (let i = 0; i < 15; i++) {
-      const g = this.sim.fenix(); if (!g) return false;
-      const clicks = Math.round((alt - g.fcuAlt) / 100);
-      if (!clicks) { this.say('Altitude initiale ' + (alt >= 10000 ? fl(alt) : alt.toLocaleString('fr-FR') + ' pieds') + ' réglée au FCU, comme le contrôle l’a demandé.'); return true; }
-      const tw = Date.now();
-      this.sim.step('E_FCU_ALTITUDE', Math.max(-CHUNK, Math.min(CHUNK, clicks)));
-      await this.fresh(tw);
-    }
+    const ok = await this.dial(alt, 20, true);
+    if (ok === true) { this.say('Altitude initiale ' + (alt >= 10000 ? fl(alt) : alt.toLocaleString('fr-FR') + ' pieds') + ' réglée au FCU, comme le contrôle l’a demandé.'); return true; }
+    if (ok === 'pas') { this.say(this.stepMsg(alt), 'red'); return false; }
     this.say('Je n’arrive pas à régler l’altitude initiale au FCU : règle-la toi-même.', 'red');
     return false;
   }
@@ -189,16 +212,9 @@ class AutoFcu extends EventEmitter {
     if (target < MIN_ALT && !(o && o.atcClimb)) { this.say('Le contrôle demande ' + target.toLocaleString('fr-FR') + ' pieds : sous le FL100, c’est à toi. Règle-le au FCU.', 'red'); return { ok: false, reason: 'bas' }; }
     if (target > MAX_ALT) return { ok: false, reason: 'haut' };
     const up = target > f.alt + 200, down = target < f.alt - 200;
-    // 1) altitude du FCU, cran par cran (100 ft), vérifiée à chaque fois
-    for (let i = 0; i < 15 && !this.cancel; i++) {
-      f = this.sim.fenix();
-      if (!f || this.check(f)) break;
-      const clicks = Math.round((target - f.fcuAlt) / 100);
-      if (!clicks) break;
-      const tw = Date.now();
-      this.sim.step('E_FCU_ALTITUDE', Math.max(-CHUNK, Math.min(CHUNK, clicks)));
-      await this.fresh(tw); // relecture du FCU postérieure à l'écriture, sinon on tournerait trop
-    }
+    // 1) altitude du FCU, cran par cran (100 ou 1 000 ft selon le sélecteur), vérifiée à chaque fois
+    const dialed = await this.dial(target, 20);
+    if (dialed === 'pas') { this.say(this.stepMsg(target), 'red'); return { ok: false, reason: 'pas' }; }
     if (this.cancel) return { ok: false, reason: 'annulé' };
     f = this.sim.fenix();
     if (!f || Math.abs(f.fcuAlt - target) > 50) {
@@ -233,16 +249,7 @@ AutoFcu.prototype.runFinal = async function (target, why) {
   const fl0 = (a) => (a >= 10000 ? fl(a) : Math.round(a).toLocaleString('fr-FR') + ' pieds');
   let f = this.sim.fenix();
   const back = Math.round(f.alt / 100) * 100; // altitude où revenir en cas de souci
-  const setFcu = async (alt) => {
-    for (let i = 0; i < 25 && !this.cancel; i++) {
-      const g = this.sim.fenix(); if (!g || this.check(g)) return false;
-      const clicks = Math.round((alt - g.fcuAlt) / 100); if (!clicks) return true;
-      const tw = Date.now();
-      this.sim.step('E_FCU_ALTITUDE', Math.max(-CHUNK, Math.min(CHUNK, clicks)));
-      await this.fresh(tw);
-    }
-    const g = this.sim.fenix(); return !!g && Math.abs(g.fcuAlt - alt) <= 50;
-  };
+  const setFcu = async (alt) => (await this.dial(alt, 25)) === true;
   const giveBack = async (msg) => { await setFcu(back); this.say(msg + ' J’ai remis le FCU sur ' + fl0(back) + ', je te rends la main.', 'red'); return { ok: false, reason: 'final' }; };
   if (!(await setFcu(target))) { if (this.cancel) return { ok: false, reason: 'annulé' }; return giveBack('Je n’arrive pas à régler le FCU pour l’approche.'); }
   if (this.cancel) return { ok: false, reason: 'annulé' };

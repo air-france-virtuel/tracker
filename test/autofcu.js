@@ -1,7 +1,7 @@
 'use strict';
 // Max aux commandes du FCU du Fenix : paliers, descente, autorisations BeyondATC, sécurités
 const assert = require('assert');
-const { AutoFcu, parseAtcAltitude, planDescentTarget } = require('../src/autofcu');
+const { AutoFcu, parseAtcAltitude, parseAtcSpeed, planDescentTarget } = require('../src/autofcu');
 
 // faux Fenix : 100 ft par cran, le bouton tiré (+1) ou poussé (−1) lance la montée / la descente
 function fakeFenix(o) {
@@ -9,11 +9,13 @@ function fakeFenix(o) {
   st.writes = [];
   return {
     st,
-    fenix: () => ({ at: Date.now(), fcuAlt: st.fcuAlt, alt: st.alt, vs: st.vs, ap: st.ap, onGround: st.onGround, managed: !!st.managed, appr: !!st.appr, lat: st.lat, lon: st.lon }),
+    fenix: () => ({ at: Date.now(), spd: st.spd, spdManaged: !!st.spdManaged, mach: !!st.mach, ias: st.ias, fcuAlt: st.fcuAlt, alt: st.alt, vs: st.vs, ap: st.ap, onGround: st.onGround, managed: !!st.managed, appr: !!st.appr, lat: st.lat, lon: st.lon }),
     press(name) { st.writes.push([name, 'press']); if (name === 'S_FCU_APPR' && st.apprOk !== false) st.appr = true; return true; },
     step(name, d) {
       st.writes.push([name, d]);
       if (name === 'E_FCU_ALTITUDE') { st.e += d; if (st.fcuOk) st.fcuAlt = Math.max(100, Math.min(49000, st.fcuAlt + d * (st.per || 100))); }
+      if (name === 'E_FCU_SPEED') { if (st.spdOk !== false) st.spd = (st.spdManaged && st.spdHidden ? st.ias : st.spd) + (st.spdManaged && st.spdHidden ? 0 : d); st.spdHidden = false; }
+      if (name === 'S_FCU_SPEED' && st.spdOk !== false) st.spdManaged = d < 0;
       if (name === 'S_FCU_ALTITUDE') { st.s += d; if (st.react) st.vs = st.fcuAlt > st.alt ? 1500 : -2000; if (d < 0 && st.mcdu) st.managed = true; }
       return true;
     }
@@ -115,5 +117,41 @@ const make = (o) => { const sim = fakeFenix(o); const a = new AutoFcu(sim, { wai
   // sous le FL100 : descente gérée seulement
   t = make({ alt: 10000, fcuAlt: 10000, mcdu: true }); await t.a.atcDescent(5000);
   assert.strictEqual(t.sim.st.fcuAlt, 5000); assert.ok(!t.sim.st.writes.some((w) => w[0] === 'S_FCU_ALTITUDE' && w[1] > 0), 'jamais tiré sous le FL100');
-  console.log('MAX AU FCU DU FENIX : TOUS LES TESTS PASSENT');
+    // VITESSE donnée par BeyondATC
+  assert.deepStrictEqual(parseAtcSpeed('[Instruction] LFV 2211, descend FL235, increase speed 280 kts.'), { kind: 'speed', kt: 280, text: 'LFV 2211, descend FL235, increase speed 280 kts.' });
+  assert.strictEqual(parseAtcSpeed('[Instruction] LFV 2211, reduce speed to 220 knots.').kt, 220);
+  assert.strictEqual(parseAtcSpeed('[Instruction] LFV 2211, maintain 250 knots or greater.').kt, 250);
+  assert.strictEqual(parseAtcSpeed('[Instruction] LFV 2211, resume normal speed.').kind, 'resume');
+  assert.strictEqual(parseAtcSpeed('[Instruction] LFV 2211, no ATC speed restrictions.').kind, 'resume');
+  assert.strictEqual(parseAtcSpeed('[Instruction] Increase speed 280, LFV 2211.'), null, 'collationnement');
+  assert.strictEqual(parseAtcSpeed('[Instruction] LFV 2211, climb FL370.'), null);
+  assert.strictEqual(parseAtcSpeed('[Instruction] LFV 2211, maintain 6000 feet.'), null);
+  assert.strictEqual(parseAtcSpeed('[Instruction] LFV 2211, reduce speed 999.'), null, 'vitesse absurde');
+  // vitesse gérée (tirets) → premier cran (vitesse actuelle 300), réglage à 280, bouton tiré
+  t = make({ spd: 250, spdManaged: true, spdHidden: true, ias: 300 });
+  r = await t.a.onAtcSpeed({ kind: 'speed', kt: 280 });
+  assert.ok(r.ok, JSON.stringify(r)); assert.strictEqual(t.sim.st.spd, 280); assert.strictEqual(t.sim.st.spdManaged, false);
+  assert.deepStrictEqual(t.sim.st.writes.filter((w) => w[0] === 'S_FCU_SPEED'), [['S_FCU_SPEED', 1]], 'bouton tiré une fois');
+  assert.ok(t.sim.st.writes.filter((w) => w[0] === 'E_FCU_SPEED').every((w) => Math.abs(w[1]) <= 20), 'au plus 20 crans par écriture');
+  assert.ok(t.said.some((m) => /Vitesse 280 nœuds réglée/.test(m)), t.said.join(' | '));
+  // déjà en vitesse sélectée : il tourne seulement, sans tirer
+  t = make({ spd: 250, spdManaged: false, ias: 250 });
+  r = await t.a.onAtcSpeed({ kind: 'speed', kt: 220 });
+  assert.ok(r.ok); assert.strictEqual(t.sim.st.spd, 220); assert.ok(!t.sim.st.writes.some((w) => w[0] === 'S_FCU_SPEED'), 'pas tiré');
+  // même consigne répétée : ignorée
+  assert.strictEqual(t.a.onAtcSpeed({ kind: 'speed', kt: 220 }), null);
+  // vitesse libérée : bouton poussé
+  r = await t.a.onAtcSpeed({ kind: 'resume' });
+  assert.ok(r.ok); assert.strictEqual(t.sim.st.spdManaged, true); assert.deepStrictEqual(t.sim.st.writes.slice(-1)[0], ['S_FCU_SPEED', -1]);
+  // en Mach, pilote auto coupé, au sol, FCU illisible : il ne touche à rien (ou rend la main)
+  t = make({ spd: 0.78, mach: true, ias: 270 }); r = await t.a.onAtcSpeed({ kind: 'speed', kt: 280 });
+  assert.ok(!r.ok && !t.sim.st.writes.length && /Mach/.test(t.said[0]));
+  t = make({ spd: 250, ap: false, ias: 250 }); r = await t.a.onAtcSpeed({ kind: 'speed', kt: 280 }); assert.ok(!r.ok && !t.sim.st.writes.length);
+  t = make({ spd: 150, onGround: true, ias: 0 }); r = await t.a.onAtcSpeed({ kind: 'speed', kt: 180 }); assert.ok(!r.ok && !t.sim.st.writes.length);
+  t = make({ spd: 250, ias: 250, spdOk: false }); r = await t.a.onAtcSpeed({ kind: 'speed', kt: 280 });
+  assert.ok(!r.ok && /règle-la toi-même/.test(t.said.slice(-1)[0]), 'FCU qui ne bouge pas : il rend la main');
+  // désactivé dans les réglages : rien
+  t = make({ spd: 250, ias: 250 }); t.a.setEnabled(false); assert.strictEqual(t.a.onAtcSpeed({ kind: 'speed', kt: 280 }), null);
+
+console.log('MAX AU FCU DU FENIX : TOUS LES TESTS PASSENT');
 })().catch((e) => { console.error(e); process.exit(1); });

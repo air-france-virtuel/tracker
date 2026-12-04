@@ -7,8 +7,10 @@
 // - sous le FL100, il ne continue la descente qu'en mode géré (le Fenix suit alors les contraintes de la STAR et de
 //   l'approche entrées au MCDU), jusqu'à l'altitude du point d'approche finale (FAF) ; sinon il rend la main
 // - à l'approche, il demande au pilote s'il doit armer APPR ; il rend la main au moindre doute (pilote automatique coupé…)
+// - vitesse : quand BeyondATC donne une vitesse (« increase speed 280 kts »), il la règle au FCU et tire le bouton SPD ;
+//   quand le contrôle libère la vitesse (« resume normal speed »), il pousse le bouton (vitesse gérée). Jamais en Mach.
 // Fenix : les boutons sont des compteurs (L:E_FCU_ALTITUDE +1 = un cran vers le haut, L:S_FCU_ALTITUDE +1 = tirer,
-// −1 = pousser), l'altitude affichée se lit dans L:N_FCU_ALTITUDE.
+// −1 = pousser), l'altitude affichée se lit dans L:N_FCU_ALTITUDE. Même chose pour la vitesse (E_/S_/N_FCU_SPEED, 1 kt par cran).
 
 const { EventEmitter } = require('events');
 
@@ -40,6 +42,22 @@ function parseAtcAltitude(line) {
   const alt = last[2] ? +last[2] * 100 : +last[3].replace(/,/g, '');
   if (!Number.isFinite(alt) || alt < 1000 || alt > 60000) return null;
   return { kind: /climb/i.test(last[1]) ? 'climb' : 'descend', alt, text: txt };
+}
+
+// Vitesse donnée par le contrôle dans une ligne du journal BeyondATC (phrase du contrôleur seulement).
+// « LFV 2211, descend FL235, increase speed 280 kts. » → { kind: 'speed', kt: 280 } ; « …, resume normal speed. » → { kind: 'resume' }
+function parseAtcSpeed(line) {
+  const m = /^\[Instruction\]\s*(.+)$/.exec(String(line || '').trim());
+  if (!m) return null;
+  const txt = m[1];
+  // collationnement du pilote (« Increase speed 280, LFV 2211. ») : ignoré
+  if (/^(increase|reduce|maintain|resume|speed|no speed|climb|descend)\b/i.test(txt)) return null;
+  if (/\b(resume\s+(normal|own|published)\s+speed|no\s+(atc\s+)?speed\s+restrictions?|cancel\s+speed\s+restrictions?|speed\s+(at\s+)?(your\s+)?discretion)\b/i.test(txt)) return { kind: 'resume', text: txt };
+  const r = /\b(?:(?:increase|reduce)\s+speed\s+(?:to\s+)?(\d{3})(?!\d)|(?:maintain|speed)\s+(\d{3})\s*(?:kts|knots|kt)\b)/i.exec(txt);
+  if (!r) return null;
+  const kt = +(r[1] || r[2]);
+  if (!(kt >= 140 && kt <= 350)) return null;
+  return { kind: 'speed', kt, text: txt };
 }
 
 // Altitude de descente sans contrôle : celle du plan SimBrief au premier point après le TOD, jamais sous le FL100
@@ -190,6 +208,67 @@ class AutoFcu extends EventEmitter {
     return false;
   }
 
+  // Vitesse donnée ou libérée par le contrôle : une consigne à la fois, sans gêner l'altitude
+  onAtcSpeed(c) {
+    if (!this.on_ || !c) return null;
+    const key = c.kind + (c.kt || '');
+    if (this.lastSpd && this.lastSpd.key === key && Date.now() - this.lastSpd.at < 120000) return null; // même consigne répétée
+    this.lastSpd = { key, at: Date.now() };
+    const prev = this.spdBusy;
+    const run = (async () => {
+      if (prev) { try { await prev; } catch (e) { /* rien */ } }
+      return c.kind === 'resume' ? this.resumeSpeed() : this.setSpeed(c.kt);
+    })();
+    this.spdBusy = run;
+    run.finally(() => { if (this.spdBusy === run) this.spdBusy = null; });
+    return run;
+  }
+  spdFail(kt) { this.say('Je n’arrive pas à régler la vitesse du FCU' + (kt ? ' sur ' + kt + ' nœuds' : '') + ' : règle-la toi-même.', 'red'); return { ok: false, reason: 'vitesse' }; }
+  // FCU relu après une action (le Fenix est relu une fois par seconde : on attend une lecture plus récente que l'action)
+  async waitFcu() {
+    const t = Date.now();
+    await sleep(this.opts.wait);
+    for (let i = 0; i < 8; i++) { const f = this.sim.fenix(); if (f && (f.at == null || f.at > t + 100)) return f; await sleep(this.opts.wait / 2); }
+    return this.sim.fenix();
+  }
+  // Tourne le bouton SPD jusqu'à « kt » (1 kt par cran), puis le tire (vitesse sélectée), vérifié sur le FCU
+  async setSpeed(kt) {
+    let f = this.sim.fenix();
+    const no = this.check(f);
+    if (no) { if (no !== 'off') this.say(no); return { ok: false, reason: no }; }
+    if (f.mach) { this.say('Le contrôle demande ' + kt + ' nœuds, mais le FCU est en Mach : règle la vitesse toi-même.', 'red'); return { ok: false, reason: 'mach' }; }
+    // vitesse gérée (tirets) : un premier cran fait apparaître la vitesse sur le FCU
+    if (f.spdManaged || !(f.spd >= 100)) { this.sim.step('E_FCU_SPEED', kt >= (f.ias || 0) ? 1 : -1); f = await this.waitFcu(); }
+    for (let i = 0; i < 20; i++) {
+      if (!f || this.check(f) || !(f.spd >= 100)) return this.spdFail(kt);
+      const diff = kt - Math.round(f.spd);
+      if (!diff) break;
+      this.sim.step('E_FCU_SPEED', Math.max(-CHUNK, Math.min(CHUNK, diff)));
+      f = await this.waitFcu();
+    }
+    if (!f || Math.round(f.spd) !== kt) return this.spdFail(kt);
+    // bouton tiré : la vitesse affichée devient la vitesse à tenir
+    for (let i = 0; i < 2 && f && f.spdManaged; i++) {
+      this.sim.step('S_FCU_SPEED', 1);
+      for (let k = 0; k < 6; k++) { f = await this.waitFcu(); if (f && !f.spdManaged) break; }
+    }
+    if (!f || f.spdManaged) return this.spdFail(kt);
+    this.say('Vitesse ' + kt + ' nœuds réglée au FCU, comme le contrôle l’a demandé.');
+    return { ok: true };
+  }
+  // Le contrôle libère la vitesse : bouton SPD poussé (vitesse gérée)
+  async resumeSpeed() {
+    let f = this.sim.fenix();
+    const no = this.check(f);
+    if (no) { if (no !== 'off') this.say(no); return { ok: false, reason: no }; }
+    if (f.spdManaged) return { ok: true, already: true };
+    this.sim.step('S_FCU_SPEED', -1);
+    for (let k = 0; k < 6; k++) { f = await this.waitFcu(); if (f && f.spdManaged) break; }
+    if (!f || !f.spdManaged) { this.say('Le contrôle libère la vitesse, mais je n’arrive pas à repasser en vitesse gérée : pousse le bouton SPD.', 'red'); return { ok: false, reason: 'vitesse' }; }
+    this.say('Le contrôle libère la vitesse : je repasse en vitesse gérée.');
+    return { ok: true };
+  }
+
   go(target, why, o) {
     target = Math.round(target / 100) * 100;
     const prev = this.busy;
@@ -271,4 +350,4 @@ function distNm(aLat, aLon, bLat, bLon) {
   return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-module.exports = { AutoFcu, parseAtcAltitude, planDescentTarget, MIN_ALT };
+module.exports = { AutoFcu, parseAtcAltitude, parseAtcSpeed, planDescentTarget, MIN_ALT };

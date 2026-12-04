@@ -62,8 +62,13 @@ function generate(opts) {
     .map(([icao, a]) => ({ icao, a, d: lat.km(dep, a) }))
     .filter((x) => x.d >= lo && x.d < hi && x.d <= spec.maxKm && (type !== 'B77W' || WIDE.has(x.icao)));
   // tirage sans remise ; les grandes villes un peu plus souvent que les autres
-  const r = rng([from, type, cat, opts.seed || 0].join('|'));
-  const pool = cands.map((x) => ({ x, w: r() * (/^(LF|EG|ED|LE|LI|KJ|KL|RJ|OM)/.test(x.icao) ? 1.25 : 1) })).sort((p, q) => q.w - p.w).map((p) => p.x);
+  // le jour entre dans le tirage : d'un jour à l'autre, on ne retombe pas sur les mêmes vols
+  const today = new Date(opts.now || Date.now()).toISOString().slice(0, 10);
+  const r = rng([from, type, cat, opts.seed || 0, today].join('|'));
+  // lignes volées ces derniers jours (aller ou retour) : proposées en dernier
+  const recent = new Set(opts.recent || []);
+  const flown = (icao) => recent.has(from + '-' + icao) || recent.has(icao + '-' + from);
+  const pool = cands.map((x) => ({ x, w: r() * (/^(LF|EG|ED|LE|LI|KJ|KL|RJ|OM)/.test(x.icao) ? 1.25 : 1) - (flown(x.icao) ? 10 : 0) })).sort((p, q) => q.w - p.w).map((p) => p.x);
   const slot = nextSlot(opts.now || Date.now());
   const used = new Set();
   const flights = [];
@@ -96,7 +101,11 @@ function day(opts) {
   const legs = Math.max(2, Math.min(cat === 'court' ? 6 : 2, Math.round((+opts.legs || imposed) / 2) * 2));
   // plusieurs allers-retours courts dans la journée : on préfère les destinations proches
   const near = cat === 'court' && legs >= 4 ? base.flights.filter((f) => f.distKm <= (legs >= 6 ? 900 : 1200)) : [];
-  const cands = near.concat(base.flights.filter((f) => !near.includes(f)));
+  // destinations volées ces 3 derniers jours : seulement s'il n'y a rien d'autre
+  const recent = new Set(opts.recent || []);
+  const flown = (f) => recent.has(base.from + '-' + f.to) || recent.has(f.to + '-' + base.from);
+  const all = near.concat(base.flights.filter((f) => !near.includes(f)));
+  const cands = all.filter((f) => !flown(f)).concat(all.filter(flown));
   const airports = opts.airports || lat.BUNDLED.airports;
   const A0 = airports[base.from];
   const DUTY = 13 * 3600000;

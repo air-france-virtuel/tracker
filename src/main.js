@@ -153,6 +153,15 @@ function allReports() {
       .filter(Boolean);
   } catch (e) { return []; }
 }
+// Lignes volées ces 3 derniers jours (d'après le nom des rapports : 2026-12-03-14-20-05_GCTS-LEPA.json),
+// pour que le Planning du jour ne repropose pas la même rotation le lendemain
+function recentRoutes(days) {
+  const since = Date.now() - (days || 3) * 86400000;
+  try {
+    return fs.readdirSync(reportsDir()).map((f) => /^(\d{4})-(\d\d)-(\d\d)-(\d\d)-(\d\d)-(\d\d)_([A-Z0-9]{3,4})-([A-Z0-9]{3,4})\.json$/.exec(f))
+      .filter((m) => m && Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) >= since).map((m) => m[7] + '-' + m[8]);
+  } catch (e) { return []; }
+}
 let careerData = null;
 const missionsList = () => (careerData && careerData.get('missions.json').data) || [];
 const careerState = (now) => career.compute(allReports(), store.career, missionsList(), now || Date.now());
@@ -759,8 +768,8 @@ app.whenReady().then(() => {
   ipcMain.handle('stats:get', async () => { chatProfile(); flushLog(); return chat.companyStats(); });
 
   // générateur de vols du Planning du jour
-  ipcMain.handle('gen:flights', async (_e, o) => { const p = await program(false); return generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports })); });
-  ipcMain.handle('gen:day', async (_e, o) => { const p = await program(false); return generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports })); });
+  ipcMain.handle('gen:flights', async (_e, o) => { const p = await program(false); return generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3) })); });
+  ipcMain.handle('gen:day', async (_e, o) => { const p = await program(false); return generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3) })); });
   // date locale du PC (AAAA-MM-JJ)
   const localDate = (t) => { const d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   ipcMain.handle('scenes:status', () => {

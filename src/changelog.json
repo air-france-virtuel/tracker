@@ -111,7 +111,8 @@
       "Ton hub : le tracker te donne tout seul un hub, le même qu’Air France : Paris-Charles de Gaulle (LFPG). Il s’affiche dans le Planning du jour et dans ta Carrière, avec le nombre de vols faits depuis ou vers ton hub",
       "Rotations du hub : quand l’avion est à ton hub, « Ma journée » te propose des allers-retours qui partent du hub et y reviennent",
       "Retour au hub : si l’avion est loin de ton hub, le Planning du jour te propose d’abord le vol de retour, avec l’étiquette « 🏠 Retour au hub ». « Ma journée » commence par ce vol, puis enchaîne les rotations depuis le hub s’il reste du temps. À l’arrivée loin du hub, Max te propose ce vol de retour en premier",
-      "4 nouveaux succès « Hub » : « Retour à la maison », « Rotation du hub » (partir du hub et y revenir le même jour), « Enfant du hub » (25 vols) et « Pilier du hub » (100 vols)"
+      "4 nouveaux succès « Hub » : « Retour à la maison », « Rotation du hub » (partir du hub et y revenir le même jour), « Enfant du hub » (25 vols) et « Pilier du hub » (100 vols)",
+      "Discord de la compagnie : au décollage, ton vol apparaît dans #vols-en-cours (indicatif, départ → arrivée, avion, pilote). À la fin du vol, ton rapport est posté dans #rapports-de-vol (temps de bloc et de vol, atterrissage, ponctualité). Réglages › « Annoncer mes vols sur le Discord de la compagnie » pour ne pas les poster. Les vols de démo ne sont jamais postés"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

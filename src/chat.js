@@ -230,11 +230,21 @@ class Chat extends EventEmitter {
         flight_number: clean(rep.flightNumber || rep.callsign, 10).toUpperCase(), dep: icao(rep.from), arr: icao(rep.to),
         aircraft_type: clean(rep.planAircraft || rep.aircraft, 12).toUpperCase(),
         block_min: int(rep.blockMinutes, 0, 1440), flight_min: int(rep.flightMinutes, 0, 1440), landing_rate: int(rep.landingRate, -3000, 3000),
-        on_time: p ? !!p.onTime : null, delay_min: p ? int(p.arrDelay, -720, 1440) : null, flown_at: rep.date || new Date().toISOString()
+        on_time: p ? !!p.onTime : null, delay_min: p ? int(p.arrDelay, -720, 1440) : null, flown_at: rep.date || new Date().toISOString(),
+        discord: rep.discord !== false // rapport posté sur le Discord de la compagnie (#rapports-de-vol)
       };
       const r = await this.sb.from('company_flight_log').insert(row);
       if (r.error) throw r.error;
       return { ok: true };
+    } catch (e) { return { ok: false, error: friendlyFleet(e) }; }
+  }
+  // Discord de la compagnie : message de décollage dans #vols-en-cours (l'adresse du webhook reste sur le serveur)
+  async discordTakeoff(o) {
+    try {
+      await this.session();
+      const r = await this.sb.rpc('discord_takeoff', { p_callsign: clean(o.callsign, 10), p_dep: clean(o.dep, 4), p_arr: clean(o.arr, 4), p_aircraft: clean(o.aircraft, 12), p_reg: clean(o.reg, 10) });
+      if (r.error) throw r.error;
+      return { ok: !!r.data };
     } catch (e) { return { ok: false, error: friendlyFleet(e) }; }
   }
   // ---------- livrées partagées par la direction (stockage « livrees » + table shared_liveries) ----------

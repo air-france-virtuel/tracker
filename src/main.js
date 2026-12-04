@@ -118,7 +118,7 @@ function copiloteTick() {
 const dataDir = () => app.getPath('userData');
 const storeFile = () => path.join(dataDir(), 'donnees.json');
 const defaults = {
-  settings: { pilot: '', simbrief: '', announcements: true, volume: 0.8, hard1: 600, hard2: 900, maxVoice: true, maxVolume: 0.9, closeToTray: true, discord: true, chat: true, liveShare: true, maxOverlay: true, maxPos: null, community: '', uaDir: '' },
+  settings: { pilot: '', simbrief: '', announcements: true, volume: 0.8, hard1: 600, hard2: 900, maxVoice: true, maxVolume: 0.9, closeToTray: true, discord: true, discordFlights: true, chat: true, liveShare: true, maxOverlay: true, maxPos: null, community: '', uaDir: '' },
   fleet: [],
   sounds: {},
   feedback: [],
@@ -277,6 +277,7 @@ function handleTelemetry(t) {
     }
     send('flight:event', e);
     if (e.type === 'phase' && e.phase === PHASES.length - 1) finishFlight();
+    if (e.type === 'phase' && e.phase === 2) discordTakeoff(); // décollage : message sur le Discord de la compagnie
   }
   if (flight.mode !== 'demo' && sim.fenix()) {
     const d = flight.plan && flight.plan.destination;
@@ -301,6 +302,16 @@ function handleTelemetry(t) {
 const resumeFile = () => path.join(dataDir(), 'vol-en-cours.json');
 const RESUME_MAX_MS = 12 * 3600000;
 let lastResumeSave = 0;
+// Discord de la compagnie : « X vient de décoller » dans #vols-en-cours (le serveur Supabase poste le message)
+function discordTakeoff() {
+  if (!flight || flight.demo || flight.mode === 'demo' || flight.discordSent) return;
+  const chat = chatRef;
+  if (store.settings.discordFlights === false || store.settings.chat === false || !chat) return;
+  flight.discordSent = true;
+  const p = flight.plan || {};
+  chat.discordTakeoff({ callsign: p.callsign || p.flightNumber || '', dep: (p.origin || {}).icao || '', arr: (p.destination || {}).icao || '',
+    aircraft: p.aircraft || '', reg: flight.aircraft || p.registration || '' }).catch(() => {});
+}
 function saveFlightState(force) {
   if (!flight || flight.finished || flight.demo || flight.mode === 'demo') return;
   const now = Date.now();
@@ -457,6 +468,7 @@ function setupUpdater() {
 let tray = null;
 let quitting = false;
 let chatUpdate = () => {};
+let chatRef = null; // chat Supabase, pour les messages Discord de la compagnie
 let live = null; // pilotes en vol (positions partagées entre pilotes de la compagnie)
 let trayState = { flying: false, callsign: '', route: '', phase: '', remaining: '', alt: '', aircraft: '', startedAt: 0, grade: '', plan: false, compact: false };
 app.on('before-quit', () => { quitting = true; });
@@ -608,6 +620,7 @@ app.whenReady().then(() => {
   // ---------- chat des pilotes (Supabase) ----------
   const { Chat } = require('./chat');
   const chat = new Chat(dataDir());
+  chatRef = chat;
   const chatProfile = () => {
     let grade = ''; try { grade = careerState().gradeName || ''; } catch (e) { /* rien */ }
     chat.setProfile({ pseudo: store.settings.pilot || '', grade, flight: trayState.flying ? [trayState.callsign, trayState.route].filter(Boolean).join(' · ') : '' });
@@ -772,7 +785,7 @@ app.whenReady().then(() => {
   }
   onFlightDone = (rep) => {
     const keep = ['date', 'flightNumber', 'callsign', 'from', 'to', 'aircraft', 'planAircraft', 'blockMinutes', 'flightMinutes', 'landingRate', 'ponctualite'];
-    store.flightLogQueue = (store.flightLogQueue || []).concat([Object.fromEntries(keep.map((k) => [k, rep[k]]))]).slice(-30);
+    store.flightLogQueue = (store.flightLogQueue || []).concat([Object.assign(Object.fromEntries(keep.map((k) => [k, rep[k]])), { discord: store.settings.discordFlights !== false })]).slice(-30);
     saveStore();
     setTimeout(flushLog, 3000);
   };

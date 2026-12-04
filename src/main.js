@@ -679,28 +679,30 @@ app.whenReady().then(() => {
   ipcMain.handle('compact:pin', (_e, on) => { if (compact && !compact.isDestroyed()) compact.setAlwaysOnTop(!!on); return !!on; });
   ipcMain.on('compact:push', (_e, d) => { if (compact && !compact.isDestroyed()) compact.webContents.send('compact:data', d); });
 
-  // ---------- Max par-dessus le simulateur (petite fenêtre toujours au premier plan) ----------
+  // ---------- Max par-dessus le simulateur : le copilote dessiné, sans fenêtre (fond transparent, clics qui traversent) ----------
   let maxWin = null;
+  const MAXW = 460, MAXH = 560; // taille du copilote et de ses bulles
   ipcMain.handle('max:open', () => {
     if (maxWin && !maxWin.isDestroyed()) { maxWin.showInactive(); return true; }
     const { screen } = require('electron');
     const wa = screen.getPrimaryDisplay().workArea;
     const p = store.settings.maxPos || {};
-    const w = 380, h = 470;
-    const inside = p.x != null && screen.getAllDisplays().some((d) => p.x >= d.bounds.x - 50 && p.x < d.bounds.x + d.bounds.width - 50 && p.y >= d.bounds.y - 10 && p.y < d.bounds.y + d.bounds.height - 50);
+    const w = MAXW, h = MAXH;
+    const inside = p.v === 2 && p.x != null && screen.getAllDisplays().some((d) => p.x >= d.bounds.x - 50 && p.x < d.bounds.x + d.bounds.width - 50 && p.y >= d.bounds.y - 10 && p.y < d.bounds.y + d.bounds.height - 50);
     maxWin = new BrowserWindow({
-      width: w, height: h, x: inside ? p.x : wa.x + wa.width - w - 16, y: inside ? p.y : wa.y + 80,
-      frame: false, transparent: true, resizable: true, minWidth: 300, minHeight: 120, skipTaskbar: false, focusable: true,
+      width: w, height: h, x: inside ? p.x : wa.x + wa.width - w - 8, y: inside ? p.y : wa.y + wa.height - h - 8,
+      frame: false, transparent: true, resizable: false, skipTaskbar: false, focusable: true,
       alwaysOnTop: true, show: false, hasShadow: false, title: 'Max – copilote', icon: path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
     });
     maxWin.setAlwaysOnTop(true, 'screen-saver'); // au-dessus du simulateur (plein écran fenêtré)
     maxWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    maxWin.setIgnoreMouseEvents(true, { forward: true }); // les clics passent au simulateur, sauf sur le copilote et ses bulles
     maxWin.loadFile(path.join(__dirname, '..', 'renderer', 'max.html'));
     maxWin.once('ready-to-show', () => maxWin && maxWin.showInactive()); // ne vole pas le focus au simulateur
     maxWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    const savePos = () => { if (maxWin && !maxWin.isDestroyed()) { const b = maxWin.getBounds(); store.settings.maxPos = { x: b.x, y: b.y }; saveStore(); } };
-    maxWin.on('moved', savePos);
+    maxWin.savePos = () => { if (maxWin && !maxWin.isDestroyed() && !maxWin.taxiPrev) { const b = maxWin.getBounds(); store.settings.maxPos = { v: 2, x: b.x, y: b.y }; saveStore(); } };
+    maxWin.on('moved', maxWin.savePos);
     maxWin.on('closed', () => { maxWin = null; send('max:state', false); });
     send('max:state', true);
     return true;
@@ -710,23 +712,31 @@ app.whenReady().then(() => {
   ipcMain.on('max:action', (_e, a) => {
     if (!a || typeof a.type !== 'string') return;
     if (a.type === 'close') { if (maxWin && !maxWin.isDestroyed()) maxWin.close(); return; }
-    // carte de roulage dans la fenêtre de Max : la fenêtre grandit le temps du roulage, puis reprend sa taille
+    // souris sur le copilote, ses bulles ou la carte : la fenêtre prend les clics ; ailleurs, ils passent au simulateur
+    if (a.type === 'mouse' && maxWin && !maxWin.isDestroyed()) { maxWin.setIgnoreMouseEvents(!a.on, { forward: true }); return; }
+    // le pilote déplace le copilote en le faisant glisser
+    if (a.type === 'moveBy' && maxWin && !maxWin.isDestroyed()) {
+      const b = maxWin.getBounds(); const dx = Math.round(+a.dx || 0), dy = Math.round(+a.dy || 0);
+      if (Math.abs(dx) < 4000 && Math.abs(dy) < 4000) maxWin.setPosition(b.x + dx, b.y + dy);
+      if (a.end) maxWin.savePos();
+      return;
+    }
+    // carte de roulage à côté du copilote : la fenêtre grandit le temps du roulage (vers le haut et la gauche), puis reprend sa taille
     if (a.type === 'taxiSize' && maxWin && !maxWin.isDestroyed()) {
       const { screen } = require('electron');
       const b = maxWin.getBounds();
       if (a.on) {
         if (!maxWin.taxiPrev) maxWin.taxiPrev = b;
-        const wa = screen.getDisplayMatching(b).workArea;
-        const w = Math.min(wa.width - 20, a.big ? 640 : 400), h = Math.min(wa.height - 20, a.big ? 900 : 760);
-        const x = Math.min(Math.max(wa.x, b.x + b.width - w), wa.x + wa.width - w), y = Math.min(Math.max(wa.y, b.y), wa.y + wa.height - h);
+        const p = maxWin.taxiPrev, wa = screen.getDisplayMatching(b).workArea;
+        const w = Math.min(wa.width - 20, a.big ? 1040 : 820), h = Math.min(wa.height - 20, a.big ? 760 : MAXH);
+        const x = Math.min(Math.max(wa.x, p.x + p.width - w), wa.x + wa.width - w), y = Math.min(Math.max(wa.y, p.y + p.height - h), wa.y + wa.height - h);
         maxWin.setBounds({ x, y, width: w, height: h });
       } else if (maxWin.taxiPrev) {
         const p = maxWin.taxiPrev; maxWin.taxiPrev = null;
-        const n = maxWin.getBounds(); maxWin.setBounds({ x: n.x + n.width - p.width, y: n.y, width: p.width, height: p.height });
+        maxWin.setBounds(p);
       }
       return;
     }
-    if (a.type === 'mini' && maxWin && !maxWin.isDestroyed()) { const b = maxWin.getBounds(); maxWin.setBounds({ x: b.x, y: b.y, width: b.width, height: a.on ? 132 : 470 }); }
     send('max:action', a); // la check-list et la voix sont gérées par le tracker principal
   });
 

@@ -117,7 +117,9 @@
       "Discord de la compagnie : le Planning du jour (vols du programme prévus aujourd’hui) est affiché dans #planning-du-jour et se met à jour tout seul, avec ✅ et le nom du pilote pour chaque vol déjà fait",
       "Discord de la compagnie : #flotte-et-hangar annonce tout seul les avions pris par les pilotes, les maintenances, les atterrissages durs, les grandes visites, les fins de maintenance et les décisions de la direction, avec un « État de la flotte » toujours à jour",
       "Copilote Max : toutes ses annonces sont en anglais, comme dans un vrai cockpit (« Positive climb », « Flight level one hundred », « One thousand, stabilized », « Minimum », « Seventy knots », « Flaps one », « Gear down », « Ground spoilers armed », « Seat belts on », « Beacon on », « Strobes on », « TCAS TA/RA », « QNH set », « Squawk 4521 set »…), prononcées à l’anglaise par la voix de Max. Ses explications et ses réponses restent en français",
-      "Max au FCU du Fenix : quand BeyondATC te donne une vitesse (« increase speed 280 kts », « reduce speed 220 »), Max la règle au FCU et tire le bouton SPD ; quand le contrôle libère la vitesse (« resume normal speed »), il repasse en vitesse gérée. Seulement avec le pilote automatique engagé, jamais en Mach (option « Max fait les paliers… » dans les Réglages)"
+      "Max au FCU du Fenix : quand BeyondATC te donne une vitesse (« increase speed 280 kts », « reduce speed 220 »), Max la règle au FCU et tire le bouton SPD ; quand le contrôle libère la vitesse (« resume normal speed »), il repasse en vitesse gérée. Seulement avec le pilote automatique engagé, jamais en Mach (option « Max fait les paliers… » dans les Réglages)",
+      "Nouveau copilote par-dessus le simulateur : Max devient un petit bonhomme dessiné, en bas à droite de l’écran, sans fenêtre autour. Il parle avec sa voix dans des bulles façon BD (le texte s’écrit au rythme de la voix), ses lèvres suivent ce qu’il dit et se ferment dès qu’il se tait, il tend le bras quand il agit sur l’avion (FCU, feux, ceintures…) et coche l’action quand c’est fait. Les clics passent au simulateur partout ailleurs. Fais-le glisser pour le déplacer ; micro, voix coupée et fermeture à côté de lui",
+      "Copilote : quand BeyondATC te donne le roulage, la carte de roulage s’ouvre à côté de lui, avec ton chemin et ton avion qui avance"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",
@@ -132,7 +134,8 @@
       "Mentions du vol de démonstration dans les pages pilotes, et vols de démonstration dans « Mes vols » (visibles seulement par la direction)",
       "Annonces « Cent nœuds », « Train rentré » et « Altitude de transition, calage standard » de Max",
       "Ancienne voix de Max (voix grave Kokoro), remplacée par « Pierre 25 ans »",
-      "Annonce « Minimum » de Max en approche (l’avion l’annonce déjà lui-même)"
+      "Annonce « Minimum » de Max en approche (l’avion l’annonce déjà lui-même)",
+      "Ancienne fenêtre de Max par-dessus le simulateur (remplacée par le copilote dessiné) : la zone de question écrite, les boutons de questions rapides, l’historique, la ligne « avant le TOD » et le bouton Réduire. Pour poser une question, utilise le micro à côté du copilote, ou le panneau de Max dans le tracker"
     ],
     "fixed": [
       "Altitude : le tracker affiche maintenant la même altitude que l’écran de vol de l’avion (niveau de vol standard au-dessus de 18 000 ft, altitude au calage du pilote en dessous). Avant, il montrait l’altitude géométrique, qui pouvait différer de plus de 1 000 ft (ex. FL298 au lieu de FL310)",

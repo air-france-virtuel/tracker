@@ -59,7 +59,7 @@ async function runQueue() {
 }
 function maxSays(text) {
   $('maxSay').textContent = text;
-  S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text }]).slice(-4);
+  S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text, at: Date.now() }]).slice(-4);
   maxSpeak(text);
   pushMax();
 }
@@ -71,7 +71,9 @@ function pushMax() {
   afv.maxPush({
     route: S.flight ? ((pl && pl.callsign) || 'Vol libre') + (pl ? ' · ' + pl.origin.icao + ' → ' + pl.destination.icao : '') : '',
     phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '',
-    msg: $('maxSay').textContent, hist: (S.maxHist || []).slice(0, -1).reverse(), muted: !!S.maxMuted,
+    msg: $('maxSay').textContent, msgAt: S.maxHist && S.maxHist.length ? S.maxHist[S.maxHist.length - 1].at : 0, hist: (S.maxHist || []).slice(0, -1).reverse(), muted: !!S.maxMuted,
+    voice: !S.maxMuted && !!(S.store && S.store.settings.maxVoice) && !!(S.voice && S.voice.installed), // Max va parler : le copilote attend sa voix pour écrire
+    speech: S.maxSpeech || null, // voix en cours : texte et volume toutes les 40 ms, pour les lèvres du copilote
     prompt: S.maxPrompt ? { text: S.maxPrompt.text, yes: S.maxPrompt.yes, no: S.maxPrompt.no } : null,
     tod: todLine(),
     taxi: taxiForMax()
@@ -123,7 +125,7 @@ async function askMax(q) {
   if (/(ferme|clsd|closed|notam|travaux)/.test(AskMax.norm(q)) && S.plan) { try { await loadClosed(S.plan); } catch (e) { /* rien */ } }
   if (S.plan && /(qnh|calage|altimetre|pression|meteo|metar|vent|temperature|pluie|nuage|orage|temps qu|ciel|piste)/.test(AskMax.norm(q))) { try { await Promise.race([refreshBriefWx(S.plan, false), new Promise((r2) => setTimeout(r2, 6000))]); } catch (e) { /* météo du dossier */ } }
   const r = AskMax.answer(q, { vol, abAdvice: S.abAdvice, atcSid: atcSid(), depAdv: depAdvice(), arrAdv: arrAdvice(), arrChoice: arrChoice(), closed: S.closed && S.plan && S.closed.key === planKey(S.plan) ? S.closed : null, pistes: S.pistes, t: S.lastT, plan: livePlan(), route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
-  S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text: 'Toi : ' + q }]).slice(-4);
+  S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text: 'Toi : ' + q, at: Date.now() }]).slice(-4);
   maxStop();
   if (r.action === 'taxi') {
     maxSays(r.text);
@@ -187,7 +189,9 @@ async function runMaxQueue() {
       const it = maxQueue.shift();
       const r = await afv.voiceSpeak(spokenAirports(it.text), it.force);
       if (!r || !r.samples || (!it.force && S.maxMuted)) continue;
-      await playSamples(r);
+      S.maxSpeech = { id: (S.maxSpeechN = (S.maxSpeechN || 0) + 1), text: it.text, env: speechEnvelope(r) };
+      pushMax();
+      try { await playSamples(r); } finally { S.maxSpeech = null; pushMax(); }
     }
   } finally { maxBusy = false; }
   return true;
@@ -211,7 +215,15 @@ function playSamples(r) {
     } catch (e) { resolve(); }
   });
 }
-function maxStop() { maxQueue.length = 0; if (maxSrc) { try { maxSrc.stop(); } catch (e) { /* déjà arrêté */ } maxSrc = null; } }
+// Volume de la voix toutes les 40 ms (de 0 à 9), au rythme où elle est jouée : la bouche du copilote suit le son
+function speechEnvelope(r) {
+  const a = r.samples, step = Math.max(1, Math.round(0.04 * r.sampleRate * (r.playbackRate || 1)));
+  const env = [];
+  for (let i = 0; i < a.length; i += step) { let q = 0; const e = Math.min(a.length, i + step); for (let k = i; k < e; k++) q += a[k] * a[k]; env.push(Math.sqrt(q / (e - i))); }
+  const m = Math.max(...env, 1e-6);
+  return env.map((v) => Math.min(9, Math.round((9 * v / m) * 1.15)));
+}
+function maxStop() { maxQueue.length = 0; if (S.maxSpeech) { S.maxSpeech = null; pushMax(); } if (maxSrc) { try { maxSrc.stop(); } catch (e) { /* déjà arrêté */ } maxSrc = null; } }
 
 function destName() { return S.plan && S.plan.destination ? (S.plan.destination.name || S.plan.destination.icao) : '[destination]'; }
 function ANNOUNCEMENTS() {

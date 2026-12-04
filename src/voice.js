@@ -38,7 +38,7 @@ const EN_CALLS = [
   [/\bOne thousand, stabilized\b/g, 'ouane tâouzande, stébilaïzde'], [/\bFive hundred\b/g, 'faïve honedrède'], [/\bOne hundred above\b/g, 'ouane honedrède abeuve'],
   [/\bMinimum\b/g, 'minimome'], [/\bSeventy knots\b/g, 'sèveunti notse'],
   [/\bGround spoilers (armed|disarmed)\b/g, (_m, w) => 'graounde spoïleurz ' + (w === 'armed' ? 'armde' : 'disarmde')], [/\bSpoilers\.$/g, 'spoïleurz.'],
-  [/\bLanding lights (on|off)\b/g, (_m, w) => 'landingue laïtse ' + (w === 'on' ? 'onne' : 'ofe')],
+  [/\bLanding lights (on|off)\b/g, (_m, w) => 'landigue laïtse ' + (w === 'on' ? 'onne' : 'ofe')],
   [/\bRunway turn off lights (on|off)\b/g, (_m, w) => 'reunouè teurne ofe laïtse ' + (w === 'on' ? 'onne' : 'ofe')],
   [/\bStrobes (on|auto)\b/g, (_m, w) => 'strôbze ' + (w === 'on' ? 'onne' : 'ôtô')], [/\bBeacon (on|off)\b/g, (_m, w) => 'bicone ' + (w === 'on' ? 'onne' : 'ofe')],
   [/\bTCAS TA\/RA\b/g, 'ti-kasse ti-é ar-é'], [/\bTCAS standby\b/g, 'ti-kasse stannebaï'], [/\bTransponder auto\b/g, 'trannesepondeur ôtô'],

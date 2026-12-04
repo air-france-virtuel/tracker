@@ -85,14 +85,44 @@ function generate(opts) {
     flights.push(leg(number, from, icao, dep, a, d, cat, type, spec.label, block, depAt));
   }
   if (!opts.keepOrder) flights.sort((x, y) => x.depEst - y.depEst || x.distKm - y.distKm);
-  return { ok: true, from, fromName: dep.city || dep.name, type, cat, cats: spec.cats, total: cands.length, flights };
+  // avion loin du hub : le retour au hub est proposé en premier, quel que soit le type de vol choisi
+  const back = !opts.keepOrder && opts.hub ? hubLeg(opts, type, from, slot, used) : null;
+  if (back) { flights.unshift(back); if (flights.length > (opts.count || 6)) flights.pop(); }
+  return { ok: true, from, fromName: dep.city || dep.name, type, cat, cats: spec.cats, total: cands.length, flights, hub: opts.hub || null };
+}
+
+// catégorie d'un vol d'après sa distance
+const catOf = (d) => d < CAT_KM.moyen[0] ? 'court' : d < CAT_KM.long[0] ? 'moyen' : 'long';
+// vol de retour au hub depuis l'aéroport de l'avion (null si l'avion y est déjà ou si c'est trop loin pour lui)
+function hubLeg(opts, type, from, t, used) {
+  const hub = String(opts.hub || '').toUpperCase();
+  const airports = opts.airports || lat.BUNDLED.airports;
+  const A = airports[from], B = airports[hub];
+  if (!hub || hub === from || !A || !B) return null;
+  const spec = TYPES[type] || TYPES.A320;
+  const d = lat.km(A, B);
+  if (d > spec.maxKm) return null;
+  const cat = catOf(d);
+  const prog = (opts.program || []).find((f) => f.from === from && f.to === hub);
+  const block = prog && prog.block ? prog.block : blockMin(d, type);
+  const depAt = H.earliest(from, hub, t, block, cat, 12 * 60);
+  if (depAt == null) return null;
+  let number = flightNumber(from, hub, cat, opts.program);
+  while (used && used.has(number)) number = number.slice(0, 4) + String((+number.slice(4) + 1) % 1000).padStart(3, '0');
+  if (used) used.add(number);
+  return Object.assign(leg(number, from, hub, A, B, d, cat, type, spec.label, block, depAt), { toHub: true });
 }
 
 // Journée complète : des allers-retours au départ de l'aéroport de l'avion, enchaînés avec un temps d'escale réaliste.
 // opts : comme generate, plus legs (nombre de vols, pair). Court : 2, 4 ou 6 vols ; moyen et long : un aller-retour.
 const TURN = { court: 45, moyen: 60, long: 90 }; // minutes entre l'arrivée et le départ suivant
 function day(opts) {
-  const base = generate(Object.assign({}, opts, { count: 60, noHours: true, keepOrder: true }));
+  // avion loin du hub : la journée commence par le retour au hub, puis les rotations partent du hub
+  const type0 = TYPES[opts.type] ? opts.type : 'A320';
+  const from0 = String(opts.from || '').toUpperCase();
+  const used = new Set();
+  const back = opts.hub ? hubLeg(opts, type0, from0, nextSlot(opts.now || Date.now()), used) : null;
+  const base = generate(Object.assign({}, opts, { count: 60, noHours: true, keepOrder: true, from: back ? back.to : opts.from }));
   if (!base.ok) return base;
   const cat = base.cat;
   // c'est la compagnie qui fixe la rotation, comme dans la réalité : en court-courrier 2, 4 ou 6 vols (le plus souvent 4)
@@ -109,14 +139,16 @@ function day(opts) {
   const airports = opts.airports || lat.BUNDLED.airports;
   const A0 = airports[base.from];
   const DUTY = 13 * 3600000;
-  const used = new Set(), done = new Set();
+  const done = new Set();
   const num = (from, to) => { let n = flightNumber(from, to, cat, opts.program); while (used.has(n)) n = n.slice(0, 4) + String((+n.slice(4) + 1) % 1000).padStart(3, '0'); return n; };
   const blockOf = (from, to, d) => { const p = (opts.program || []).find((x) => x.from === from && x.to === to); return p && p.block ? p.block : blockMin(d, base.type); };
-  const out = [];
-  let t = base.flights[0].depEst; // prochain créneau (dans 1 h)
+  const out = back ? [back] : [];
+  let t = back ? back.arrEst + TURN[cat] * 60000 : base.flights[0].depEst; // prochain créneau (dans 1 h, ou après le retour au hub)
+  const want = legs + out.length;
+  if (back && cat === 'long') return finish(); // après un retour au hub, pas de long-courrier en plus le même jour
   // aller-retour par aller-retour : la destination doit être ouverte à l'arrivée, puis au départ du retour, et la base au retour ;
   // pas plus de 1 h 30 d'attente en plus de l'escale entre deux vols, ni plus de 13 h de service en court-courrier
-  while (out.length < legs) {
+  while (out.length < want) {
     let ok = null;
     for (const f of cands) {
       if (done.has(f.to)) continue;
@@ -125,7 +157,7 @@ function day(opts) {
       if (d1 == null) continue;
       const d2 = H.earliest(f.to, base.from, d1 + (bOut + TURN[cat]) * 60000, bBack, cat, cat === 'long' ? 12 * 60 : 90);
       if (d2 == null) continue;
-      if (cat === 'court' && out.length && d2 + bBack * 60000 - out[0].depEst > DUTY) continue;
+      if ((cat === 'court' || back) && out.length && d2 + bBack * 60000 - out[0].depEst > DUTY) continue;
       ok = { f, bOut, bBack, d1, d2 }; break;
     }
     if (!ok) break;
@@ -137,10 +169,13 @@ function day(opts) {
     out.push(leg(n2, ok.f.to, base.from, B, A0, ok.f.distKm, cat, base.type, ok.f.model, ok.bBack, ok.d2));
     t = ok.d2 + (ok.bBack + TURN[cat]) * 60000;
   }
-  if (!out.length) return { ok: false, error: 'Aucune rotation possible pour le moment : les aéroports sont fermés. Réessaie plus tard.' };
-  const last = out[out.length - 1];
-  return { ok: true, from: base.from, fromName: base.fromName, type: base.type, cat, cats: base.cats, legs: out,
-    blockTotal: out.reduce((a2, f) => a2 + f.blockMin, 0), start: out[0].depEst, end: last.arrEst };
+  return finish();
+  function finish() {
+    if (!out.length) return { ok: false, error: 'Aucune rotation possible pour le moment : les aéroports sont fermés. Réessaie plus tard.' };
+    const last = out[out.length - 1];
+    return { ok: true, from: base.from, fromName: base.fromName, type: base.type, cat, cats: base.cats, legs: out, hub: opts.hub || null, toHub: !!back,
+      blockTotal: out.reduce((a2, f) => a2 + f.blockMin, 0), start: out[0].depEst, end: last.arrEst };
+  }
 }
 
-module.exports = { generate, day, TURN, TYPES, CAT_KM, WIDE, blockMin, flightNumber };
+module.exports = { generate, day, hubLeg, catOf, TURN, TYPES, CAT_KM, WIDE, blockMin, flightNumber };

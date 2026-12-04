@@ -445,7 +445,7 @@ function drawAirports(g, view, pxu) {
   }
   g.innerHTML = h;
 }
-afv.genGet().then((r) => { S.apts = r && r.airports; }).catch(() => {});
+afv.genGet().then((r) => { S.apts = r && r.airports; if (r && r.hub) { S.gen.hub = r.hub; S.gen.hubName = r.hubName; } }).catch(() => {});
 function renderMap(t) {
   const pl = S.plan;
   const svg = $('map');
@@ -958,7 +958,9 @@ async function offerNextLeg(rep) {
   if (g && g.from === rep.from && g.to === rep.to) {
     if (S.flight) return;
     S.gen.from = null; S.gen.seed++;
-    const text = 'Bien arrivé à ' + rep.to + ' ! ' + (g.reg ? sayPlane(g.reg, g.type, true) + ' reste à ' + rep.to + '. ' : '') + 'Je te propose d’autres vols au départ de ' + rep.to + ' ?';
+    const atHub = S.gen.hub && rep.to === S.gen.hub;
+    const text = 'Bien arrivé à ' + rep.to + ' ! ' + (atHub ? 'Te voilà de retour au hub. ' : '') + (g.reg ? sayPlane(g.reg, g.type, true) + ' reste à ' + rep.to + '. ' : '') +
+      (S.gen.hub && !atHub ? 'On est loin de ton hub (' + (S.gen.hubName || S.gen.hub) + ') : je te propose en premier le vol de retour. ' : '') + 'Je te propose d’autres vols au départ de ' + rep.to + ' ?';
     maxSays(text);
     setPrompt({ text: 'Voir les vols au départ de ' + rep.to + ' ?', yes: 'Oui, montre-moi', no: 'Plus tard', onYes: () => { showTab('planning'); genLoad(); }, onNo: () => maxSays('D’accord. Ils t’attendent dans le Planning du jour.') });
     return;
@@ -1388,7 +1390,7 @@ function renderCareer() {
   $('carNext').textContent = c.next ? 'Prochain grade : ' + c.next + (c.todo.length ? ' · il reste ' + c.todo.join(', ') : ' · conditions remplies') : 'Tu as atteint le plus haut grade de la compagnie.';
   const prevH = [0, 100, 250, 600, 1200][c.grade];
   $('carBar').style.width = c.next ? Math.max(2, Math.min(100, Math.round(((c.hours - prevH) / (c.nextHours - prevH)) * 100))) + '%' : '100%';
-  $('carStats').innerHTML = [['Heures de vol', fmtH(c.hours)], ['Vols effectués', c.flights], ['Missions validées', c.training + c.regular], ['Atterrissage moyen', c.avgLanding == null ? '—' : c.avgLanding + ' ft/min']]
+  $('carStats').innerHTML = [['Heures de vol', fmtH(c.hours)], ['Vols effectués', c.flights], ['Missions validées', c.training + c.regular], ['Atterrissage moyen', c.avgLanding == null ? '—' : c.avgLanding + ' ft/min']].concat(c.hub ? [['Hub', esc(c.hub) + ' <span class="muted small">' + c.hubFlights + ' vol' + (c.hubFlights > 1 ? 's' : '') + '</span>']] : [])
     .map(([k, v]) => '<div class="tl"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>').join('');
   $('carLadder').innerHTML = c.grades.map((g, i) => '<li class="' + g.state + '"><span class="dotg">' + (g.state === 'done' ? '✓' : i + 1) + '</span><div><b>' + esc(g.name) + '</b>' + (g.state === 'current' ? ' · <span style="color:var(--red);font-weight:700">ton grade</span>' : '') +
     '<div class="muted small">' + esc(g.req) + '</div><div class="small">Débloque : ' + esc(g.unlock) + '</div></div></li>').join('');
@@ -1812,7 +1814,7 @@ const GEN_CAT = { court: ['Court-courrier', 'moins de 1 500 km'], moyen: ['Moyen
 const GEN_CATS = { A320: ['court', 'moyen'], B77W: ['moyen', 'long'] };
 async function loadPlanning(refresh) {
   if (!S.plan2.company.length) await loadCompanyFleet();
-  if (!S.gen.airports) { try { const g = await afv.genGet(); S.gen.flight = g.flight; S.gen.day = g.day; S.gen.airports = g.airports; } catch (e) { /* rien */ } }
+  if (!S.gen.airports) { try { const g = await afv.genGet(); S.gen.flight = g.flight; S.gen.day = g.day; S.gen.airports = g.airports; S.gen.hub = g.hub; S.gen.hubName = g.hubName; } catch (e) { /* rien */ } }
   if (!S.hg.fleet || !S.hg.fleet.length) await loadHangar(true);
   if (refresh) S.gen.seed++;
   await genLoad();
@@ -1877,6 +1879,8 @@ function renderPlanning() {
   $('genFrom').innerHTML = '<span>Départ de <b>' + esc(from) + '</b> ' + esc(apName(from)) + (h && h.location === from ? ' <span class="muted small">(là où est ' + esc(cur.reg) + ')</span>' : '') + '</span>' +
     (opts ? '<label class="muted small">Changer : <select id="genFromSel">' + opts + '</select></label>' : '') +
     (S.gen.from ? '<button class="linkbtn" data-genfromreset>Revenir à l’aéroport de l’avion</button>' : '');
+  if (S.gen.hub) $('genFrom').innerHTML += '<div class="muted small" style="flex-basis:100%">🏠 Ton hub : <b>' + esc(S.gen.hub) + '</b> ' + esc(S.gen.hubName || apName(S.gen.hub)) +
+    (from === S.gen.hub ? ' · tes rotations partent d’ici et y reviennent' : ' · ' + (cur ? 'l’avion' : 'ton avion') + ' est ailleurs : le tracker te propose d’abord de le ramener au hub') + '</div>';
   if (h && h.location && from !== h.location) $('genFrom').innerHTML += '<div class="gen-warn">⚠ ' + esc(cur.reg) + ' est à ' + esc(h.location) + ' : avec l’avion de la compagnie, ton vol doit partir de là.</div>';
   // un vol ou une journée complète
   $('genMode').innerHTML = [['vol', 'Un vol', 'au choix parmi 6'], ['jour', 'Ma journée', S.gen.cat === 'court' ? 'plusieurs vols enchaînés' : 'un aller-retour']].map(([k, l, d]) =>
@@ -1915,7 +1919,7 @@ function renderPlanning() {
   if (!r.ok || !r.flights.length) { $('genList').innerHTML = '<div class="card empty">' + esc(r.error || 'Aucune destination ' + (GEN_CAT[S.gen.cat] || [''])[0].toLowerCase() + ' au départ de ' + from + ' pour cet avion. Choisis un autre type de vol.') + '</div>'; return; }
   const busy = cur && bookingOf(cur.reg) && !bookingOf(cur.reg).mine;
   $('genList').innerHTML = (S.gen.msg ? '<div class="gen-warn" style="margin-bottom:10px">' + esc(S.gen.msg) + '</div>' : '') + '<div class="gen-grid">' + r.flights.map((f) =>
-    '<div class="card gen-f"><div class="row between"><span class="n">' + esc(f.number) + '</span><span class="cat ' + esc(f.cat) + '">' + esc(GEN_CAT[f.cat][0]) + '</span></div>' +
+    '<div class="card gen-f"><div class="row between"><span class="n">' + esc(f.number) + '</span><span><span class="cat ' + esc(f.cat) + '">' + esc(GEN_CAT[f.cat][0]) + '</span>' + (f.toHub ? ' <span class="cat hub">🏠 Retour au hub</span>' : '') + '</span></div>' +
     '<div class="gen-route"><b>' + esc(f.from) + '</b><i></i><b>' + esc(f.to) + '</b></div><div class="gen-city">' + esc(f.fromName) + ' → ' + esc(f.toName) + '</div>' +
     '<div class="gen-facts">' + genTimes(f) + '<span><small>Durée</small>' + hm(f.blockMin) + '</span><span><small>Distance</small>' + fmt(f.distKm) + ' km</span></div>' +
     '<button class="btn small red" data-gentake="' + esc(f.key) + '"' + (busy || S.gen.busy ? ' disabled' : '') + '>Prendre ce vol</button></div>').join('') + '</div>' +
@@ -1938,7 +1942,7 @@ function renderGenDay(cur, from) {
     '<div class="card gen-day"><div class="row between wrap"><div><h2 style="margin:0">Ta rotation du jour avec ' + esc(cur.reg) + '</h2><div class="muted small">' + r.legs.length + ' vols · ' + hm(r.blockTotal) + ' de vol · de ' + hhZ(r.start) + ' à ' + hhZ(r.end) + ' · retour à ' + esc(r.from) + '</div></div>' +
     '<div class="row"><button class="btn ghost small" data-genother>Autre rotation</button><button class="btn red" data-gentakeday' + (busy || S.gen.busy ? ' disabled' : '') + '>Prendre cette journée</button></div></div>' +
     '<div class="gen-tl">' + r.legs.map((f, i) => (i ? '<div class="gen-turn">⏱ Escale à ' + esc(f.from) + ' : ' + hm(turn(r.legs[i - 1], f)) + '</div>' : '') +
-      '<div class="gen-leg"><span class="i">' + (i + 1) + '</span><div class="m"><div><b>' + esc(f.number) + '</b> <span class="cat ' + esc(f.cat) + '">' + esc(GEN_CAT[f.cat][0]) + '</span></div><div class="gen-route" style="font-size:18px"><b>' + esc(f.from) + '</b><i></i><b>' + esc(f.to) + '</b></div><div class="gen-city">' + esc(f.fromName) + ' → ' + esc(f.toName) + '</div></div>' +
+      '<div class="gen-leg"><span class="i">' + (i + 1) + '</span><div class="m"><div><b>' + esc(f.number) + '</b> <span class="cat ' + esc(f.cat) + '">' + esc(GEN_CAT[f.cat][0]) + '</span>' + (f.toHub ? ' <span class="cat hub">🏠 Retour au hub</span>' : '') + '</div><div class="gen-route" style="font-size:18px"><b>' + esc(f.from) + '</b><i></i><b>' + esc(f.to) + '</b></div><div class="gen-city">' + esc(f.fromName) + ' → ' + esc(f.toName) + '</div></div>' +
       '<div class="gen-facts" style="grid-template-columns:repeat(4,110px)">' + genTimes(f) + '<span><small>Durée</small>' + hm(f.blockMin) + '</span><span><small>Distance</small>' + fmt(f.distKm) + ' km</span></div></div>').join('') + '</div>' +
     (busy ? '<p class="muted small">' + esc(cur.reg) + ' est déjà pris : choisis l’autre avion ou attends qu’il soit libre.</p>' : '<p class="muted small">L’avion reste réservé pour toi toute la journée. Chaque vol se coche tout seul une fois au parking, et Max prépare le suivant.</p>') + '</div>';
 }
@@ -1955,7 +1959,7 @@ async function genTakeDay(legs, opts) {
     S.gen.flight = d.flight; S.gen.day = d.day;
     renderDayNext(false); loadInfosNext();
     const f = legs[0];
-    maxSays((opts && opts.intro ? opts.intro + ' ' : '') + 'Ta journée est prête : ' + legs.length + ' vols avec ' + sayPlane(own.reg, own.type) + '. On commence par ' + f.number + ', ' + f.from + ' vers ' + f.to + ', départ prévu ' + sayTime(f.depEst) + '.');
+    maxSays((opts && opts.intro ? opts.intro + ' ' : '') + 'Ta journée est prête : ' + legs.length + (legs.length > 1 ? ' vols' : ' vol') + ' avec ' + sayPlane(own.reg, own.type) + '. On commence par ' + (f.toHub ? 'ramener l’avion au hub : ' : '') + f.number + ', ' + f.from + ' vers ' + f.to + ', départ prévu ' + sayTime(f.depEst) + '.');
     if (!(opts && opts.quiet)) loadNextPlan(f, f.number); // nouvelle journée automatique : SimBrief ne s'ouvre pas tout seul
   } finally { S.gen.busy = false; renderPlanning(); }
 }

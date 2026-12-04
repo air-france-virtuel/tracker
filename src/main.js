@@ -18,6 +18,7 @@ const { Liveries } = require('./liveries');
 const ua = require('./ua');
 const CHANGELOG = require('./changelog.json');
 const achievements = require('./achievements');
+const hubs = require('./hub');
 const ponct = require('./ponctualite');
 const carnet = require('./carnet');
 const generateur = require('./generateur');
@@ -164,7 +165,19 @@ function recentRoutes(days) {
 }
 let careerData = null;
 const missionsList = () => (careerData && careerData.get('missions.json').data) || [];
-const careerState = (now) => career.compute(allReports(), store.career, missionsList(), now || Date.now());
+// hub du pilote, donné tout seul par le tracker et gardé
+function myHub() {
+  const h = hubs.assign(store.hub, store.settings && store.settings.pilot);
+  if (store.hub !== h) { store.hub = h; try { saveStore(); } catch (e) { /* enregistré au prochain changement */ } }
+  return h;
+}
+const careerState = (now) => {
+  const c = career.compute(allReports(), store.career, missionsList(), now || Date.now());
+  const hub = myHub(), h = hubs.byIcao(hub);
+  c.hub = hub; c.hubName = h ? h.name : hub;
+  c.hubFlights = allReports().filter((r) => r.mode !== 'demo' && (r.from === hub || r.to === hub)).length;
+  return c;
+};
 
 // Remet en service les avions dont la réparation est terminée.
 function refreshFleet() {
@@ -768,8 +781,8 @@ app.whenReady().then(() => {
   ipcMain.handle('stats:get', async () => { chatProfile(); flushLog(); return chat.companyStats(); });
 
   // générateur de vols du Planning du jour
-  ipcMain.handle('gen:flights', async (_e, o) => { const p = await program(false); return generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3) })); });
-  ipcMain.handle('gen:day', async (_e, o) => { const p = await program(false); return generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3) })); });
+  ipcMain.handle('gen:flights', async (_e, o) => { const p = await program(false); return generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })); });
+  ipcMain.handle('gen:day', async (_e, o) => { const p = await program(false); return generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })); });
   // date locale du PC (AAAA-MM-JJ)
   const localDate = (t) => { const d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   ipcMain.handle('scenes:status', () => {
@@ -792,11 +805,11 @@ app.whenReady().then(() => {
     if (store.genDay) scenesApply(store.genDay.flatMap((f) => [f.from, f.to])); else if (store.genFlight && !store.genFlight.doneAt) scenesApply([store.genFlight.from, store.genFlight.to]);
     return store.settings.scenesLib;
   });
-  ipcMain.handle('gen:get', () => ({ flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports,
+  ipcMain.handle('gen:get', () => ({ flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports, hub: myHub(), hubName: (hubs.byIcao(myHub()) || {}).short || myHub(),
     dayDate: store.genDayDate || (store.genDay && store.genFlight && store.genFlight.pickedAt ? localDate(store.genFlight.pickedAt) : null), today: localDate() }));
   // journée complète : tous les vols sont gardés, le premier devient le vol en cours
   ipcMain.handle('gen:pickDay', (_e, legs) => {
-    const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg'];
+    const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg', 'toHub'];
     store.genDay = Array.isArray(legs) && legs.length ? legs.slice(0, 8).map((f) => Object.fromEntries(k.map((x) => [x, f[x]]))) : null;
     store.genFlight = store.genDay ? Object.assign({}, store.genDay[0], { pickedAt: Date.now() }) : null;
     store.genDayDate = store.genDay ? localDate() : null; // jour de la journée : le lendemain, une journée pas finie est remplacée
@@ -806,7 +819,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('gen:pick', (_e, f) => {
     if (f && typeof f === 'object') {
-      const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg'];
+      const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg', 'toHub'];
       store.genFlight = Object.assign(Object.fromEntries(k.map((x) => [x, f[x]])), { pickedAt: Date.now() });
     } else store.genFlight = null;
     store.genDay = null; store.genDayDate = null; // un vol seul remplace une journée

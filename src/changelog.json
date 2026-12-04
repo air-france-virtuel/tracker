@@ -107,7 +107,11 @@
       "Max : à « que me conseilles-tu pour l’arrivée ? », réponse courte : « Je te conseille la piste 05, approche RNAV conseillée, STAR GALD1A, QNH 1018. » La lettre des STAR et SID est dite en alphabet aéronautique (« GALD 1 Alfa »)",
       "MCDU du Fenix : 10 minutes avant le TOD, Max te demande « J’entre la météo d’arrivée dans le MCDU, page PERF APPR (QNH 1018, 18 degrés, vent 050/12) ? ». Si tu dis oui, il ouvre la page PERF APPR et entre le QNH, la température et le vent magnétique du METAR réel, en vérifiant chaque étape sur l’écran. Il ne touche à rien si tu es en train de taper dans le MCDU",
       "Copilote : en descente, les ceintures sont rallumées en passant le FL100 (comme la plupart des compagnies), et plus dès le début de la descente",
-      "Max ne lit plus l’immatriculation de l’avion à voix haute : il dit « cet A320 » (ou « ce 777 »), par exemple « Je garde cet A320 pour ton prochain vol » ou « Ta journée est prête : 2 vols avec cet A320 ». L’immatriculation reste affichée à l’écran"
+      "Max ne lit plus l’immatriculation de l’avion à voix haute : il dit « cet A320 » (ou « ce 777 »), par exemple « Je garde cet A320 pour ton prochain vol » ou « Ta journée est prête : 2 vols avec cet A320 ». L’immatriculation reste affichée à l’écran",
+      "Ton hub : le tracker te donne tout seul un hub, le même qu’Air France : Paris-Charles de Gaulle (LFPG). Il s’affiche dans le Planning du jour et dans ta Carrière, avec le nombre de vols faits depuis ou vers ton hub",
+      "Rotations du hub : quand l’avion est à ton hub, « Ma journée » te propose des allers-retours qui partent du hub et y reviennent",
+      "Retour au hub : si l’avion est loin de ton hub, le Planning du jour te propose d’abord le vol de retour, avec l’étiquette « 🏠 Retour au hub ». « Ma journée » commence par ce vol, puis enchaîne les rotations depuis le hub s’il reste du temps. À l’arrivée loin du hub, Max te propose ce vol de retour en premier",
+      "4 nouveaux succès « Hub » : « Retour à la maison », « Rotation du hub » (partir du hub et y revenir le même jour), « Enfant du hub » (25 vols) et « Pilier du hub » (100 vols)"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

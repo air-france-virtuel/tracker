@@ -54,12 +54,23 @@ const LIST = [
   ['rotation', 'Journées', '🔁', 'Rotation complète', 'Fais 3 vols dans la même journée.', 3, (rs) => maxPerDay(rs)],
   ['marathon', 'Journées', '🏃', 'Marathon des airs', 'Fais 5 vols dans la même journée.', 5, (rs) => maxPerDay(rs)],
   ['nuit', 'Journées', '🌙', 'Oiseau de nuit', 'Termine un vol entre 23 h et 5 h (heure de ton PC).', 1, (rs) => rs.filter((r) => { const h = hourLocal(r); return h >= 23 || h < 5; }).length],
+  // hub (c.hub : OACI du hub du pilote)
+  ['hub-retour', 'Hub', '🏠', 'Retour à la maison', 'Ramène l’avion à ton hub.', 1, (rs, c) => rs.filter((r) => c && c.hub && r.to === c.hub).length],
+  ['hub-rotation', 'Hub', '🔁', 'Rotation du hub', 'Fais dans la même journée un départ de ton hub et le retour à ton hub.', 1, (rs, c) => (c && c.hub ? hubDays(rs, c.hub) : 0)],
+  ['hub-25', 'Hub', '🗼', 'Enfant du hub', 'Fais 25 vols au départ ou à l’arrivée de ton hub.', 25, (rs, c) => rs.filter((r) => c && c.hub && (r.from === c.hub || r.to === c.hub)).length],
+  ['hub-100', 'Hub', '🏛️', 'Pilier du hub', 'Fais 100 vols au départ ou à l’arrivée de ton hub.', 100, (rs, c) => rs.filter((r) => c && c.hub && (r.from === c.hub || r.to === c.hub)).length],
   // carrière
   ['mission-1', 'Carrière', '📋', 'Mission accomplie', 'Valide ta première mission.', 1, (rs) => rs.filter((r) => r.mission && r.mission.validated).length],
   ['mission-10', 'Carrière', '🗂️', 'Pilote de confiance', 'Valide 10 missions.', 10, (rs) => rs.filter((r) => r.mission && r.mission.validated).length],
   ['grade-po', 'Carrière', '⭐', 'Premier Officier', 'Atteins le grade de Premier Officier.', 1, (rs, c) => (c && c.grade >= 2 ? 1 : 0)],
   ['grade-cdb', 'Carrière', '👨‍✈️', 'Commandant de bord', 'Atteins le grade de Commandant de bord.', 1, (rs, c) => (c && c.grade >= 3 ? 1 : 0)]
 ];
+// journées avec un départ du hub suivi, plus tard le même jour, d'une arrivée au hub
+function hubDays(rs, hub) {
+  const days = {};
+  for (const r of rs) { const d = String(r.date || '').slice(0, 10); (days[d] = days[d] || []).push(r); }
+  return Object.values(days).filter((l) => { const i = l.findIndex((r) => r.from === hub); return i >= 0 && l.slice(i).some((r) => r.to === hub); }).length;
+}
 function maxPerDay(rs) {
   const n = {};
   for (const r of rs) { const d = String(r.date || '').slice(0, 10); n[d] = (n[d] || 0) + 1; }

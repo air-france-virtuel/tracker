@@ -907,19 +907,19 @@ async function autoHangar(rep) {
     const r = await afv.hangarFinish({ reg: b.reg, callsign: rep && rep.callsign, dep: rep && rep.from, arr, minutes: (rep && (rep.flightMinutes || rep.blockMinutes)) || 0, rate: rep && rep.landingRate, keep: next.length > 0 });
     if (r && r.ok) {
       await loadBookings(true); loadHangar(true);
-      if (r.kept) { maxSays('Je garde ' + b.reg + ' pour ton prochain vol, ' + (next[0].number || next[0].callsign) + ' au départ de ' + arr + '.'); return; }
+      if (r.kept) { maxSays('Je garde ' + sayPlane(b.reg) + ' pour ton prochain vol, ' + (next[0].number || next[0].callsign) + ' au départ de ' + arr + '.'); return; }
       const m = r.maintenance || {};
-      maxSays(b.reg + ' rentre au hangar de ' + (r.state && r.state.location || arr) + ' : ' + (m.reason || 'maintenance').toLowerCase() + '. Il sera de nouveau disponible dans ' + dur(m.minutes || 30) + '.');
+      maxSays(sayPlane(b.reg, null, true) + ' rentre au hangar de ' + (r.state && r.state.location || arr) + ' : ' + (m.reason || 'maintenance').toLowerCase() + '. Il sera de nouveau disponible dans ' + dur(m.minutes || 30) + '.');
       return;
     }
     // hangar pas encore activé sur le serveur : simple maintenance
     S.plan2.flown = Object.assign(S.plan2.flown || {}, { [b.reg]: (S.plan2.flown && S.plan2.flown[b.reg] || 0) + (rep && rep.flightMinutes || 60) });
-    if (next.length) { maxSays('Je garde ' + b.reg + ' pour ton prochain vol, ' + (next[0].number || next[0].callsign) + ' au départ de ' + arr + '.'); return; }
+    if (next.length) { maxSays('Je garde ' + sayPlane(b.reg) + ' pour ton prochain vol, ' + (next[0].number || next[0].callsign) + ' au départ de ' + arr + '.'); return; }
     const mins = maintMinutes(S.plan2.flown[b.reg]);
     const rr = await afv.fleetRelease(b.reg, mins);
     await loadBookings(true);
     delete S.plan2.flown[b.reg];
-    if (rr && rr.ok) maxSays(b.reg + ' rentre au hangar pour la maintenance : il sera de nouveau disponible dans ' + dur(mins) + '.');
+    if (rr && rr.ok) maxSays(sayPlane(b.reg, null, true) + ' rentre au hangar pour la maintenance : il sera de nouveau disponible dans ' + dur(mins) + '.');
   } catch (e) { /* l'avion se libérera tout seul à l'heure prévue */ }
 }
 afv.on('flight:report', (r) => {
@@ -958,7 +958,7 @@ async function offerNextLeg(rep) {
   if (g && g.from === rep.from && g.to === rep.to) {
     if (S.flight) return;
     S.gen.from = null; S.gen.seed++;
-    const text = 'Bien arrivé à ' + rep.to + ' ! ' + (g.reg ? g.reg + ' reste à ' + rep.to + '. ' : '') + 'Je te propose d’autres vols au départ de ' + rep.to + ' ?';
+    const text = 'Bien arrivé à ' + rep.to + ' ! ' + (g.reg ? sayPlane(g.reg, g.type, true) + ' reste à ' + rep.to + '. ' : '') + 'Je te propose d’autres vols au départ de ' + rep.to + ' ?';
     maxSays(text);
     setPrompt({ text: 'Voir les vols au départ de ' + rep.to + ' ?', yes: 'Oui, montre-moi', no: 'Plus tard', onYes: () => { showTab('planning'); genLoad(); }, onNo: () => maxSays('D’accord. Ils t’attendent dans le Planning du jour.') });
     return;
@@ -1755,6 +1755,12 @@ const bookingOf = (reg) => S.plan2.book.list.find((b) => b.reg === reg && b.unti
 const hLocal = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 setInterval(() => { if (S.plan2.company.length && $('tab-planning').classList.contains('on')) loadBookings(true); }, 60000);
 const companyPlane = (reg) => (S.plan2.company || []).find((c) => c.reg === reg) || null;
+// Max ne lit pas l'immatriculation à voix haute : il dit « cet A320 » ou « ce 777 »
+function sayPlane(reg, type, cap) {
+  const t = String(type || (companyPlane(reg) || {}).type || ((S.store.fleet || []).find((a) => a.reg === reg) || {}).type || '').toUpperCase();
+  const w = /77/.test(t) ? 'ce 777' : /A?32/.test(t) || !t ? 'cet A320' : 'cet avion';
+  return cap ? w[0].toUpperCase() + w.slice(1) : w;
+}
 // vols que notre avion peut reprendre : exactement le même modèle (notre A320 « classique » : ni A319, ni A321, ni A320neo)
 const sameFamily = (type, ours) => String(type || '').toUpperCase() === String(ours || '').toUpperCase();
 // « Ma journée » : chaque vol avec son état (fait / prochain / à faire) et, pour le prochain, les 3 étapes à suivre
@@ -1949,7 +1955,7 @@ async function genTakeDay(legs, opts) {
     S.gen.flight = d.flight; S.gen.day = d.day;
     renderDayNext(false); loadInfosNext();
     const f = legs[0];
-    maxSays((opts && opts.intro ? opts.intro + ' ' : '') + 'Ta journée est prête : ' + legs.length + ' vols avec ' + own.reg + '. On commence par ' + f.number + ', ' + f.from + ' vers ' + f.to + ', départ prévu ' + sayTime(f.depEst) + '.');
+    maxSays((opts && opts.intro ? opts.intro + ' ' : '') + 'Ta journée est prête : ' + legs.length + ' vols avec ' + sayPlane(own.reg, own.type) + '. On commence par ' + f.number + ', ' + f.from + ' vers ' + f.to + ', départ prévu ' + sayTime(f.depEst) + '.');
     if (!(opts && opts.quiet)) loadNextPlan(f, f.number); // nouvelle journée automatique : SimBrief ne s'ouvre pas tout seul
   } finally { S.gen.busy = false; renderPlanning(); }
 }
@@ -1966,7 +1972,7 @@ async function genTake(f) {
     S.gen.flight = await afv.genPick(Object.assign({}, f, { reg: own ? own.reg : '', dep: f.dep || new Date(f.depEst).toISOString().slice(11, 16), block: f.block || f.blockMin }));
     if (own) S.plan2.myReg = own.reg;
     renderDayNext(false); loadInfosNext();
-    maxSays('C’est noté : ' + f.number + ', ' + f.from + ' vers ' + f.to + (own ? ' avec ' + own.reg : '') + ', départ prévu ' + sayTime(f.depEst) + '.');
+    maxSays('C’est noté : ' + f.number + ', ' + f.from + ' vers ' + f.to + (own ? ' avec ' + sayPlane(own.reg, own.type) : '') + ', départ prévu ' + sayTime(f.depEst) + '.');
     loadNextPlan(f, f.number);
   } finally { S.gen.busy = false; renderPlanning(); }
 }

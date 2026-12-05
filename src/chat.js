@@ -247,6 +247,18 @@ class Chat extends EventEmitter {
       return { ok: !!r.data };
     } catch (e) { return { ok: false, error: friendlyFleet(e) }; }
   }
+  // « Ma journée » du pilote, affichée dans #planning-du-jour sur Discord (liste vide = plus rien à faire)
+  async discordDay(list) {
+    try {
+      await this.session();
+      const flights = (list || []).slice(0, 8).map((f) => ({ number: clean(f.number, 10), dep: clean(f.from, 4), arr: clean(f.to, 4),
+        dep_ms: typeof f.depEst === 'number' && isFinite(f.depEst) ? String(Math.round(f.depEst)) : null,
+        block: typeof (f.blockMin || f.block) === 'number' ? String(Math.round(f.blockMin || f.block)) : null, type: clean(f.type, 12), reg: clean(f.reg, 10) }));
+      const r = await this.sb.rpc('discord_set_day', { p_flights: flights });
+      if (r.error) throw r.error;
+      return { ok: !!r.data };
+    } catch (e) { return { ok: false, error: friendlyFleet(e) }; }
+  }
   // ---------- livrées partagées par la direction (stockage « livrees » + table shared_liveries) ----------
   liveryFileUrl(id, file) { return this.cfg.url.replace(/\/$/, '') + '/storage/v1/object/public/livrees/' + encodeURIComponent(id) + '/' + file; }
   async sharedLiveries() {

@@ -25,6 +25,7 @@ const generateur = require('./generateur');
 // programme de la compagnie connu (serveur ou intégré) pour noter la ponctualité ; journal des vols de la compagnie
 let companyProgram = require('./lat').BUNDLED.flights;
 let onFlightDone = () => {};
+let onDayChanged = () => {}; // « Ma journée » a changé : liste Discord mise à jour (branché au démarrage)
 
 const VERSION = require('../package.json').version;
 
@@ -398,6 +399,7 @@ function finishFlight() {
     if (dayDone) { store.genFlight = null; store.genDay = null; store.genDayDate = null; }
     if (dayDone || (!store.genDay && store.genFlight && store.genFlight.doneAt)) setTimeout(scenesRelease, 2000); // scènes de la journée (ou du vol) retirées
     saveStore(); send('gen:changed', { flight: store.genFlight, day: store.genDay || null, dayDone: !!dayDone });
+    onDayChanged(); // vol fait : retiré de la liste Discord
   }
   fs.mkdirSync(reportsDir(), { recursive: true });
   const name = rep.date.slice(0, 19).replace(/[:T]/g, '-') + '_' + (rep.from || 'XXXX') + '-' + (rep.to || 'XXXX') + '.json';
@@ -830,6 +832,20 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('gen:get', () => ({ flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports, hub: myHub(), hubName: (hubs.byIcao(myHub()) || {}).short || myHub(),
     dayDate: store.genDayDate || (store.genDay && store.genFlight && store.genFlight.pickedAt ? localDate(store.genFlight.pickedAt) : null), today: localDate() }));
+  // « Ma journée » sur Discord (#planning-du-jour) : les vols qui restent à faire, envoyés quand la journée change
+  let dayTimer = null;
+  function discordDayPush() {
+    clearTimeout(dayTimer);
+    dayTimer = setTimeout(async () => {
+      if (store.settings.chat === false) return;
+      const left = store.settings.discordFlights === false ? []
+        : Array.isArray(store.genDay) ? store.genDay.filter((f) => !f.doneAt)
+          : store.genFlight && !store.genFlight.doneAt ? [store.genFlight] : [];
+      try { chatProfile(); await chat.discordDay(left); } catch (e) { /* Discord indisponible : la liste se refera au prochain changement */ }
+    }, 1500);
+  }
+  onDayChanged = discordDayPush;
+  setTimeout(discordDayPush, 15000); // au lancement : la liste Discord reprend la journée en cours
   // journée complète : tous les vols sont gardés, le premier devient le vol en cours
   ipcMain.handle('gen:pickDay', (_e, legs) => {
     const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg', 'toHub'];
@@ -838,6 +854,7 @@ app.whenReady().then(() => {
     store.genDayDate = store.genDay ? localDate() : null; // jour de la journée : le lendemain, une journée pas finie est remplacée
     saveStore();
     if (store.genDay) scenesApply(store.genDay.flatMap((f) => [f.from, f.to])); else scenesRelease();
+    discordDayPush();
     return { flight: store.genFlight, day: store.genDay, dayDate: store.genDayDate };
   });
   ipcMain.handle('gen:pick', (_e, f) => {
@@ -848,6 +865,7 @@ app.whenReady().then(() => {
     store.genDay = null; store.genDayDate = null; // un vol seul remplace une journée
     saveStore();
     if (store.genFlight) scenesApply([store.genFlight.from, store.genFlight.to]); else scenesRelease();
+    discordDayPush();
     return store.genFlight;
   });
 
@@ -1130,7 +1148,7 @@ app.whenReady().then(() => {
     store.settings.wallpaper = { kind: 'photo', veil: (store.settings.wallpaper || {}).veil || 0.8 }; saveStore();
     return Object.assign({ ok: true }, store.settings.wallpaper, { photo: wallData(), hasPhoto: true });
   });
-  ipcMain.handle('settings:set', (_e, s) => { store.settings = Object.assign({}, store.settings, s); saveStore(); discordApply(); trayRefresh(); chatUpdate(); try { batcApply(); autoApply(); } catch (e) { /* pas encore prêt */ } return store.settings; });
+  ipcMain.handle('settings:set', (_e, s) => { const df = store.settings.discordFlights; store.settings = Object.assign({}, store.settings, s); saveStore(); if (store.settings.discordFlights !== df) onDayChanged(); discordApply(); trayRefresh(); chatUpdate(); try { batcApply(); autoApply(); } catch (e) { /* pas encore prêt */ } return store.settings; });
   ipcMain.handle('fleet:set', (_e, fleet) => { store.fleet = Array.isArray(fleet) ? fleet : []; saveStore(); return store.fleet; });
   ipcMain.handle('simbrief:load', async () => fetchOfp(store.settings.simbrief));
   // vol de démonstration : réservé à la direction (admin du tracker), vérifié auprès du serveur

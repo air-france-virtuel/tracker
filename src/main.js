@@ -74,6 +74,7 @@ function taxiGuideTick(t) {
 }
 // Météo d'arrivée dans la page PERF APPR du MCDU (Fenix), entrée par Max avant la descente
 let metarArrLive = '', mcduOffered = false, mcduBusy = false;
+let airportsPrefetch = () => {};
 function mcduValues() {
   const A = require('./approches'), M = require('./mcdu');
   const metar = metarArrLive || (flight && flight.plan && flight.plan.metarArr) || '';
@@ -398,6 +399,7 @@ function restoreFlightState() {
   const engine = new FlightEngine({ plan: st.plan, hardLanding: store.settings.hard1, veryHardLanding: store.settings.hard2 });
   Object.assign(engine, st.engine, { since: {} });
   flight = { mode: st.mode, plan: st.plan, aircraft: st.aircraft || '', log: st.log || [], missionId: st.missionId || null, title: st.title, engine, resumed: true };
+  try { airportsPrefetch(st.plan); } catch (e) { /* rien */ }
   flight.log.push({ time: new Date().toISOString(), type: 'resume', text: 'Tracker relancé : vol repris' });
   return true;
 }
@@ -1128,6 +1130,14 @@ app.whenReady().then(() => {
   const { runwayEnds } = require('./pistes');
   const roulage = new roulageMod.Roulage(path.join(dataDir(), 'roulage'), (u, o) => require('electron').net.fetch(u, o));
   depRunwaysLoad = (icao, lat, lon) => roulage.airport(icao, lat, lon); // pistes de départ, pour l'alignement sans BeyondATC
+  // plans des aéroports de départ et d'arrivée chargés dès le début du vol (gardés 30 jours sur le PC) :
+  // la carte de roulage est prête à l'arrivée même si OpenStreetMap est saturé à ce moment-là ; nouvel essai toutes les 3 minutes
+  airportsPrefetch = (plan) => {
+    const aps = [plan && plan.origin, plan && plan.destination].filter((a) => a && /^[A-Z0-9]{4}$/.test(a.icao || '') && isFinite(+a.lat) && isFinite(+a.lon));
+    const fl = flight;
+    const go = (a, n) => roulage.airport(a.icao, +a.lat, +a.lon).catch(() => { if (n < 20 && flight === fl && fl) setTimeout(() => go(a, n + 1), 180000); });
+    aps.forEach((a, i) => setTimeout(() => go(a, 1), 2000 + i * 5000));
+  };
   ipcMain.handle('app:show', () => { showMain(); return true; });
   // ap : { icao, lat, lon } ; rwy : piste de départ (ex. 27L) ; pos : position de l'avion (facultative)
   // opts.to = 'park' : roulage à l'arrivée jusqu'au parking (opts.park = place demandée, ex. « F23 »)
@@ -1328,6 +1338,7 @@ app.whenReady().then(() => {
       mode: o.mode, plan, aircraft: o.aircraft || '', log: [], missionId: o.missionId || null,
       engine: new FlightEngine({ plan, hardLanding: store.settings.hard1, veryHardLanding: store.settings.hard2 })
     };
+    if (o.mode !== 'demo') try { airportsPrefetch(plan); } catch (e) { /* rien */ }
     if (o.mode === 'demo') {
       const demo = new DemoFlight({ hardLanding: !!o.demoHard });
       const speed = Math.max(1, Math.min(60, o.speed || 20));

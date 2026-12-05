@@ -5,7 +5,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+// plusieurs serveurs : le principal est souvent saturé, on passe au suivant
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 const MAX_AGE = 30 * 86400000;
 const UA = 'LAT-Tracker (+https://github.com/air-france-virtuel/tracker)';
 
@@ -248,10 +249,16 @@ function sentence(r, rwy) {
 }
 
 class Roulage {
-  constructor(dir, http) { this.dir = dir; this.http = http || ((u, o) => fetch(u, o)); this.mem = new Map(); }
+  constructor(dir, http) { this.dir = dir; this.http = http || ((u, o) => fetch(u, o)); this.mem = new Map(); this.busy = new Map(); }
   file(icao) { return path.join(this.dir, icao.toUpperCase() + '.json'); }
-  async airport(icao, lat, lon) {
+  // une seule demande à la fois par aéroport (carte, alignement et préchargement partagent la même)
+  airport(icao, lat, lon) {
     icao = String(icao || '').toUpperCase();
+    if (this.mem.has(icao)) return Promise.resolve(this.mem.get(icao));
+    if (!this.busy.has(icao)) this.busy.set(icao, this.load(icao, lat, lon).finally(() => this.busy.delete(icao)));
+    return this.busy.get(icao);
+  }
+  async load(icao, lat, lon) {
     if (!/^[A-Z0-9]{4}$/.test(icao) || !isFinite(lat) || !isFinite(lon)) throw new Error('Aéroport inconnu.');
     if (this.mem.has(icao)) return this.mem.get(icao);
     let old = null;
@@ -264,7 +271,7 @@ class Roulage {
     let lastErr = null;
     for (const url of OVERPASS) {
       try {
-        const r = await this.http(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA }, body: 'data=' + encodeURIComponent(query(lat, lon)), signal: AbortSignal.timeout(45000) });
+        const r = await this.http(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA }, body: 'data=' + encodeURIComponent(query(lat, lon)), signal: AbortSignal.timeout(30000) });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const d = compact(await r.json());
         if (!d.ways.length) throw new Error('vide');
@@ -276,7 +283,7 @@ class Roulage {
       } catch (e) { lastErr = e; }
     }
     if (old) { this.mem.set(icao, old); return old; }
-    throw new Error(lastErr && /vide/.test(lastErr.message) ? 'OpenStreetMap ne connaît pas encore les taxiways de ' + icao + '.' : 'Plan de l’aéroport indisponible pour le moment (OpenStreetMap).');
+    throw new Error(lastErr && /vide/.test(lastErr.message) ? 'OpenStreetMap ne connaît pas encore les taxiways de ' + icao + '.' : 'Plan de l’aéroport indisponible pour le moment : les serveurs d’OpenStreetMap ne répondent pas (souvent saturés). Je réessaie tout seul toutes les 3 minutes.');
   }
 }
 

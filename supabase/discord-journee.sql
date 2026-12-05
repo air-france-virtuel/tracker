@@ -12,7 +12,8 @@ create table if not exists public.discord_pilot_days (
   updated_at timestamptz not null default now()
 );
 alter table public.discord_pilot_days add column if not exists label text; -- « Ma journée · Moyen-courrier », « Vols proposés (au choix) · Court-courrier »…
-alter table public.discord_pilot_days enable row level security; -- lu et écrit seulement par les fonctions ci-dessous
+alter table public.discord_pilot_days enable row level security;
+alter table public.discord_planning_state add column if not exists last_error text; -- dernière erreur en envoyant la liste -- lu et écrit seulement par les fonctions ci-dessous
 
 -- le tracker du pilote envoie sa journée, ou les vols proposés pour la catégorie choisie (liste vide = plus rien à faire)
 drop function if exists public.discord_set_day(jsonb);
@@ -41,7 +42,9 @@ begin
   begin
     update public.discord_planning_state set refreshed_at = null where id = 1; -- nouvelle liste tout de suite
     perform public.discord_planning_refresh(false);
-  exception when others then null; -- un souci avec Discord ne doit jamais gêner le tracker
+    update public.discord_planning_state set last_error = null where id = 1;
+  exception when others then -- un souci avec Discord ne doit jamais gêner le tracker (l'erreur est gardée pour la direction)
+    update public.discord_planning_state set last_error = now()::text || ' ' || sqlerrm where id = 1;
   end;
   return true;
 end $$;

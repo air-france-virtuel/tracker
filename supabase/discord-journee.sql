@@ -67,7 +67,7 @@ begin
   update public.discord_planning_state set refreshed_at = now() where id = 1;
 
   -- 1. supprimer la liste précédente (et ce qui restait à poster)
-  delete from public.discord_planning_queue;
+  delete from public.discord_planning_queue where true; -- « where » obligatoire quand la fonction est appelée par le tracker (pg_safeupdate)
   for m in select q.request_id, coalesce(q.msg_id, r.content::jsonb ->> 'id') as mid
            from public.discord_planning_msgs q left join net._http_response r on r.id = q.request_id loop
     if m.mid is not null then perform net.http_delete(url := hook || '/messages/' || m.mid); end if;

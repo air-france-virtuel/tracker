@@ -99,7 +99,7 @@ begin
   n := array_length(chunks, 1);
 
   title := '🗓️ ' || case when pilots = 1 then lab else 'Planning du jour' end || ' · ' || jours[dow] || ' ' || extract(day from d)::int || ' ' || mois[extract(month from d)::int];
-  head := case when total = 0 then '' when lab = 'Rotations du jour' then total || E' vols · la rotation du jour de chaque avion (court ou moyen-courrier selon l’avion) · heures UTC\n'
+  head := case when total = 0 then '' when lab = 'Rotations du jour' then total || E' vols · les rotations du jour de chaque avion, une par catégorie · heures UTC\n'
     when lab like 'Vols proposés%' or lab like 'Journées proposées%' then total || E' vols proposés par le tracker · choisis ta journée dans Planning du jour · heures UTC\n'
     else total || case when total > 1 then ' vols restent à faire' else ' vol reste à faire' end || ' · heures UTC' || E'\n' end;
 

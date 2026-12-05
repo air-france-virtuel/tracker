@@ -821,14 +821,14 @@ app.whenReady().then(() => {
     try {
       const p = await program(false);
       const flights = [];
-      // catégorie du jour, même règle que Planning du jour : on alterne d'un avion à l'autre et d'un jour à l'autre
-      const CATS = { A320: ['court', 'moyen'], B77W: ['moyen', 'long'] }, day = Math.floor((Date.now() + 3600000) / 86400000);
-      const catOf = (a) => { const c = CATS[a.type] || ['court', 'moyen']; const same = fleet.filter((x) => x.type === a.type).map((x) => x.reg).sort(); return c[(Math.max(0, same.indexOf(a.reg)) + day) % c.length]; };
-      for (const a0 of fleet) {
-        const a = Object.assign({}, a0, { cat: catOf(a0) });
-        const r = generateur.day({ type: a.type, cat: a.cat, from: a.from, seed: a.seed || 0, // même rotation que dans Planning du jour
- now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() });
-        if (r && r.ok) for (const f of r.legs || []) flights.push(Object.assign({}, f, { reg: a.reg, grp: a.reg + ' · ' + CAT_NAME[a.cat] }));
+      // chaque avion : une rotation du jour pour chaque catégorie qu'il peut faire (A320 : court et moyen ; 777 : moyen et long)
+      const CATS = { A320: ['court', 'moyen'], B77W: ['moyen', 'long'] };
+      for (const a of fleet) {
+        for (const cat of CATS[a.type] || ['court', 'moyen']) {
+          const r = generateur.day({ type: a.type, cat, from: a.from, seed: a.seed || 0, // même rotation que dans Planning du jour
+            now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() });
+          if (r && r.ok) for (const f of r.legs || []) flights.push(Object.assign({}, f, { reg: a.reg, cat, grp: a.reg + ' · ' + CAT_NAME[cat] }));
+        }
       }
       genShown = { flights };
       onDayChanged();
@@ -862,7 +862,7 @@ app.whenReady().then(() => {
   ipcMain.handle('gen:get', () => ({ flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports, hub: myHub(), hubName: (hubs.byIcao(myHub()) || {}).short || myHub(),
     dayDate: store.genDayDate || (store.genDay && store.genFlight && store.genFlight.pickedAt ? localDate(store.genFlight.pickedAt) : null), today: localDate() }));
   // « Ma journée » sur Discord (#planning-du-jour) : les vols qui restent à faire, envoyés quand la journée change
-  // ce qui s'affiche : la rotation du jour de chaque avion (et la journée choisie à la place de celle de son avion)
+  // ce qui s'affiche : les rotations du jour de chaque avion, une par catégorie (la journée choisie remplace celle de sa catégorie)
   let dayTimer = null; let daySent = '';
   function discordDayList() {
     if (store.settings.discordFlights === false) return { list: [], label: '' };
@@ -871,7 +871,8 @@ app.whenReady().then(() => {
     const myCat = CAT_NAME[(mine[0] || {}).cat] ? ' · ' + CAT_NAME[mine[0].cat] : '';
     if (genShown && genShown.flights.length) {
       // rotations de tous les avions ; celle de l'avion du pilote remplacée par sa journée (vols restant à faire)
-      const others = genShown.flights.filter((f) => !myReg || f.reg !== myReg);
+      const myCatKey = (mine[0] || {}).cat;
+      const others = genShown.flights.filter((f) => !myReg || f.reg !== myReg || (myCatKey && f.cat !== myCatKey)); // l'autre catégorie de ton avion reste affichée
       const my = mine.map((f) => Object.assign({}, f, { grp: (myReg || 'Mon avion') + ' · ma journée' + myCat }));
       return { list: my.concat(others), label: 'Rotations du jour' };
     }

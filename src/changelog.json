@@ -127,7 +127,8 @@
       "Briefing de Max : la SID de départ et la STAR d’arrivée (celle donnée par le contrôle, sinon celle conseillée pour la piste en service, sinon celle du plan SimBrief) ; dans « Le conseil de Max », la piste où atterrir et la meilleure approche (ILS, RNAV, VOR…) avec la raison, la fréquence ILS et les autres approches possibles",
       "Copilote : dès que le plein, l’embarquement des passagers et le chargement des bagages sont terminés (GSX, moteurs coupés), il démarre l’APU (APU master, puis APU start), si elle ne tourne pas déjà",
       "GSX : Max annonce le début et la fin du plein (« Plein en cours : 7,6 t prévues », « Plein terminé : 7,6 t à bord ») et du chargement des bagages (« Chargement des bagages commencé », « Bagages chargés »), puis fait un point quand tout est prêt : carburant, passagers et bagages à bord",
-      "Carte de roulage du copilote plus lisible : ton chemin écrit en gros en haut (B → W5 → Z → 09R) avec la consigne de Max, seulement les noms des taxiways du chemin et des pistes sur la carte, et une carte qui remplit tout son cadre, centrée sur le chemin"
+      "Carte de roulage du copilote plus lisible : ton chemin écrit en gros en haut (B → W5 → Z → 09R) avec la consigne de Max, seulement les noms des taxiways du chemin et des pistes sur la carte, et une carte qui remplit tout son cadre, centrée sur le chemin",
+      "Copilote : dès que GSX est parti (repoussage terminé, tracteur parti) et les moteurs tournent, il allume les feux de roulage (nose light taxi et runway turn off lights), sans attendre que l’avion roule"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

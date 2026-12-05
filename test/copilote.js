@@ -96,4 +96,14 @@ fv.st.fuelKg = 7450; for (let i = 0; i < 5; i++) { t5 += 1000; c5.tick({ phase: 
   assert.ok(sm.st.acts.includes('S_OH_ELEC_APU_MASTER=1') && sm.st.acts.includes('press S_OH_ELEC_APU_START'));
   const n = s2.length; go({}, 20); assert.strictEqual(s2.filter((x) => /APU/.test(x)).length, 2, 'une seule fois'); void n;
 }
+// GSX parti (repoussage terminé), moteurs tournants, avion encore arrêté : feux de roulage tout de suite
+{
+  const sm = fake(); Object.assign(sm.st, { engOn: true, engBoth: true, parkBrake: true, gs: 0, nose: 0, turnoff: false });
+  const c3 = new Copilote(sm, { gap: 1000, check: 3000 }); c3.setEnabled(true); const s3 = []; c3.on('say', (m) => s3.push(m.text));
+  let t3 = 0; const run = (x, n) => { for (let i = 0; i < n; i++) { t3 += 1000; c3.tick(Object.assign({ phase: 0 }, ctx, x), t3); } };
+  run({ gsxPush: true }, 5); assert.ok(!s3.some((x) => /Nose light/.test(x)), 'pas pendant le repoussage');
+  run({ gsxPushDone: true }, 8);
+  assert.ok(s3.includes('Pushback complete, nose light taxi.') && s3.includes('Runway turn off lights on.'), s3.join(' | '));
+  assert.strictEqual(sm.st.nose, 1); assert.strictEqual(sm.st.turnoff, true);
+}
 console.log('COPILOTE COMPLET : TOUS LES TESTS PASSENT');

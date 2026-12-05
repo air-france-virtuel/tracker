@@ -60,8 +60,10 @@ class Copilote extends EventEmitter {
       const pushing = f.pushback || ctx.gsxPush;
       const taxiing = !pushing && f.engOn && (ph === P.TAXI || f.gs > 3);
       add('xpdr-auto', taxiing && f.xpdr === 0, (g) => g.xpdr >= 1, set('S_XPDR_OPERATION', 1), 'Transponder auto.');
-      add('nose-taxi', taxiing && f.nose < 1, (g) => g.nose >= 1, set('S_OH_EXT_LT_NOSE', 1), 'Nose light taxi.');
-      add('turnoff-on', taxiing && !f.turnoff, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'Runway turn off lights on.');
+      // feux de roulage : dès que GSX est parti (repoussage terminé, tracteur parti) moteurs tournants, sinon au début du roulage
+      const taxiLights = taxiing || (ctx.gsxPushDone && !pushing && f.engOn);
+      add('nose-taxi', taxiLights && f.nose < 1, (g) => g.nose >= 1, set('S_OH_EXT_LT_NOSE', 1), ctx.gsxPushDone && !taxiing ? 'Pushback complete, nose light taxi.' : 'Nose light taxi.');
+      add('turnoff-on', taxiLights && !f.turnoff, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'Runway turn off lights on.');
       add('spoilers-arm', taxiing && f.engOn && !f.spoilersArmed, (g) => g.spoilersArmed, set('A_FC_SPEEDBRAKE', 0), 'Ground spoilers armed.');
       // autobrake MAX : une fois les deux moteurs démarrés (et stables 5 s), jamais avant, ni pendant le repoussage
       add('ab-max', both > 5000 && f.engBoth && !pushing && f.autobrake !== 'MAX', (g) => g.autobrake === 'MAX', () => this.sim.press('S_MIP_AUTOBRAKE_MAX'), 'Autobrake max.');

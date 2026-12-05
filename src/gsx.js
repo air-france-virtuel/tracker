@@ -73,6 +73,8 @@ class GsxWatch {
   }
   // repoussage GSX en cours (pour le copilote : beacon)
   pushing(g) { return g && (g.departure === S.ACTIVE || g.departure === S.REQUESTED || g.pushStatus >= 3); }
+  // repoussage GSX terminé, tracteur parti (pour le copilote : feux de roulage)
+  pushDone(g) { return !!g && (g.departure === S.DONE || g.departure === S.ENDING) && !(g.pushStatus >= 3); }
 }
 
 module.exports = { GsxWatch, VARS, S };

@@ -84,6 +84,8 @@ contextBridge.exposeInMainWorld('afv', {
   maxClose: () => ipcRenderer.invoke('max:close'),
   maxPush: (d) => ipcRenderer.send('max:push', d),
   maxAction: (a) => ipcRenderer.send('max:action', a),
+  journalAdd: (kind, text) => ipcRenderer.send('journal:add', String(kind || ''), String(text || '').slice(0, 2000)),
+  journalExport: () => ipcRenderer.invoke('journal:export'),
   briefOpen: (kind) => ipcRenderer.send('brief:open', kind === 'vol' ? 'vol' : 'brief'),
   briefPush: (d) => ipcRenderer.send('brief:push', d),
   briefAction: (a) => ipcRenderer.send('brief:action', a),

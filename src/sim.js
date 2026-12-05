@@ -142,7 +142,7 @@ class SimLink extends EventEmitter {
       this.inSim = true;
       try {
         handle.subscribeToSystemEvent(EV_SIM, 'Sim');
-        handle.on('event', (e) => { if (e && e.clientEventId === EV_SIM) { this.inSim = e.data === 1; if (!this.inSim) { this.lastData = null; this.fx = null; } } });
+        handle.on('event', (e) => { if (e && e.clientEventId === EV_SIM) { this.inSim = e.data === 1; this.emit('log', 'MSFS : ' + (this.inSim ? 'vol chargé' : 'vol quitté (menu)')); if (!this.inSim) { this.lastData = null; this.fx = null; } } });
       } catch (e) { /* ancienne version de SimConnect : on se fie aux données */ }
       handle.on('simObjectData', (r) => {
         if (r.requestID === REQ2) {
@@ -175,7 +175,7 @@ class SimLink extends EventEmitter {
         if (this.inSim === false) return; // au menu de MSFS
         // avion « téléporté » (vol quitté, nouveau vol chargé, retour au menu) : plus de 10 NM en moins de 5 s → 30 s sans données
         const now = Date.now(), prev = this.lastData;
-        if (prev && now - prev.at < 5000 && Math.abs(v[0]) <= 90 && Math.abs(prev.lat) <= 90 && Math.abs(v[0] - prev.lat) + Math.abs(v[1] - prev.lon) * Math.cos(v[0] * Math.PI / 180) > 10 / 60) { this.jumpUntil = now + 30000; this.lastData = null; this.fx = null; }
+        if (prev && now - prev.at < 5000 && Math.abs(v[0]) <= 90 && Math.abs(prev.lat) <= 90 && Math.abs(v[0] - prev.lat) + Math.abs(v[1] - prev.lon) * Math.cos(v[0] * Math.PI / 180) > 10 / 60) { this.jumpUntil = now + 30000; this.lastData = null; this.fx = null; this.emit('log', 'Avion déplacé d’un coup (nouveau vol ou menu) : données ignorées 30 s'); }
         if (this.jumpUntil && now < this.jumpUntil) return;
         this.lastData = { hdg: v[7], fuelKg: v[9] * 0.4536, alt: v[2] + (this.altCorr || 0), vs: v[6], ias: v[4], agl: v[3], gs: v[5], lat: v[0], lon: v[1], onGround: v[8] > 0.5, engOn: v[10] > 0.5 || v[11] > 0.5, engBoth: v[10] > 0.5 && v[11] > 0.5, at: Date.now() };
         if (!this.fenixOn) this.watchFenix(); // le nom de l'avion n'est pas toujours donné par MSFS 2024 : on lit le FCU dans tous les cas

@@ -59,6 +59,7 @@ async function runQueue() {
 }
 function maxSays(text, quiet) {
   $('maxSay').textContent = text;
+  try { afv.journalAdd('max-écran', text); } catch (e) { /* rien */ }
   S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text, at: Date.now() }]).slice(-4);
   if (!quiet) maxSpeak(text);
   pushMax();
@@ -3379,4 +3380,13 @@ document.addEventListener('click', async (e) => {
   b.disabled = true; await afv.liveryRestore(b.dataset.livrestore);
   $('livAddMsg').style.color = ''; $('livAddMsg').textContent = 'Livrée remise dans ta liste.';
   await loadLiveries(false);
+});
+
+// ---------------- journal de bugs ----------------
+window.addEventListener('error', (e) => { try { afv.journalAdd('erreur', 'écran : ' + (e.message || '') + ' (' + (e.filename || '').split('/').pop() + ':' + (e.lineno || '') + ')' + (e.error && e.error.stack ? ' ' + e.error.stack : '')); } catch (err) { /* rien */ } });
+window.addEventListener('unhandledrejection', (e) => { try { afv.journalAdd('erreur', 'écran, promesse : ' + ((e.reason && e.reason.stack) || e.reason)); } catch (err) { /* rien */ } });
+{ const ce = console.error.bind(console); console.error = (...a) => { try { afv.journalAdd('erreur', 'écran : ' + a.map((x) => (x && x.stack) || (typeof x === 'object' ? JSON.stringify(x) : x)).join(' ')); } catch (err) { /* rien */ } ce(...a); }; }
+$('btnJournal').addEventListener('click', async () => {
+  const r = await afv.journalExport();
+  $('journalMsg').textContent = r && r.ok ? 'Journal enregistré : ' + r.file.split(/[\\/]/).pop() + '. Envoie ce fichier.' : r && r.error ? 'Impossible d’enregistrer le journal : ' + r.error : '';
 });

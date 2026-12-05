@@ -31,7 +31,15 @@ const VERSION = require('../package.json').version;
 
 // Filet de sécurité : une erreur imprévue (par exemple un paquet abîmé envoyé par le simulateur)
 // est notée dans « erreurs.log » au lieu d'afficher une fenêtre d'erreur et de bloquer le tracker.
+// Journal de bugs (journal.log) : à exporter depuis Réglages pour comprendre un problème
+let journal = null;
+const jlog = (kind, text) => { try { if (!journal) journal = new (require('./journal').Journal)(app.getPath('userData'), VERSION); journal.add(kind, text); } catch (e) { /* rien */ } };
+process.on('unhandledRejection', (e) => jlog('erreur', 'promesse : ' + ((e && e.stack) || e)));
+{ const ce = console.error.bind(console), cw = console.warn.bind(console);
+  console.error = (...a) => { jlog('erreur', a.map((x) => (x && x.stack) || (typeof x === 'object' ? JSON.stringify(x) : x)).join(' ')); ce(...a); };
+  console.warn = (...a) => { jlog('alerte', a.join(' ')); cw(...a); }; }
 process.on('uncaughtException', (e) => {
+  jlog('erreur', 'plantage évité : ' + ((e && e.stack) || e));
   try {
     const f = path.join(app.getPath('userData'), 'erreurs.log');
     fs.appendFileSync(f, new Date().toISOString() + ' v' + VERSION + ' ' + ((e && e.stack) || e) + '\n');
@@ -280,7 +288,15 @@ function refreshFleet() {
 let flight = null; // { engine, plan, mode, aircraft, demo, timer, log }
 let lastSent = 0;
 
-const send = (ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
+// ce que le tracker montre ou fait dire à Max est aussi noté dans le journal de bugs
+const JOURNAL_CH = { 'auto:say': 'max', 'gsx:event': 'gsx', 'sim:status': 'simu', 'flight:paused': 'vol', 'auto:askDescent': 'max', 'auto:askAppr': 'max', 'batc:taxi': 'beyondatc', 'batc:clearance': 'beyondatc', 'batc:push': 'beyondatc' };
+const send = (ch, data) => {
+  try {
+    if (JOURNAL_CH[ch]) jlog(JOURNAL_CH[ch], ch + ' ' + JSON.stringify(data));
+    else if (ch === 'flight:event' && data && !/^(tick)$/.test(data.type)) jlog('vol', JSON.stringify(data));
+  } catch (e) { /* rien */ }
+  if (win && !win.isDestroyed()) win.webContents.send(ch, data);
+};
 
 // ---------- scènes des aéroports du jour (comme MSFS Addons Linker) ----------
 const scenes = require('./scenes');
@@ -1600,6 +1616,34 @@ app.whenReady().then(() => {
 
   sim.on('status', (s) => send('sim:status', s));
   sim.on('log', (m) => console.warn(m));
+  // photo de l'état de l'avion toutes les 30 s pendant un vol (journal de bugs)
+  setInterval(() => {
+    try {
+      if (!flight || flight.mode === 'demo') return;
+      const t = sim.lastData, f = sim.fenix(), g = sim.gsx(), r = (n) => (Number.isFinite(n) ? Math.round(n) : n);
+      jlog('état', JSON.stringify({ phase: PHASES[flight.engine.phase], pause: flightPaused, auMenu: sim.inSim === false, simu: sim.connected,
+        avion: t ? { alt: r(t.alt), agl: r(t.agl), ias: r(t.ias), gs: r(t.gs), vs: r(t.vs), sol: t.onGround, moteurs: t.engOn } : null,
+        fenix: f ? { volets: f.flaps, train: f.gearDown, spoilers: f.spoilersArmed, phares: f.landingLights, nez: f.nose, turnoff: f.turnoff, strobe: f.strobe, beacon: f.beacon, apuMaster: f.apuMaster, apuDispo: f.apuAvail, fcuAlt: r(f.fcuAlt), ap: f.ap } : null,
+        gsx: g ? { emb: g.boarding, plein: g.refuel, bagages: g.cargoPct, depart: g.departure, push: g.pushStatus } : null,
+        tod: flight.engine.todInfo || null }));
+    } catch (e) { /* rien */ }
+  }, 30000);
+  // export du journal de bugs : un fichier texte à envoyer
+  ipcMain.on('journal:add', (_e, kind, text) => jlog(String(kind || 'écran').slice(0, 20), text));
+  ipcMain.handle('journal:export', async () => {
+    try {
+      const st = store.settings || {};
+      const head = 'Simulateur ' + (sim.connected ? 'connecté' : 'non connecté') + (sim.title ? ' · avion : ' + sim.title : '') + ' · vol ' + (flight ? (flight.mode || '') + ' ' + ((flight.plan && flight.plan.origin && flight.plan.origin.icao) || '') + '→' + ((flight.plan && flight.plan.destination && flight.plan.destination.icao) || '') : 'aucun') +
+        ' · aide au pilotage ' + (st.autoApproach === true ? 'oui' : 'non') + ' · Max au FCU ' + (st.autoFcu === true ? 'oui' : 'non') + ' · voix ' + (st.maxVoice ? 'oui' : 'non') + ' · BeyondATC ' + (st.batcSync !== false ? 'oui' : 'non');
+      const text = (journal || new (require('./journal').Journal)(app.getPath('userData'), VERSION)).export(head);
+      const def = path.join(app.getPath('desktop'), 'journal-tracker-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.txt');
+      const r = await dialog.showSaveDialog(win, { title: 'Enregistrer le journal de bugs', defaultPath: def, filters: [{ name: 'Texte', extensions: ['txt'] }] });
+      if (r.canceled || !r.filePath) return { ok: false };
+      fs.writeFileSync(r.filePath, text);
+      shell.showItemInFolder(r.filePath);
+      return { ok: true, file: r.filePath };
+    } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  });
   sim.on('data', (t) => { if (flight && flight.mode === 'demo') return; if (flight) flight.title = t.title; handleTelemetry(t); });
   sim.start();
 

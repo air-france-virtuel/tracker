@@ -20,7 +20,7 @@ const MAX_ALT = 41000;
 const CHUNK = 20; // crans par écriture au plus (accélération du bouton du Fenix)
 const WAIT = 600; // ms entre deux écritures
 const START_MS = 45000; // la montée ou la descente doit avoir démarré dans ce délai
-const TOD_ASK_MS = 30000; // au TOD : sans réponse du pilote, Max appuie sur ALT après 30 secondes
+const TOD_ASK_MS = 30000; // TOD et montée en croisière : sans réponse du pilote, Max le fait après 30 secondes
 const FINAL_MIN = 1500; // jamais d'altitude FCU plus basse, même si le FAF du simulateur l'est
 const APPR_NM = 20; // Max propose d'armer APPR à moins de 20 NM de la piste…
 const APPR_ALT = 8000; // … et sous 8 000 ft
@@ -143,6 +143,7 @@ class AutoFcu extends EventEmitter {
     this.atcSeen = true;
     if (f && f.onGround) return this.setOnGround(c.alt); // clairance au sol : altitude initiale au FCU, rien d'autre
     if (f && c.alt <= f.alt + 200) return; // pas une montée pour nous
+    if (this.cruising(f)) return this.askClimb(c.alt, 'Le contrôle autorise la montée'); // en croisière : Max demande d'abord
     this.go(c.alt, 'contrôle', { atcClimb: true });
   }
   // Le pilote a dit oui à la descente du contrôle. Sous le FL100 : seulement en descente gérée (contraintes du MCDU).
@@ -160,10 +161,26 @@ class AutoFcu extends EventEmitter {
     this.say('Je n’arrive pas à régler l’altitude initiale au FCU : règle-la toi-même.', 'red');
     return false;
   }
-  onStep(st, phase) { // palier SimBrief atteint
+  onStep(st) { // palier SimBrief atteint : en croisière, Max demande d'abord (sans réponse : il monte après 30 s)
     if (!this.on_ || !st || this.done.has('step-' + st.ident)) return;
     this.done.add('step-' + st.ident);
-    this.go(st.alt, 'palier SimBrief à ' + st.ident, phase);
+    const f = this.sim.fenix();
+    if (f && st.alt > f.alt + 200 && this.cruising(f)) return this.askClimb(st.alt, 'Palier SimBrief à ' + st.ident);
+    this.go(st.alt, 'palier SimBrief à ' + st.ident);
+  }
+  // En croisière : en palier au-dessus du FL200 (plus de montée initiale en cours)
+  cruising(f) { return !!f && !f.onGround && f.alt >= 20000 && Math.abs(f.vs || 0) < 500; }
+  askClimb(alt, why) {
+    if (this.askedClimb && this.askedClimb.alt === alt && Date.now() - this.askedClimb.at < 120000) return; // même montée (répétition, collationnement)
+    this.askedClimb = { alt, at: Date.now() };
+    this.emit('ask', { kind: 'climb', alt, timeout: TOD_ASK_MS, text: why + ' : je monte au ' + fl(alt) + ' ? Sans réponse, je le fais dans 30 secondes.' });
+  }
+  // Le pilote a dit oui (ou n'a pas répondu) : montée en croisière
+  cruiseClimb(alt) {
+    if (!this.on_ || !(alt >= MIN_ALT && alt <= MAX_ALT)) return null;
+    const f = this.sim.fenix();
+    if (f && alt <= f.alt + 200) return null; // déjà fait par le pilote
+    return this.go(alt, 'montée en croisière');
   }
   // TOD atteint : Max demande s'il appuie sur le bouton ALT (descente gérée : l'avion suit lui-même son profil).
   // Le pilote répond oui, ou ne répond pas pendant 30 secondes : Max appuie. Il ne règle aucune altitude.

@@ -85,8 +85,17 @@ const make = (o) => { const sim = fakeFenix(o); const a = new AutoFcu(sim, { wai
   const off = make(); off.a.setEnabled(false); r = await off.a.go(37000, 'palier'); assert.ok(!r.ok && !off.sim.st.writes.length && !off.said.length, 'réglage coupé : rien');
 
   // plan SimBrief uniquement : chaque palier une seule fois
-  t = make(); t.a.onStep({ ident: 'CASLU', alt: 37000 }); await t.a.busy; assert.strictEqual(t.sim.st.fcuAlt, 37000);
+  t = make({ vs: 1500 }); t.a.onStep({ ident: 'CASLU', alt: 37000 }); await t.a.busy; assert.strictEqual(t.sim.st.fcuAlt, 37000); // encore en montée : pas de question
   t.a.onStep({ ident: 'CASLU', alt: 37000 }); assert.strictEqual(t.a.busy, null, 'pas deux fois le même palier');
+  // en croisière (FL350 en palier) : palier SimBrief et montée du contrôle → Max demande d'abord (30 s)
+  t = make({ alt: 35000, fcuAlt: 35000, vs: 0 }); { const q = []; t.a.on('ask', (x) => q.push(x));
+    t.a.onStep({ ident: 'LUMAN', alt: 37000 });
+    assert.strictEqual(t.a.busy, null, 'rien avant la réponse'); assert.strictEqual(q.length, 1); assert.strictEqual(q[0].kind, 'climb'); assert.strictEqual(q[0].timeout, 30000);
+    assert.ok(/Palier SimBrief à LUMAN : je monte au FL370 \? Sans réponse/.test(q[0].text), q[0].text);
+    t.a.onAtc({ kind: 'climb', alt: 37000 }); assert.strictEqual(q.length, 1, 'même montée : une seule question');
+    await t.a.cruiseClimb(37000); assert.strictEqual(t.sim.st.fcuAlt, 37000);
+    t = make({ alt: 35000, fcuAlt: 35000, vs: 0 }); const q2 = []; t.a.on('ask', (x) => q2.push(x));
+    t.a.onAtc({ kind: 'climb', alt: 39000 }); assert.strictEqual(q2.length, 1); assert.ok(/Le contrôle autorise la montée : je monte au FL390/.test(q2[0].text)); }
 
   // près de la piste, assez bas : question pour APPR (une fois) ; Max ne descend plus tout seul vers le FAF
   const dest = { lat: 32.69, lon: -16.77, icao: 'LPMA' };

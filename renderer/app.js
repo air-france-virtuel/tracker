@@ -3099,6 +3099,15 @@ afv.on('auto:askDescent', (m) => {
     setPrompt(p);
     return;
   }
+  // montée en croisière (palier SimBrief ou contrôle) : même principe, Max monte après 30 secondes sans réponse
+  if (m && m.kind === 'climb' && m.alt) {
+    maxSays(m.text);
+    const p = { text: m.text, yes: 'Oui, monte', no: 'Non, je le fais', onYes: () => { clearTimeout(t); afv.autoClimb(m.alt); }, onNo: () => { clearTimeout(t); maxSays('D’accord, je te laisse monter.'); },
+      voice: (q) => /\b(oui|vas-y|vas y|monte|ok|d.accord)\b/.test(q) ? 'yes' : /\bnon\b/.test(q) ? 'no' : null };
+    const t = setTimeout(() => { if (S.maxPrompt === p) { setPrompt(null); afv.autoClimb(m.alt); } }, m.timeout || 30000);
+    setPrompt(p);
+    return;
+  }
   if (!m || !m.alt) return;
   maxSays(m.text);
   setPrompt({ text: m.text, yes: 'Oui, descends', no: 'Non, je le fais', onYes: () => afv.autoDescent(m.alt), onNo: () => maxSays('D’accord, je te laisse gérer la descente.'),

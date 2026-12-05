@@ -1117,6 +1117,7 @@ app.whenReady().then(() => {
   auto.on('ask', (q) => send('auto:askDescent', q));
   ipcMain.handle('auto:descent', (_e, alt) => { auto.atcDescent(+alt); return true; });
   ipcMain.handle('auto:todPush', () => { auto.todPush(); return true; });
+  ipcMain.handle('auto:climb', (_e, alt) => { auto.cruiseClimb(+alt); return true; });
   // Départ : SID qui part de la piste conseillée, QNH réel
   ipcMain.handle('depart:conseil', async (_e, x) => {
     x = x || {};

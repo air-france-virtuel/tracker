@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('afv', {
   mcduAppr: () => ipcRenderer.invoke('mcdu:appr'),
   autoDescent: (alt) => ipcRenderer.invoke('auto:descent', alt),
   autoTodPush: () => ipcRenderer.invoke('auto:todPush'),
+  autoClimb: (alt) => ipcRenderer.invoke('auto:climb', alt),
   autobrakeAdvice: (a) => ipcRenderer.invoke('approche:advice', a),
   approcheConseil: (a) => ipcRenderer.invoke('approche:conseil', a),
   departConseil: (a) => ipcRenderer.invoke('depart:conseil', a),

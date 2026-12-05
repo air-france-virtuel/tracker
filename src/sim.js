@@ -161,7 +161,7 @@ class SimLink extends EventEmitter {
           try { title = d.readString256(); this.title = title; } catch (e) { title = this.title; } // nom de l'avion tronqué : on garde le précédent
         } catch (e) { return; }
         if (v.some((x) => typeof x !== 'number' || Number.isNaN(x))) return;
-        this.lastData = { fuelKg: v[9] * 0.4536, alt: v[2] + (this.altCorr || 0), vs: v[6], ias: v[4], agl: v[3], gs: v[5], lat: v[0], lon: v[1], onGround: v[8] > 0.5, engOn: v[10] > 0.5 || v[11] > 0.5, engBoth: v[10] > 0.5 && v[11] > 0.5, at: Date.now() };
+        this.lastData = { hdg: v[7], fuelKg: v[9] * 0.4536, alt: v[2] + (this.altCorr || 0), vs: v[6], ias: v[4], agl: v[3], gs: v[5], lat: v[0], lon: v[1], onGround: v[8] > 0.5, engOn: v[10] > 0.5 || v[11] > 0.5, engBoth: v[10] > 0.5 && v[11] > 0.5, at: Date.now() };
         if (!this.fenixOn) this.watchFenix(); // le nom de l'avion n'est pas toujours donné par MSFS 2024 : on lit le FCU dans tous les cas
         this.emit('data', {
           lat: v[0], lon: v[1], alt: v[2] + (this.altCorr || 0), altTrue: v[2], agl: v[3], ias: v[4], gs: v[5], vs: v[6], hdg: v[7],

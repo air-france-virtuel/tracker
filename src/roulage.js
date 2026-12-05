@@ -280,4 +280,23 @@ class Roulage {
   }
 }
 
-module.exports = { Roulage, query, compact, graph, route, routeVia, findPark, sentence, distM };
+// L'avion est-il sur une piste, aligné dans son axe ? (alignement sans contrôle, pour le copilote)
+// ways : pistes de l'aéroport ({ k: 'rwy', g: [[lat, lon], …] }) ; pos : { lat, lon } ; hdg : cap vrai (degrés)
+function alignedOnRunway(ways, pos, hdg) {
+  if (!pos || !isFinite(pos.lat) || !isFinite(hdg)) return false;
+  const kx = Math.cos(pos.lat * Math.PI / 180) * 111320, ky = 110540;
+  for (const w of ways || []) {
+    if (w.k !== 'rwy' || !w.g || w.g.length < 2) continue;
+    for (let i = 1; i < w.g.length; i++) {
+      const ax = (w.g[i - 1][1] - pos.lon) * kx, ay = (w.g[i - 1][0] - pos.lat) * ky, bx = (w.g[i][1] - pos.lon) * kx, by = (w.g[i][0] - pos.lat) * ky;
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy; if (L2 < 100) continue;
+      const u = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)), cx = ax + u * dx, cy = ay + u * dy;
+      if (Math.hypot(cx, cy) > 25) continue; // à plus de 25 m de l'axe
+      const brg = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360, diff = Math.abs(((hdg - brg) % 180 + 180) % 180);
+      if (Math.min(diff, 180 - diff) <= 15) return true; // aligné (dans un sens ou dans l'autre)
+    }
+  }
+  return false;
+}
+
+module.exports = { Roulage, query, compact, graph, route, routeVia, findPark, sentence, distM, alignedOnRunway };

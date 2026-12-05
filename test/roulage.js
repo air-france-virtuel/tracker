@@ -43,5 +43,13 @@ console.log('CARTE DE ROULAGE : TOUS LES TESTS PASSENT');
   assert.ok(/^Roulage donné par le contrôle : via P50, P55.*S11 jusqu’au point d’arrêt de la piste 14R/.test(R.sentence(exact, '14R')), R.sentence(exact, '14R'));
   const odd = R.routeVia(d, start, { via: ['P50', 'ZZ9', 'M11', 'S11'], thr });
   assert.ok(odd.ok && odd.missing[0] === 'ZZ9' && !/OpenStreetMap/.test(R.sentence(odd, '14R')), 'pas de remarque sur le plan OpenStreetMap');
-  console.log('roulage du contrôle : OK');
+  // alignement sur une piste (copilote sans BeyondATC) : dans l'axe, à moins de 25 m, dans un sens ou dans l'autre
+{
+  const { alignedOnRunway } = require('../src/roulage');
+  const rw = [{ k: 'rwy', g: [[49.0, 2.50], [49.0, 2.55]] }];
+  assert.ok(alignedOnRunway(rw, { lat: 49.0001, lon: 2.52 }, 90) && alignedOnRunway(rw, { lat: 49.0001, lon: 2.52 }, 268));
+  assert.ok(!alignedOnRunway(rw, { lat: 49.0001, lon: 2.52 }, 0), 'traversée de piste : pas aligné');
+  assert.ok(!alignedOnRunway(rw, { lat: 49.001, lon: 2.52 }, 90), 'taxiway parallèle : pas sur la piste');
+}
+console.log('roulage du contrôle : OK');
 }

@@ -108,8 +108,23 @@ function applyFinal() {
   const ap = lastArrAdv.adv && lastArrAdv.adv.approach;
   auto.setFinal(ap && ap.fafFt ? { alt: ap.fafFt, fix: ap.faf, label: ap.label, dest: { lat: +fd.lat, lon: +fd.lon, icao: fd.icao } } : null);
 }
+// Alignement sans BeyondATC : l'avion est sur la piste de départ, dans l'axe, depuis 3 secondes
+let depRunways = null, depRunwaysFor = '', depRunwaysLoad = null, alignedSince = 0;
+function lineupWatch(ph) {
+  const o = flight && flight.plan && flight.plan.origin;
+  if (!o || !o.icao || ph == null || ph > 1 || copiloteLineup) return;
+  if (depRunwaysFor !== o.icao && depRunwaysLoad) {
+    depRunwaysFor = o.icao; depRunways = null;
+    depRunwaysLoad(o.icao, +o.lat, +o.lon).then((d) => { if (depRunwaysFor === o.icao) depRunways = (d.ways || []).filter((w) => w.k === 'rwy'); }).catch(() => { /* pas de plan : seulement « line up » de BeyondATC */ });
+  }
+  const t = sim.lastData; if (!depRunways || !t || !t.onGround) return;
+  const mv = sim.extra && Number.isFinite(sim.extra.magVar) ? sim.extra.magVar : 0, hdg = t.hdg + mv; // cap magnétique → vrai
+  if (require('./roulage').alignedOnRunway(depRunways, { lat: t.lat, lon: t.lon }, hdg)) { if (!alignedSince) alignedSince = Date.now(); if (Date.now() - alignedSince > 3000) copiloteLineup = true; }
+  else alignedSince = 0;
+}
 function copiloteTick() {
   if (!sim.fenix()) return;
+  try { lineupWatch(flight && flight.mode !== 'demo' ? flight.engine.phase : null); } catch (e) { /* rien */ }
   const ph = flight && flight.mode !== 'demo' ? flight.engine.phase : (copilote.phase >= 7 ? 8 : null); // après la fin du vol : gestes de la porte
   const p = flight && flight.plan;
   try { copilote.tick({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup, takeoffClr: copiloteTakeoff, planFuel: p && p.fuelPlanKg, gsxPush: gsxWatch.pushing(sim.gsx()), gsxPushDone: gsxWatch.pushDone(sim.gsx()) }); } catch (err) { console.error('copilote :', err); }
@@ -418,7 +433,7 @@ function finishFlight() {
 
 function stopFlight(keep) {
   flightPaused = false;
-  if (!keep) { copilote.reset(); copiloteLineup = false; copiloteTakeoff = false; }
+  if (!keep) { copilote.reset(); copiloteLineup = false; copiloteTakeoff = false; alignedSince = 0; }
   auto.reset(); approche.reset(); mcduOffered = false;
   if (flight && flight.timer) clearInterval(flight.timer);
   if (keep) saveFlightState(true); else clearFlightState();
@@ -1051,6 +1066,7 @@ app.whenReady().then(() => {
   const roulageMod = require('./roulage');
   const { runwayEnds } = require('./pistes');
   const roulage = new roulageMod.Roulage(path.join(dataDir(), 'roulage'), (u, o) => require('electron').net.fetch(u, o));
+  depRunwaysLoad = (icao, lat, lon) => roulage.airport(icao, lat, lon); // pistes de départ, pour l'alignement sans BeyondATC
   ipcMain.handle('app:show', () => { showMain(); return true; });
   // ap : { icao, lat, lon } ; rwy : piste de départ (ex. 27L) ; pos : position de l'avion (facultative)
   // opts.to = 'park' : roulage à l'arrivée jusqu'au parking (opts.park = place demandée, ex. « F23 »)

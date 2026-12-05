@@ -1,6 +1,7 @@
 'use strict';
 // Max aux commandes du FCU du Fenix A320 : paliers de montée et descente, pilote automatique engagé.
-// - montée : paliers du plan SimBrief et montées autorisées par BeyondATC ;
+// - montée : il ne règle pas les altitudes de BeyondATC (au sol ni pendant la montée) ; en croisière, pour un palier
+//   SimBrief ou une montée du contrôle, il demande d'abord et monte après 30 s sans réponse ;
 // - descente : au TOD, Max demande s'il appuie sur le bouton ALT (descente gérée par l'avion) et le fait tout seul
 //   sans réponse après 30 secondes ; il ne règle pas les altitudes de descente (c'est le pilote, avec BeyondATC)
 // - il règle l'altitude du FCU (bouton tourné cran par cran, 100 ft par cran), puis tire le bouton (montée)
@@ -141,10 +142,10 @@ class AutoFcu extends EventEmitter {
     if (c.kind === 'descend') return;
     if (c.kind !== 'climb') return;
     this.atcSeen = true;
-    if (f && f.onGround) return this.setOnGround(c.alt); // clairance au sol : altitude initiale au FCU, rien d'autre
-    if (f && c.alt <= f.alt + 200) return; // pas une montée pour nous
-    if (this.cruising(f)) return this.askClimb(c.alt, 'Le contrôle autorise la montée'); // en croisière : Max demande d'abord
-    this.go(c.alt, 'contrôle', { atcClimb: true });
+    // altitudes de BeyondATC : c'est le pilote qui les règle (au sol et pendant la montée) ;
+    // seule exception, une montée en croisière : Max demande d'abord, et monte après 30 s sans réponse
+    if (!f || f.onGround || c.alt <= f.alt + 200 || !this.cruising(f)) return;
+    this.askClimb(c.alt, 'Le contrôle autorise la montée');
   }
   // Le pilote a dit oui à la descente du contrôle. Sous le FL100 : seulement en descente gérée (contraintes du MCDU).
   atcDescent(alt) {

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Carte de roulage</title>
+<style>
+:root{--navy:#0A1E4A;--navy2:#1A3A7C;--red:#C8102E;--ink:#14213D;--muted:#5B667D;--line:#DDE2EC;--bg:#F2F4F8}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:#fff;font-family:'Segoe UI',system-ui,sans-serif;color:var(--ink);overflow:hidden;user-select:none}
+.tmap{position:absolute;left:0;top:0;bottom:0;right:0;background:#fff;border:1px solid var(--line);border-left:4px solid var(--red);border-radius:12px;padding:6px;display:flex;flex-direction:column;min-height:0;box-shadow:0 10px 30px rgba(10,30,74,.35)}
+.tmap .tt{display:flex;align-items:center;gap:6px;padding:0 2px 5px}
+.tmap .tt div{flex:1;min-width:0}.tmap .tt b{display:block;font-size:12.5px;color:var(--navy)}.tmap .tt span{display:block;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tmap .tt button{flex:none;height:26px;min-width:26px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--navy);cursor:pointer;font:inherit;font-size:11px;font-weight:700;padding:0 7px;display:flex;align-items:center;justify-content:center}
+.tmap .tt button:hover{background:#E6ECF8}
+.tmap .tt button[aria-pressed="true"]{background:var(--red);border-color:var(--red);color:#fff}
+.tmap .legs{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:2px 2px 6px}
+.tmap .legs b{background:#C8102E;color:#fff;border-radius:6px;padding:3px 9px;font-size:15px;font-weight:800}
+.tmap .legs i{color:#5B667D;font-style:normal;font-weight:700}
+.tmap .tsay{font-size:12px;color:#14213D;line-height:1.35;padding:0 2px 6px}
+.tmap svg{width:100%;flex:1;min-height:180px;background:#EEF2F8;border-radius:7px;cursor:grab;touch-action:none}
+.tmap svg:active{cursor:grabbing}
+.tmap .lg{display:flex;flex-wrap:wrap;gap:8px;font-size:10.5px;color:var(--muted);padding:5px 2px 0}.tmap .lg i{display:inline-block;width:10px;height:4px;border-radius:2px;margin-right:4px;vertical-align:middle}
+/* fenêtre à part : on la déplace par sa barre de titre, on l'agrandit par ses bords */
+.tmap{border-radius:0;box-shadow:none;border:1px solid var(--line);border-left:4px solid var(--red)}
+.tmap .tt{-webkit-app-region:drag;cursor:grab}
+.tmap .tt button,.tmap .tt input{-webkit-app-region:no-drag}
+.tmap .tt input{width:60px;accent-color:#C8102E}
+</style>
+</head>
+<body>
+<div class="tmap" id="tmap">
+  <div class="tt"><div><b id="tmT">Carte de roulage</b><span id="tmS"></span></div><input type="range" id="tmOp" min="40" max="100" value="100" title="Transparence" aria-label="Transparence de la carte"><button type="button" id="tmFollow" title="Suivre mon avion : la carte reste centrée sur lui" aria-pressed="false">Suivre</button><button type="button" id="tmTr" title="Ouvrir la grande carte dans le tracker">Tracker</button><button type="button" id="tmX" title="Fermer la carte" aria-label="Fermer la carte">✕</button></div>
+  <div class="legs" id="tmLegs" aria-label="Ton chemin"></div>
+  <div class="tsay" id="tmSay"></div>
+  <svg id="tmSvg" viewBox="0 0 1000 780" role="img" aria-label="Carte de roulage avec ton chemin"></svg>
+  <div class="lg"><span><i style="background:#C8102E"></i>Ton chemin</span><span><i style="background:#3B4660"></i>Pistes</span><span><i style="background:#C9D2E3"></i>Taxiways</span><span><i style="background:#fff;border:2px solid #C8102E;width:8px;height:8px;border-radius:50%"></i>Points de passage</span><span>Molette : zoom · glisser : déplacer</span></div>
+</div>
+<script src="taxi.js"></script>
+</body>
+</html>

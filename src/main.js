@@ -794,12 +794,40 @@ app.whenReady().then(() => {
     maxWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     maxWin.savePos = () => { if (maxWin && !maxWin.isDestroyed() && !maxWin.taxiPrev) { const b = maxWin.getBounds(); store.settings.maxPos = { v: 2, x: b.x, y: b.y }; saveStore(); } };
     maxWin.on('moved', maxWin.savePos);
-    maxWin.on('closed', () => { maxWin = null; send('max:state', false); });
+    maxWin.on('closed', () => { maxWin = null; send('max:state', false); try { taxiUpdate(null); } catch (e) { /* rien */ } });
     send('max:state', true);
     return true;
   });
   ipcMain.handle('max:close', () => { if (maxWin && !maxWin.isDestroyed()) maxWin.close(); return true; });
-  ipcMain.on('max:push', (_e, d) => { if (maxWin && !maxWin.isDestroyed()) maxWin.webContents.send('max:data', d); });
+  // carte de roulage : dans sa propre fenêtre (déplaçable et redimensionnable, séparée du petit Max)
+  let taxiWin = null, taxiLast = null;
+  function taxiUpdate(t) {
+    taxiLast = t || null;
+    if (!taxiLast) { if (taxiWin && !taxiWin.isDestroyed()) taxiWin.close(); return; }
+    if (taxiWin && !taxiWin.isDestroyed()) { taxiWin.webContents.send('taxi:data', taxiLast); return; }
+    const { screen } = require('electron');
+    const wa = screen.getPrimaryDisplay().workArea, p = store.settings.taxiPos || {};
+    const inside = p.x != null && screen.getAllDisplays().some((d) => p.x >= d.bounds.x - 50 && p.x < d.bounds.x + d.bounds.width - 50 && p.y >= d.bounds.y - 10 && p.y < d.bounds.y + d.bounds.height - 50);
+    const w = Math.max(300, Math.min(1600, p.w || 560)), h = Math.max(260, Math.min(1400, p.h || 520));
+    taxiWin = new BrowserWindow({
+      width: w, height: h, x: inside ? p.x : wa.x + 20, y: inside ? p.y : wa.y + wa.height - h - 20, minWidth: 280, minHeight: 240,
+      frame: false, resizable: true, alwaysOnTop: true, show: false, skipTaskbar: true, title: 'Carte de roulage',
+      icon: path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
+    });
+    taxiWin.setAlwaysOnTop(true, 'screen-saver'); // au-dessus du simulateur
+    taxiWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    taxiWin.loadFile(path.join(__dirname, '..', 'renderer', 'taxi.html'));
+    taxiWin.once('ready-to-show', () => { if (taxiWin && !taxiWin.isDestroyed()) taxiWin.showInactive(); }); // le simulateur garde le focus
+    taxiWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    const savePos = () => { if (taxiWin && !taxiWin.isDestroyed()) { const b = taxiWin.getBounds(); store.settings.taxiPos = { x: b.x, y: b.y, w: b.width, h: b.height }; saveStore(); } };
+    taxiWin.on('moved', savePos); taxiWin.on('resized', savePos);
+    taxiWin.on('closed', () => { taxiWin = null; });
+  }
+  ipcMain.on('max:push', (_e, d) => {
+    try { taxiUpdate(d && d.taxi); } catch (e) { /* rien */ }
+    if (maxWin && !maxWin.isDestroyed()) maxWin.webContents.send('max:data', Object.assign({}, d, { taxi: null })); // la carte n'est plus collée à Max
+  });
   // ---------- briefing de Max détaché : petite fenêtre toujours au-dessus du simulateur ----------
   // le tracker de vol se détache aussi (même fenêtre, sans le bouton Écouter)
   const detWins = { brief: null, vol: null }, detLast = { brief: null, vol: null };
@@ -848,6 +876,8 @@ app.whenReady().then(() => {
   ipcMain.on('max:action', (_e, a) => {
     if (!a || typeof a.type !== 'string') return;
     if (a.type === 'close') { if (maxWin && !maxWin.isDestroyed()) maxWin.close(); return; }
+    if (a.type === 'taxiReady') { if (taxiWin && !taxiWin.isDestroyed() && taxiLast) taxiWin.webContents.send('taxi:data', taxiLast); return; }
+    if (a.type === 'taxiOpacity') { if (taxiWin && !taxiWin.isDestroyed()) taxiWin.setOpacity(Math.max(0.4, Math.min(1, +a.v || 1))); return; }
     // souris sur le copilote, ses bulles ou la carte : la fenêtre prend les clics ; ailleurs, ils passent au simulateur
     if (a.type === 'mouse' && maxWin && !maxWin.isDestroyed()) { maxWin.setIgnoreMouseEvents(!a.on, { forward: true }); return; }
     // le pilote déplace le copilote en le faisant glisser

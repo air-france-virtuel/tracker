@@ -135,9 +135,9 @@
       "Fenix : le TOD vient maintenant du Fenix lui-même. Max le lit dans le F-PLN du MCDU de droite (côté copilote) en montée et en croisière, de plus en plus souvent quand il approche. Le tracker, la fenêtre détachée et la demande d’appuyer sur ALT suivent ce TOD, et plus celui de SimBrief (qui pouvait avoir 20 à 30 NM d’écart). Sans Fenix, le TOD de SimBrief reste utilisé",
       "Briefing de Max : Max calcule le BARO d’approche à entrer dans le MCDU (PERF APPR) : altitude de la piste d’arrivée lue dans le simulateur (sinon celle de l’aéroport, SimBrief) + la hauteur de décision du type d’approche (ILS +200 ft, RNAV +250 ft, VOR/LOC +400 ft, NDB +450 ft). À vérifier sur la carte d’approche",
       "En arrivant à la porte (l’avion roule doucement à moins de 60 m d’une place de parking), Max éteint les phares d’atterrissage, le feu de nez et les turnoff pour ne pas éblouir le personnel au sol",
-      "Carte de roulage par-dessus le simulateur : elle se déplace en glissant sa barre de titre (le copilote suit), et la position est gardée après le roulage",
       "Carte de roulage par-dessus le simulateur : les points de passage sont marqués et numérotés sur le chemin (1 · W, 2 · B…), et un bouton « Suivre » garde la carte centrée sur ton avion (il s’arrête si tu déplaces la carte à la main)",
-      "Réglages › « Tester la liaison avec le Fenix » dit aussi ce que Max attend pour démarrer l’APU au départ (fin de l’embarquement, des bagages ou du plein GSX, suivi du vol pas démarré…)"
+      "Réglages › « Tester la liaison avec le Fenix » dit aussi ce que Max attend pour démarrer l’APU au départ (fin de l’embarquement, des bagages ou du plein GSX, suivi du vol pas démarré…)",
+      "Carte de roulage dans sa propre fenêtre, séparée du petit Max : tu la déplaces par sa barre de titre, tu l’agrandis par ses bords, avec une transparence réglable ; sa place et sa taille sont gardées pour les vols suivants"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

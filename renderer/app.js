@@ -1853,7 +1853,7 @@ function regCat(p) {
 // Discord : la rotation du jour de chaque avion de la compagnie, refaite par le tracker
 let fleetSent = '';
 function sendFleet() {
-  const list = (S.plan2.company || []).map((x) => { const h = hangarState(x.reg); return { reg: x.reg, type: x.type, cat: regCat(x), from: (h && h.location) || 'LFPG' }; });
+  const list = (S.plan2.company || []).map((x) => { const h = hangarState(x.reg); return { reg: x.reg, type: x.type, cat: regCat(x), from: (h && h.location) || 'LFPG', seed: S.gen.seed || 0 }; }); // même graine que Planning du jour : mêmes rotations
   const k = JSON.stringify(list); if (!list.length || k === fleetSent) return;
   fleetSent = k; afv.genFleet(list).catch(() => { fleetSent = ''; });
 }

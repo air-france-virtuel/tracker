@@ -813,7 +813,7 @@ app.whenReady().then(() => {
   const shown = (_o, r) => r;
   ipcMain.handle('gen:fleet', (_e, list) => {
     const ok = (x) => x && /^[A-Z0-9-]{3,10}$/.test(String(x.reg || '')) && CAT_NAME[x.cat] && /^[A-Z0-9]{3,4}$/.test(String(x.from || ''));
-    store.genFleet = (Array.isArray(list) ? list : []).filter(ok).slice(0, 12).map((x) => ({ reg: x.reg, type: String(x.type || 'A320').slice(0, 6), cat: x.cat, from: x.from }));
+    store.genFleet = (Array.isArray(list) ? list : []).filter(ok).slice(0, 12).map((x) => ({ reg: x.reg, type: String(x.type || 'A320').slice(0, 6), cat: x.cat, from: x.from, seed: Number.isInteger(x.seed) ? x.seed : 0 }));
     saveStore(); regenShown(); return true;
   });
   async function regenShown() {
@@ -826,7 +826,8 @@ app.whenReady().then(() => {
       const catOf = (a) => { const c = CATS[a.type] || ['court', 'moyen']; const same = fleet.filter((x) => x.type === a.type).map((x) => x.reg).sort(); return c[(Math.max(0, same.indexOf(a.reg)) + day) % c.length]; };
       for (const a0 of fleet) {
         const a = Object.assign({}, a0, { cat: catOf(a0) });
-        const r = generateur.day({ type: a.type, cat: a.cat, from: a.from, seed: a.reg, now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() });
+        const r = generateur.day({ type: a.type, cat: a.cat, from: a.from, seed: a.seed || 0, // même rotation que dans Planning du jour
+ now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() });
         if (r && r.ok) for (const f of r.legs || []) flights.push(Object.assign({}, f, { reg: a.reg, grp: a.reg + ' · ' + CAT_NAME[a.cat] }));
       }
       genShown = { flights };

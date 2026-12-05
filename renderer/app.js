@@ -2222,8 +2222,7 @@ function renderBriefing(pl, auto, quiet) {
   if (quiet) { box.scrollTop = keep; return; } // mise à jour en direct : rien d'autre ne bouge
   $('briefModal').hidden = false;
   $('btnBriefing').hidden = false;
-  $('maxSay').textContent = 'Briefing prêt : ' + pl.origin.icao + ' → ' + pl.destination.icao + (fl ? ', ' + fl : '') + '. ' + tips[0];
-  if (auto) { maxQueue.length = 0; maxSpeak(S.briefSay); }
+  // le briefing reste dans sa fenêtre : le petit Max (copilote par-dessus le simulateur) ne le dit pas ; « Écouter Max » le lit à la demande
 }
 $('btnBriefClose').addEventListener('click', () => { $('briefModal').hidden = true; });
 // briefing détaché : il s'ouvre dans une petite fenêtre par-dessus le simulateur et se met à jour en direct

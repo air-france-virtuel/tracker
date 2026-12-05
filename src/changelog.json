@@ -142,7 +142,8 @@
       "Annonce « Minimum » de Max en approche (l’avion l’annonce déjà lui-même)",
       "Ancienne fenêtre de Max par-dessus le simulateur (remplacée par le copilote dessiné) : la zone de question écrite, les boutons de questions rapides, l’historique, la ligne « avant le TOD » et le bouton Réduire. ainsi que le micro. Pour poser une question, utilise le panneau de Max dans le tracker",
       "Max ne règle plus les altitudes de descente : plus de descente au niveau du plan SimBrief au TOD, plus de question « Le contrôle demande de descendre… Je descends ? », plus de descente vers l’altitude d’approche finale sous le FL100. C’est toi qui règles les altitudes données par BeyondATC",
-      "Max ne règle plus les altitudes données par BeyondATC au sol (altitude initiale de la clairance) ni pendant la montée : c’est toi qui les règles. Il ne s’en occupe plus qu’en croisière, en te demandant d’abord"
+      "Max ne règle plus les altitudes données par BeyondATC au sol (altitude initiale de la clairance) ni pendant la montée : c’est toi qui les règles. Il ne s’en occupe plus qu’en croisière, en te demandant d’abord",
+      "Le briefing n’est plus lu ni affiché par Max dans ses bulles quand il s’ouvre : il reste dans sa fenêtre (bouton « Écouter Max » pour l’entendre)"
     ],
     "fixed": [
       "Altitude : le tracker affiche maintenant la même altitude que l’écran de vol de l’avion (niveau de vol standard au-dessus de 18 000 ft, altitude au calage du pilote en dessous). Avant, il montrait l’altitude géométrique, qui pouvait différer de plus de 1 000 ft (ex. FL298 au lieu de FL310)",

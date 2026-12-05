@@ -808,7 +808,25 @@ app.whenReady().then(() => {
   // générateur de vols du Planning du jour
   // vols proposés à l'écran (catégorie choisie) : affichés sur Discord tant qu'aucun vol n'est choisi
   let genShown = null;
-  const shown = (o, r, mode) => { if (r && r.ok && o && o.show) { genShown = { cat: o.cat || r.cat, mode, flights: (mode === 'jour' ? r.legs : r.flights || []).map((f) => Object.assign({}, f, { reg: f.reg || o.reg || '' })) }; onDayChanged(); } return r; };
+  const shown = (o, r, mode) => {
+    if (r && r.ok && o && o.show) {
+      genShown = { cat: o.cat || r.cat, mode, flights: (mode === 'jour' ? r.legs : r.flights || []).map((f) => Object.assign({}, f, { reg: f.reg || o.reg || '' })) };
+      // dernier choix gardé : au prochain lancement, Discord affiche la même catégorie sans repasser par Planning du jour
+      store.genSel = { type: o.type, cat: o.cat, from: o.from, seed: o.seed || 0, reg: o.reg || '', mode }; saveStore();
+      onDayChanged();
+    }
+    return r;
+  };
+  // vols proposés refaits sans ouvrir Planning du jour (au lancement, puis toutes les heures), d'après le dernier choix
+  async function regenShown() {
+    const g = store.genSel; if (!g || !g.type || !g.cat) return;
+    try {
+      const p = await program(false);
+      const o = Object.assign({}, g, { show: true, now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() });
+      shown(Object.assign({}, g, { show: true }), g.mode === 'jour' ? generateur.day(o) : generateur.generate(o), g.mode === 'jour' ? 'jour' : 'vol');
+    } catch (e) { /* rien : la liste reste celle d'avant */ }
+  }
+  setInterval(() => { if (!store.genDay && !(store.genFlight && !store.genFlight.doneAt)) regenShown(); }, 60 * 60 * 1000);
   ipcMain.handle('gen:flights', async (_e, o) => { const p = await program(false); return shown(o, generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'vol'); });
   ipcMain.handle('gen:day', async (_e, o) => { const p = await program(false); return shown(o, generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'jour'); });
   // date locale du PC (AAAA-MM-JJ)
@@ -857,7 +875,7 @@ app.whenReady().then(() => {
     }, 2500);
   }
   onDayChanged = discordDayPush;
-  setTimeout(discordDayPush, 15000); // au lancement : la liste Discord reprend la journée en cours
+  setTimeout(async () => { if (!genShown) await regenShown(); discordDayPush(); }, 15000); // au lancement : la liste Discord reprend la journée en cours (ou la dernière catégorie choisie)
   // journée complète : tous les vols sont gardés, le premier devient le vol en cours
   ipcMain.handle('gen:pickDay', (_e, legs) => {
     const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg', 'toHub'];

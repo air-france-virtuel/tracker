@@ -37,19 +37,14 @@ class GsxWatch {
       this.stats.pax = pax(g.paxBoarded) || pax(g.paxTarget); this.stats.boardingMin = min('boarding');
       once('board-done', { type: 'gsx', key: 'boarding-done', text: 'Embarquement terminé' + (this.stats.pax ? ', ' + this.stats.pax + ' passagers à bord' : '') + (this.stats.boardingMin ? ' en ' + this.stats.boardingMin + ' minutes' : '') + '.' });
     }
-    // bagages : avancement (tous les 25 %), fin
+    // bagages : début et fin
     if (g.cargoPct > 0 && this.t.boarding && !this.said.has('bags-done')) { // seulement pendant l'embarquement de ce vol
-      const pct = Math.floor(g.cargoPct / 25) * 25;
-      if (pct >= 25 && pct < 100 && pct > this.cargoPct) { this.cargoPct = pct; ev.push({ type: 'gsx', key: 'cargo-progress', quiet: pct !== 50, text: 'Bagages : ' + pct + ' % chargés.' }); }
+      if (g.cargoPct < 100) once('bags-start', { type: 'gsx', key: 'cargo-start', text: 'Chargement des bagages commencé.' });
       if (g.cargoPct >= 100) once('bags-done', { type: 'gsx', key: 'cargo-done', text: 'Bagages chargés.' });
     }
-    // plein : début, avancement (tous les 25 %, d'après le carburant prévu par SimBrief), fin
+    // plein : début et fin
     const t = (kg) => (Math.round(kg / 100) / 10).toFixed(1).replace('.', ',') + ' t';
     if (started('refuel')) { this.t.refuel = now; this.fuel0 = g.fuelKg; once('fuel-start', { type: 'gsx', key: 'refuel-start', text: 'Plein en cours' + (o.planFuel ? ' : ' + t(o.planFuel) + ' prévues.' : '.') }); }
-    if (g.refuel === S.ACTIVE && o.planFuel && g.fuelKg != null && this.fuel0 != null && o.planFuel > this.fuel0 + 100) {
-      const pct = Math.floor(((g.fuelKg - this.fuel0) / (o.planFuel - this.fuel0)) * 4) * 25;
-      if (pct >= 25 && pct < 100 && pct > this.fuelPct) { this.fuelPct = pct; ev.push({ type: 'gsx', key: 'refuel-progress', quiet: pct !== 50, text: 'Plein : ' + t(g.fuelKg) + ' sur ' + t(o.planFuel) + '.' }); }
-    }
     if (done('refuel')) { this.stats.refuelMin = min('refuel'); once('fuel-done', { type: 'gsx', key: 'refuel-done', text: 'Plein terminé' + (g.fuelKg ? ' : ' + t(g.fuelKg) + ' à bord' : '') + '.' }); }
     // point avant le départ : plein, passagers et bagages terminés
     const fuelOk = this.said.has('fuel-done') || (g.refuel !== S.ACTIVE && o.planFuel && g.fuelKg >= o.planFuel * 0.97);

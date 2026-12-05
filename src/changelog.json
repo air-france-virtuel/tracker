@@ -126,7 +126,7 @@
       "Briefing de Max : nouveau bouton « Détacher (dans le simu) ». Le briefing s’ouvre dans une petite fenêtre qui reste par-dessus le simulateur, se met à jour en direct pendant le vol (altitude, TOD, carburant…), avec « Écouter », un réglage de transparence, et qu’on peut déplacer et redimensionner (position gardée)",
       "Briefing de Max : la SID de départ et la STAR d’arrivée (celle donnée par le contrôle, sinon celle conseillée pour la piste en service, sinon celle du plan SimBrief) ; dans « Le conseil de Max », la piste où atterrir et la meilleure approche (ILS, RNAV, VOR…) avec la raison, la fréquence ILS et les autres approches possibles",
       "Copilote : dès que le plein, l’embarquement des passagers et le chargement des bagages sont terminés (GSX, moteurs coupés), il démarre l’APU (APU master, puis APU start), si elle ne tourne pas déjà",
-      "GSX : Max suit le plein (« Plein en cours : 7,6 t prévues », avancement, « Plein terminé : 7,6 t à bord ») et le chargement des bagages (avancement, « Bagages chargés »), puis fait un point quand tout est prêt : carburant, passagers et bagages à bord"
+      "GSX : Max annonce le début et la fin du plein (« Plein en cours : 7,6 t prévues », « Plein terminé : 7,6 t à bord ») et du chargement des bagages (« Chargement des bagages commencé », « Bagages chargés »), puis fait un point quand tout est prêt : carburant, passagers et bagages à bord"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

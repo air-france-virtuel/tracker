@@ -56,7 +56,8 @@ class GsxWatch {
     if (done('catering')) { this.stats.cateringMin = min('catering'); once('cat-done', { type: 'gsx', key: 'catering-done', text: 'Catering terminé.' }); }
     // repoussage
     if (g.departure === S.REQUESTED && p.departure !== S.REQUESTED) once('push-req', { type: 'gsx', key: 'push-requested', quiet: true, text: 'Repoussage demandé.' });
-    if (started('departure')) once('push-start', { type: 'gsx', key: 'push-start', text: 'Repoussage en cours.' });
+    // « Repoussage en cours » seulement quand le tracteur pousse (statut 3 ou plus), pas pendant le choix de la direction dans le menu GSX
+    if (g.pushStatus >= 3 && !(p.pushStatus >= 3) && g.departure === S.ACTIVE) once('push-start', { type: 'gsx', key: 'push-start', text: 'Repoussage en cours.' });
     if (done('departure')) once('push-done', { type: 'gsx', key: 'push-done', text: 'Repoussage terminé, tracteur parti.' });
     // passerelle / escaliers
     const docked = g.jetway === S.ACTIVE || g.stairs === S.ACTIVE, wasDocked = p.jetway === S.ACTIVE || p.stairs === S.ACTIVE;

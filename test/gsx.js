@@ -11,7 +11,7 @@ step({ jetway: 5 });
 step({ refuel: 5 }); step({ fuelKg: 4900 }, 3); step({ refuel: 6, fuelKg: 7600 }, 3);
 step({ catering: 5 }); step({ catering: 6 }, 4);
 step({ boarding: 5 }); step({ paxBoarded: 45, cargoPct: 30 }, 5); step({ paxBoarded: 90, cargoPct: 60 }, 5); step({ paxBoarded: 130 }, 5); step({ paxBoarded: 165, boarding: 6 }, 3); step({ cargoPct: 100 }, 1);
-step({ departure: 4 }); step({ departure: 5, pushStatus: 3, jetway: 1 }); step({ departure: 6, pushStatus: 0 }, 3);
+step({ departure: 4 }); step({ departure: 5, pushStatus: 1 }); assert.ok(!said.includes('Repoussage en cours.'), 'choix de la direction dans GSX : pas encore'); step({ departure: 5, pushStatus: 3, jetway: 1 }); step({ departure: 6, pushStatus: 0 }, 3);
 assert.ok(w.pushing({ departure: 5 }) && !w.pushing({ departure: 6, pushStatus: 0 }));
 const stats = Object.assign({}, w.stats); w.next(); // fin du vol : rapport fait
 step({ deboarding: 5, jetway: 5 }, 120); step({ deboarding: 6, paxDeboarded: 165 }, 9);

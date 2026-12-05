@@ -25,10 +25,10 @@ begin
   if me.id is null or coalesce(me.banned, false) then return false; end if;
   if jsonb_typeof(p_flights) = 'array' then
     for f in select * from jsonb_array_elements(p_flights) loop
-      exit when n >= 8;
+      exit when n >= 16;
       if upper(discord_clean(f ->> 'dep', 4)) ~ '^[A-Z0-9]{3,4}$' and upper(discord_clean(f ->> 'arr', 4)) ~ '^[A-Z0-9]{3,4}$' then
         out := out || jsonb_build_array(jsonb_build_object(
-          'number', upper(discord_clean(f ->> 'number', 10)), 'dep', upper(discord_clean(f ->> 'dep', 4)), 'arr', upper(discord_clean(f ->> 'arr', 4)),
+          'grp', nullif(discord_clean(f ->> 'grp', 20), ''), 'number', upper(discord_clean(f ->> 'number', 10)), 'dep', upper(discord_clean(f ->> 'dep', 4)), 'arr', upper(discord_clean(f ->> 'arr', 4)),
           'dep_ms', case when (f ->> 'dep_ms') ~ '^\d{12,14}$' then (f ->> 'dep_ms')::bigint end,
           'block', case when (f ->> 'block') ~ '^\d{1,4}$' then least((f ->> 'block')::int, 1440) end,
           'type', upper(discord_clean(f ->> 'type', 12)), 'reg', upper(discord_clean(f ->> 'reg', 10))));
@@ -59,7 +59,7 @@ declare
   jours text[] := array['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
   mois text[] := array['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
   line text; chunk text := ''; chunks text[] := '{}'; total int := 0; pilots int; embeds jsonb := '[]';
-  title text; head text; i int; n int; seq int := 0; t timestamptz; lab text;
+  title text; head text; i int; n int; seq int := 0; t timestamptz; lab text; grp text;
 begin
   select url into hook from public.discord_webhooks where kind = 'planning';
   if hook is null then return 0; end if;
@@ -80,8 +80,11 @@ begin
            where x.updated_at > now() - interval '24 hours' and jsonb_array_length(x.flights) > 0 order by pl.pseudo loop
     lab := coalesce(p.label, 'Ma journée');
     line := case when pilots > 1 then E'\n**👨‍✈️ ' || discord_clean(p.pseudo, 32) || ' · ' || lab || E'**\n' else '' end;
+    grp := '';
     for f in select * from jsonb_array_elements(p.flights) loop
       total := total + 1;
+      -- vols proposés : un titre par catégorie (Court-courrier, Moyen-courrier)
+      if coalesce(f ->> 'grp', '') <> grp then grp := coalesce(f ->> 'grp', ''); if grp <> '' then line := line || E'\n**' || grp || E'**\n'; end if; end if;
       t := case when f ? 'dep_ms' and f ->> 'dep_ms' is not null then to_timestamp((f ->> 'dep_ms')::bigint / 1000.0) end;
       line := line || '`' || coalesce(to_char(t at time zone 'utc', 'HH24:MI') || 'Z', '--:--') || '` **' || coalesce(nullif(f ->> 'number', ''), 'Vol') || '** '
         || (f ->> 'dep') || ' → ' || (f ->> 'arr')
@@ -96,7 +99,8 @@ begin
   n := array_length(chunks, 1);
 
   title := '🗓️ ' || case when pilots = 1 then lab else 'Planning du jour' end || ' · ' || jours[dow] || ' ' || extract(day from d)::int || ' ' || mois[extract(month from d)::int];
-  head := case when total = 0 then '' else total || case when total > 1 then ' vols restent à faire' else ' vol reste à faire' end || ' · heures UTC' || E'\n' end;
+  head := case when total = 0 then '' when lab like 'Vols proposés%' or lab like 'Journées proposées%' then total || E' vols proposés par le tracker · choisis ta journée dans Planning du jour · heures UTC\n'
+    else total || case when total > 1 then ' vols restent à faire' else ' vol reste à faire' end || ' · heures UTC' || E'\n' end;
 
   -- 3. préparer les messages (3 blocs au plus par message, pour rester sous la limite de Discord)
   for i in 1 .. n loop

@@ -806,24 +806,31 @@ app.whenReady().then(() => {
   ipcMain.handle('stats:get', async () => { chatProfile(); flushLog(); return chat.companyStats(); });
 
   // générateur de vols du Planning du jour
-  // vols proposés à l'écran (catégorie choisie) : affichés sur Discord tant qu'aucun vol n'est choisi
+  // vols proposés : affichés sur Discord tant qu'aucun vol n'est choisi, court ET moyen-courrier ensemble
+  // (même avion, même aéroport et même mode « Un vol » / « Ma journée » que dans Planning du jour)
   let genShown = null;
+  const CAT_NAME = { court: 'Court-courrier', moyen: 'Moyen-courrier', long: 'Long-courrier' };
   const shown = (o, r, mode) => {
     if (r && r.ok && o && o.show) {
-      genShown = { cat: o.cat || r.cat, mode, flights: (mode === 'jour' ? r.legs : r.flights || []).map((f) => Object.assign({}, f, { reg: f.reg || o.reg || '' })) };
-      // dernier choix gardé : au prochain lancement, Discord affiche la même catégorie sans repasser par Planning du jour
-      store.genSel = { type: o.type, cat: o.cat, from: o.from, seed: o.seed || 0, reg: o.reg || '', mode }; saveStore();
-      onDayChanged();
+      const sel = { type: o.type, from: o.from, seed: o.seed || 0, reg: o.reg || '', mode, cats: r.cats || [] };
+      if (JSON.stringify(sel) !== JSON.stringify(store.genSel || {}) || !genShown) { store.genSel = sel; saveStore(); regenShown(); }
     }
     return r;
   };
   // vols proposés refaits sans ouvrir Planning du jour (au lancement, puis toutes les heures), d'après le dernier choix
   async function regenShown() {
-    const g = store.genSel; if (!g || !g.type || !g.cat) return;
+    const g = store.genSel; if (!g || !g.type) return;
     try {
       const p = await program(false);
-      const o = Object.assign({}, g, { show: true, now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() });
-      shown(Object.assign({}, g, { show: true }), g.mode === 'jour' ? generateur.day(o) : generateur.generate(o), g.mode === 'jour' ? 'jour' : 'vol');
+      const cats = (g.cats || []).filter((c) => c === 'court' || c === 'moyen');
+      const flights = [];
+      for (const cat of (cats.length ? cats : ['court', 'moyen'])) {
+        const o = Object.assign({}, g, { cat, now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() });
+        const r = g.mode === 'jour' ? generateur.day(o) : generateur.generate(o);
+        if (r && r.ok) for (const f of (g.mode === 'jour' ? r.legs : r.flights) || []) flights.push(Object.assign({}, f, { reg: f.reg || g.reg || '', grp: CAT_NAME[cat] }));
+      }
+      genShown = { mode: g.mode, flights };
+      onDayChanged();
     } catch (e) { /* rien : la liste reste celle d'avant */ }
   }
   setInterval(() => { if (!store.genDay && !(store.genFlight && !store.genFlight.doneAt)) regenShown(); }, 60 * 60 * 1000);
@@ -854,14 +861,13 @@ app.whenReady().then(() => {
   ipcMain.handle('gen:get', () => ({ flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports, hub: myHub(), hubName: (hubs.byIcao(myHub()) || {}).short || myHub(),
     dayDate: store.genDayDate || (store.genDay && store.genFlight && store.genFlight.pickedAt ? localDate(store.genFlight.pickedAt) : null), today: localDate() }));
   // « Ma journée » sur Discord (#planning-du-jour) : les vols qui restent à faire, envoyés quand la journée change
-  // ce qui s'affiche : la journée (ou le vol) choisie ; sinon les vols proposés pour la catégorie choisie (court, moyen, long-courrier)
+  // ce qui s'affiche : la journée (ou le vol) choisie ; sinon les vols proposés en court et moyen-courrier
   let dayTimer = null; let daySent = '';
-  const CAT_NAME = { court: 'Court-courrier', moyen: 'Moyen-courrier', long: 'Long-courrier' };
   function discordDayList() {
     if (store.settings.discordFlights === false) return { list: [], label: '' };
     if (Array.isArray(store.genDay)) { const l = store.genDay.filter((f) => !f.doneAt); return { list: l, label: 'Ma journée' + (CAT_NAME[(store.genDay[0] || {}).cat] ? ' · ' + CAT_NAME[store.genDay[0].cat] : '') }; }
     if (store.genFlight && !store.genFlight.doneAt) return { list: [store.genFlight], label: 'Mon vol' + (CAT_NAME[store.genFlight.cat] ? ' · ' + CAT_NAME[store.genFlight.cat] : '') };
-    if (genShown && genShown.flights.length) return { list: genShown.flights, label: (genShown.mode === 'jour' ? 'Journée proposée' : 'Vols proposés (au choix)') + (CAT_NAME[genShown.cat] ? ' · ' + CAT_NAME[genShown.cat] : '') };
+    if (genShown && genShown.flights.length) return { list: genShown.flights, label: genShown.mode === 'jour' ? 'Journées proposées' : 'Vols proposés (au choix)' };
     return { list: [], label: '' };
   }
   function discordDayPush() {
@@ -869,7 +875,7 @@ app.whenReady().then(() => {
     dayTimer = setTimeout(async () => {
       if (store.settings.chat === false) return;
       const d = discordDayList();
-      const key = JSON.stringify([d.label, d.list.map((f) => [f.number, f.from, f.to, f.depEst, f.reg])]);
+      const key = JSON.stringify([d.label, d.list.map((f) => [f.number, f.from, f.to, f.depEst, f.reg, f.grp])]);
       if (key === daySent) return; // rien n'a changé : pas de nouveau message
       try { chatProfile(); const r = await chat.discordDay(d.list, d.label); if (r.ok) daySent = key; } catch (e) { /* Discord indisponible : la liste se refera au prochain changement */ }
     }, 2500);

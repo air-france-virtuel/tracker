@@ -40,6 +40,13 @@ class FlightEngine {
     events.push({ type: 'warning', key, text });
   }
 
+  // loin de l'arrivée pour descendre maintenant ? (faux sans destination connue)
+  farFromDest(t) {
+    const d = this.plan && this.plan.destination;
+    if (!d || d.lat == null || t.lat == null) return false;
+    return distanceNm(t.lat, t.lon, +d.lat, +d.lon) > (t.alt / 1000) * 3 + 50;
+  }
+
   setPhase(events, p, now) {
     if (p === this.phase) return;
     const prev = this.phase;
@@ -90,9 +97,15 @@ class FlightEngine {
       if (this.hold('lvl', air && Math.abs(t.vs) < 300 && t.alt >= target, now, 30)) this.setPhase(ev, P.CRUISE, now);
       else if (this.hold('dsc', air && t.vs < -800 && t.alt > 3000, now, 30) && s.maxAlt > 6000) this.setPhase(ev, P.DESCENT, now);
     } else if (ph === P.CRUISE) {
-      if (this.hold('dsc', air && t.vs < -700, now, 20)) this.setPhase(ev, P.DESCENT, now);
+      // vraie descente vers l'arrivée, pas un simple changement de niveau (1 000 ou 2 000 ft demandés par l'ATC) :
+      // assez près de l'arrivée pour descendre (≈ 3 NM par 1 000 ft + 50 NM), ou déjà 4 000 ft sous le niveau de croisière
+      if (air && Math.abs(t.vs) < 300) s.levelAlt = t.alt;
+      const far = this.farFromDest(t), drop = (s.levelAlt || t.alt) - t.alt;
+      if (this.hold('dsc', air && t.vs < -700 && (!far || drop >= 4000), now, 20)) this.setPhase(ev, P.DESCENT, now);
     } else if (ph === P.DESCENT) {
       if (air && t.agl < 3000) this.setPhase(ev, P.APPROACH, now);
+      // stabilisé loin de l'arrivée : c'était un changement de niveau, on repasse en croisière
+      else if (this.hold('relvl', air && Math.abs(t.vs) < 300 && t.alt > 10000 && this.farFromDest(t), now, 60)) { s.levelAlt = t.alt; this.setPhase(ev, P.CRUISE, now); }
     } else if (ph === P.APPROACH) {
       if (this.hold('ga', air && t.vs > 1000 && t.agl > 4000, now, 10)) {
         ev.push({ type: 'warning', key: 'ga', text: 'Remise de gaz. Je repasse en montée.' });

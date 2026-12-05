@@ -24,4 +24,19 @@ const b = fly(0.09, 35000); // route à ~5 NM du point
 assert.deepStrictEqual(b.map((e) => e.type), ['stepSoon', 'step'], 'route qui passe à côté du point');
 assert.ok(b[1].lon > 5 && b[1].lon < 5.2, 'annonce juste après le point : ' + b[1].lon);
 assert.strictEqual(fly(0, 37000).length, 0, 'déjà au niveau du palier : pas d’annonce');
+// descente de 1 000 ft loin de l'arrivée (changement de niveau) : on reste en croisière ; vraie descente près de l'arrivée
+{
+  const plan = { cruiseAlt: 36000, destination: { icao: 'LFMN', lat: 43.66, lon: 7.21, elev: 12 } };
+  const fl = (lat, from, to, vs) => {
+    const eng = new FlightEngine({ plan }); eng.phase = 4; let now = 1000, alt = from;
+    const tick = (a, v, n) => { for (let i = 0; i < n; i++) { now += 1; alt = a; eng.update({ lat, lon: 4, alt, agl: alt, vs: v, ias: 270, gs: 460, onGround: false, hdg: 90, fuelKg: 8000, engOn: true, time: now }, now); } };
+    tick(from, 0, 40);
+    for (let a = from; a > to; a -= vs / 60) tick(a, -vs, 1);
+    tick(to, 0, 70);
+    return eng.phase;
+  };
+  assert.strictEqual(fl(49, 36000, 35000, 1000), 4, '1 000 ft loin de l’arrivée : toujours en croisière');
+  assert.strictEqual(fl(49, 36000, 30000, 1500), 4, 'descente de 6 000 ft loin : descente puis retour en croisière une fois stabilisé');
+  assert.strictEqual(fl(44.3, 36000, 35000, 1000), 5, 'près de l’arrivée (≈ 100 NM) : vraie descente');
+}
 console.log('PALIERS : TOUS LES TESTS PASSENT');

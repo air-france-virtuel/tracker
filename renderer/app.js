@@ -353,7 +353,7 @@ async function chooseArr(r, d, quiet) {
   const txt = parts.join(' ');
   addAlert('Piste d’arrivée', txt);
   maxSays(txt);
-  if (!$('briefModal').hidden) renderBriefing(S.plan, false, true);
+  if (briefVisible()) renderBriefing(S.plan, false, true);
 }
 function windOf(metar) { const m = /\b(\d{3}|VRB)(\d{2,3})(G\d{2,3})?KT\b/.exec(metar || ''); return m ? (m[1] === 'VRB' ? 'vent variable ' : 'vent du ' + m[1] + '° ') + parseInt(m[2], 10) + ' kt' + (m[3] ? ', rafales ' + m[3].slice(1) + ' kt' : '') : ''; }
 // Profil de vitesses SimBrief « 250/300/78 » → « 250 nœuds, puis 300 nœuds, puis Mach 0,78 »
@@ -2094,10 +2094,10 @@ async function refreshBriefWx(pl, force) {
   if (!list || planKey(S.plan) !== key) return;
   const by = Object.fromEntries(list.filter((m) => m && m.raw).map((m) => [m.icao, m]));
   S.briefWx = { key, at: Date.now(), dep: by[pl.origin.icao] || null, arr: by[pl.destination.icao] || null, alt: pl.alternate && by[pl.alternate.icao] || null };
-  if (!$('briefModal').hidden) renderBriefing(S.plan, false, true);
+  if (briefVisible()) renderBriefing(S.plan, false, true);
 }
 setInterval(() => {
-  if ($('briefModal').hidden || !S.plan) return;
+  if (!briefVisible() || !S.plan) return;
   refreshBriefWx(S.plan, false);
   if (S.flight) renderBriefing(S.plan, false, true); // situation de l'avion
 }, 30000);
@@ -2116,10 +2116,10 @@ const closedTxt = (c) => !c ? '' : (c.source === 'live' ? '' : '(dossier SimBrie
 function showBriefing(pl, auto) {
   if (!pl) return;
   renderBriefing(pl, auto);
-  loadClosed(pl).then((c) => { if (c && !$('briefModal').hidden) renderBriefing(S.plan, false, true); });
-  refreshAutobrake().then((a) => { if (a && !$('briefModal').hidden) renderBriefing(S.plan, false, true); });
+  loadClosed(pl).then((c) => { if (c && briefVisible()) renderBriefing(S.plan, false, true); });
+  refreshAutobrake().then((a) => { if (a && briefVisible()) renderBriefing(S.plan, false, true); });
   refreshBriefWx(pl, false);
-  if (!pl.demo && (!S.pistes || S.pistes.for !== planKey(pl))) refreshPistes(false, false).then(() => { if (!$('briefModal').hidden) renderBriefing(S.plan, false, true); });
+  if (!pl.demo && (!S.pistes || S.pistes.for !== planKey(pl))) refreshPistes(false, false).then(() => { if (briefVisible()) renderBriefing(S.plan, false, true); });
 }
 function renderBriefing(pl, auto, quiet) {
   if (!pl) return;
@@ -2187,6 +2187,7 @@ function renderBriefing(pl, auto, quiet) {
   if (pl.fuelPlanKg) say.push('Carburant au départ ' + fmt(pl.fuelPlanKg / 1000, 1) + ' tonnes.');
   say.push(tips[0] + ' Bon vol commandant !');
   S.briefSay = say.join(' ').replace(/kt/g, 'nœuds').replace(/°/g, ' degrés');
+  if (S.briefDetached) afv.briefPush({ sub: $('briefSub').textContent, html: $('briefBody').innerHTML }); // fenêtre détachée, au-dessus du simu
   if (quiet) { box.scrollTop = keep; return; } // mise à jour en direct : rien d'autre ne bouge
   $('briefModal').hidden = false;
   $('btnBriefing').hidden = false;
@@ -2194,6 +2195,14 @@ function renderBriefing(pl, auto, quiet) {
   if (auto) { maxQueue.length = 0; maxSpeak(S.briefSay); }
 }
 $('btnBriefClose').addEventListener('click', () => { $('briefModal').hidden = true; });
+// briefing détaché : il s'ouvre dans une petite fenêtre par-dessus le simulateur et se met à jour en direct
+function briefVisible() { return !$('briefModal').hidden || !!S.briefDetached; }
+$('btnBriefDetach').addEventListener('click', () => {
+  S.briefDetached = true; $('briefModal').hidden = true; afv.briefOpen();
+  if (S.plan) renderBriefing(S.plan, false, true);
+});
+afv.on('brief:closed', () => { S.briefDetached = false; });
+afv.on('brief:listen', () => { if (S.briefSay) { maxStop(); maxSpeak(S.briefSay, true); } });
 $('btnBriefListen').addEventListener('click', () => { if (S.briefSay) { maxStop(); maxSpeak(S.briefSay, true); } });
 $('btnBriefing').addEventListener('click', () => showBriefing(S.plan, false));
 

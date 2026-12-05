@@ -84,6 +84,9 @@ contextBridge.exposeInMainWorld('afv', {
   maxClose: () => ipcRenderer.invoke('max:close'),
   maxPush: (d) => ipcRenderer.send('max:push', d),
   maxAction: (a) => ipcRenderer.send('max:action', a),
+  briefOpen: () => ipcRenderer.send('brief:open'),
+  briefPush: (d) => ipcRenderer.send('brief:push', d),
+  briefAction: (a) => ipcRenderer.send('brief:action', a),
   getRadar: () => ipcRenderer.invoke('radar:get'),
   getPlanning: (refresh) => ipcRenderer.invoke('planning:get', !!refresh),
   togglePlanning: (key) => ipcRenderer.invoke('planning:toggle', key),
@@ -120,7 +123,7 @@ contextBridge.exposeInMainWorld('afv', {
   trayStatus: (st) => ipcRenderer.send('tray:status', st),
   fileUrl: (p) => pathToFileURL(p).href,
   on: (ch, fn) => {
-    const ok = ['sim:status', 'flight:tick', 'flight:event', 'flight:report', 'fleet:changed', 'update:status', 'voice:status', 'ecoute:status', 'career:changed', 'infos:changed', 'compact:state', 'compact:data', 'planning:changed', 'tray:go', 'settings:changed', 'chat:status', 'live:list', 'max:data', 'max:action', 'max:state', 'chat:history', 'chat:message', 'chat:removed', 'livrees:job', 'ua:status', 'ach:new', 'gen:changed', 'batc:taxi', 'auto:say', 'flight:paused', 'batc:push', 'scenes:changed', 'gsx:event', 'auto:askAppr', 'batc:clearance', 'auto:askDescent', 'mcdu:offer'];
+    const ok = ['sim:status', 'flight:tick', 'flight:event', 'flight:report', 'fleet:changed', 'update:status', 'voice:status', 'ecoute:status', 'career:changed', 'infos:changed', 'compact:state', 'compact:data', 'planning:changed', 'tray:go', 'settings:changed', 'chat:status', 'live:list', 'max:data', 'max:action', 'max:state', 'chat:history', 'chat:message', 'chat:removed', 'livrees:job', 'ua:status', 'ach:new', 'gen:changed', 'batc:taxi', 'auto:say', 'flight:paused', 'batc:push', 'scenes:changed', 'gsx:event', 'auto:askAppr', 'batc:clearance', 'auto:askDescent', 'mcdu:offer', 'brief:data', 'brief:closed', 'brief:listen'];
     if (ok.includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d));
   }
 });

@@ -711,6 +711,42 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('max:close', () => { if (maxWin && !maxWin.isDestroyed()) maxWin.close(); return true; });
   ipcMain.on('max:push', (_e, d) => { if (maxWin && !maxWin.isDestroyed()) maxWin.webContents.send('max:data', d); });
+  // ---------- briefing de Max détaché : petite fenêtre toujours au-dessus du simulateur ----------
+  let briefWin = null; let briefLast = null;
+  function openBrief() {
+    if (briefWin && !briefWin.isDestroyed()) { briefWin.showInactive(); return; }
+    const { screen } = require('electron');
+    const wa = screen.getPrimaryDisplay().workArea, p = store.settings.briefPos || {};
+    const inside = p.x != null && screen.getAllDisplays().some((d) => p.x >= d.bounds.x - 50 && p.x < d.bounds.x + d.bounds.width - 50 && p.y >= d.bounds.y - 10 && p.y < d.bounds.y + d.bounds.height - 50);
+    const w = Math.max(320, Math.min(900, p.w || 420)), h = Math.max(240, Math.min(1400, p.h || 640));
+    briefWin = new BrowserWindow({
+      width: w, height: h, x: inside ? p.x : wa.x + 16, y: inside ? p.y : wa.y + 80, minWidth: 300, minHeight: 200,
+      frame: false, resizable: true, alwaysOnTop: true, show: false, skipTaskbar: false, title: 'Briefing de Max',
+      icon: path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
+    });
+    briefWin.setAlwaysOnTop(true, 'screen-saver'); // au-dessus du simulateur (plein écran fenêtré)
+    briefWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    briefWin.loadFile(path.join(__dirname, '..', 'renderer', 'brief.html'));
+    briefWin.once('ready-to-show', () => briefWin && briefWin.showInactive()); // ne vole pas le focus au simulateur
+    briefWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    const savePos = () => { if (briefWin && !briefWin.isDestroyed()) { const b = briefWin.getBounds(); store.settings.briefPos = { x: b.x, y: b.y, w: b.width, h: b.height }; saveStore(); } };
+    briefWin.on('moved', savePos); briefWin.on('resized', savePos);
+    briefWin.on('closed', () => { briefWin = null; send('brief:closed', true); });
+  }
+  ipcMain.on('brief:open', () => openBrief());
+  ipcMain.on('brief:push', (_e, d) => {
+    if (!d || typeof d.html !== 'string') return;
+    briefLast = { sub: String(d.sub || '').slice(0, 200), html: d.html.slice(0, 200000) };
+    if (briefWin && !briefWin.isDestroyed()) briefWin.webContents.send('brief:data', briefLast);
+  });
+  ipcMain.on('brief:action', (_e, a) => {
+    if (!a || !briefWin || briefWin.isDestroyed()) return;
+    if (a.type === 'ready' && briefLast) briefWin.webContents.send('brief:data', briefLast);
+    if (a.type === 'close') briefWin.close();
+    if (a.type === 'listen') send('brief:listen', true);
+    if (a.type === 'opacity') briefWin.setOpacity(Math.max(0.4, Math.min(1, +a.v || 1)));
+  });
   ipcMain.on('max:action', (_e, a) => {
     if (!a || typeof a.type !== 'string') return;
     if (a.type === 'close') { if (maxWin && !maxWin.isDestroyed()) maxWin.close(); return; }

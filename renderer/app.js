@@ -1845,7 +1845,7 @@ async function genLoad() {
   if (!S.plan2.myReg) S.plan2.myReg = p.reg;
   const cats = GEN_CATS[p.type] || ['court', 'moyen'];
   if (!cats.includes(S.gen.cat)) S.gen.cat = cats[0];
-  const o = { type: p.type, cat: S.gen.cat, from: genFromOf(p), seed: S.gen.seed };
+  const o = { type: p.type, cat: S.gen.cat, from: genFromOf(p), seed: S.gen.seed, reg: p.reg, show: true }; // show : vols affichés, repris sur Discord
   try {
     if (S.gen.mode === 'jour') S.gen.dayRes = await afv.genDay(o);
     else S.gen.res = await afv.genFlights(o);

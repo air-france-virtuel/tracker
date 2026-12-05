@@ -248,13 +248,13 @@ class Chat extends EventEmitter {
     } catch (e) { return { ok: false, error: friendlyFleet(e) }; }
   }
   // « Ma journée » du pilote, affichée dans #planning-du-jour sur Discord (liste vide = plus rien à faire)
-  async discordDay(list) {
+  async discordDay(list, label) {
     try {
       await this.session();
       const flights = (list || []).slice(0, 8).map((f) => ({ number: clean(f.number, 10), dep: clean(f.from, 4), arr: clean(f.to, 4),
         dep_ms: typeof f.depEst === 'number' && isFinite(f.depEst) ? String(Math.round(f.depEst)) : null,
         block: typeof (f.blockMin || f.block) === 'number' ? String(Math.round(f.blockMin || f.block)) : null, type: clean(f.type, 12), reg: clean(f.reg, 10) }));
-      const r = await this.sb.rpc('discord_set_day', { p_flights: flights });
+      const r = await this.sb.rpc('discord_set_day', { p_flights: flights, p_label: clean(label || '', 60) });
       if (r.error) throw r.error;
       return { ok: !!r.data };
     } catch (e) { return { ok: false, error: friendlyFleet(e) }; }

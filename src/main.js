@@ -806,8 +806,11 @@ app.whenReady().then(() => {
   ipcMain.handle('stats:get', async () => { chatProfile(); flushLog(); return chat.companyStats(); });
 
   // générateur de vols du Planning du jour
-  ipcMain.handle('gen:flights', async (_e, o) => { const p = await program(false); return generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })); });
-  ipcMain.handle('gen:day', async (_e, o) => { const p = await program(false); return generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })); });
+  // vols proposés à l'écran (catégorie choisie) : affichés sur Discord tant qu'aucun vol n'est choisi
+  let genShown = null;
+  const shown = (o, r, mode) => { if (r && r.ok && o && o.show) { genShown = { cat: o.cat || r.cat, mode, flights: (mode === 'jour' ? r.legs : r.flights || []).map((f) => Object.assign({}, f, { reg: f.reg || o.reg || '' })) }; onDayChanged(); } return r; };
+  ipcMain.handle('gen:flights', async (_e, o) => { const p = await program(false); return shown(o, generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'vol'); });
+  ipcMain.handle('gen:day', async (_e, o) => { const p = await program(false); return shown(o, generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'jour'); });
   // date locale du PC (AAAA-MM-JJ)
   const localDate = (t) => { const d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   ipcMain.handle('scenes:status', () => {
@@ -833,16 +836,25 @@ app.whenReady().then(() => {
   ipcMain.handle('gen:get', () => ({ flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports, hub: myHub(), hubName: (hubs.byIcao(myHub()) || {}).short || myHub(),
     dayDate: store.genDayDate || (store.genDay && store.genFlight && store.genFlight.pickedAt ? localDate(store.genFlight.pickedAt) : null), today: localDate() }));
   // « Ma journée » sur Discord (#planning-du-jour) : les vols qui restent à faire, envoyés quand la journée change
-  let dayTimer = null;
+  // ce qui s'affiche : la journée (ou le vol) choisie ; sinon les vols proposés pour la catégorie choisie (court, moyen, long-courrier)
+  let dayTimer = null; let daySent = '';
+  const CAT_NAME = { court: 'Court-courrier', moyen: 'Moyen-courrier', long: 'Long-courrier' };
+  function discordDayList() {
+    if (store.settings.discordFlights === false) return { list: [], label: '' };
+    if (Array.isArray(store.genDay)) { const l = store.genDay.filter((f) => !f.doneAt); return { list: l, label: 'Ma journée' + (CAT_NAME[(store.genDay[0] || {}).cat] ? ' · ' + CAT_NAME[store.genDay[0].cat] : '') }; }
+    if (store.genFlight && !store.genFlight.doneAt) return { list: [store.genFlight], label: 'Mon vol' + (CAT_NAME[store.genFlight.cat] ? ' · ' + CAT_NAME[store.genFlight.cat] : '') };
+    if (genShown && genShown.flights.length) return { list: genShown.flights, label: (genShown.mode === 'jour' ? 'Journée proposée' : 'Vols proposés (au choix)') + (CAT_NAME[genShown.cat] ? ' · ' + CAT_NAME[genShown.cat] : '') };
+    return { list: [], label: '' };
+  }
   function discordDayPush() {
     clearTimeout(dayTimer);
     dayTimer = setTimeout(async () => {
       if (store.settings.chat === false) return;
-      const left = store.settings.discordFlights === false ? []
-        : Array.isArray(store.genDay) ? store.genDay.filter((f) => !f.doneAt)
-          : store.genFlight && !store.genFlight.doneAt ? [store.genFlight] : [];
-      try { chatProfile(); await chat.discordDay(left); } catch (e) { /* Discord indisponible : la liste se refera au prochain changement */ }
-    }, 1500);
+      const d = discordDayList();
+      const key = JSON.stringify([d.label, d.list.map((f) => [f.number, f.from, f.to, f.depEst, f.reg])]);
+      if (key === daySent) return; // rien n'a changé : pas de nouveau message
+      try { chatProfile(); const r = await chat.discordDay(d.list, d.label); if (r.ok) daySent = key; } catch (e) { /* Discord indisponible : la liste se refera au prochain changement */ }
+    }, 2500);
   }
   onDayChanged = discordDayPush;
   setTimeout(discordDayPush, 15000); // au lancement : la liste Discord reprend la journée en cours

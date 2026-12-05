@@ -11,10 +11,12 @@ create table if not exists public.discord_pilot_days (
   flights jsonb not null default '[]',   -- [{ number, dep, arr, dep_ms, block, type, reg }] : vols restant à faire
   updated_at timestamptz not null default now()
 );
+alter table public.discord_pilot_days add column if not exists label text; -- « Ma journée · Moyen-courrier », « Vols proposés (au choix) · Court-courrier »…
 alter table public.discord_pilot_days enable row level security; -- lu et écrit seulement par les fonctions ci-dessous
 
--- le tracker du pilote envoie sa journée (liste vide = plus rien à faire)
-create or replace function public.discord_set_day(p_flights jsonb) returns boolean
+-- le tracker du pilote envoie sa journée, ou les vols proposés pour la catégorie choisie (liste vide = plus rien à faire)
+drop function if exists public.discord_set_day(jsonb);
+create or replace function public.discord_set_day(p_flights jsonb, p_label text default null) returns boolean
 language plpgsql security definer set search_path = public as $$
 declare me public.pilots; f jsonb; out jsonb := '[]'; n int := 0;
 begin
@@ -34,8 +36,8 @@ begin
     end loop;
   end if;
   if n = 0 then delete from public.discord_pilot_days where pilot_id = me.id;
-  else insert into public.discord_pilot_days (pilot_id, flights, updated_at) values (me.id, out, now())
-    on conflict (pilot_id) do update set flights = excluded.flights, updated_at = now(); end if;
+  else insert into public.discord_pilot_days (pilot_id, flights, label, updated_at) values (me.id, out, nullif(discord_clean(p_label, 60), ''), now())
+    on conflict (pilot_id) do update set flights = excluded.flights, label = excluded.label, updated_at = now(); end if;
   begin
     update public.discord_planning_state set refreshed_at = null where id = 1; -- nouvelle liste tout de suite
     perform public.discord_planning_refresh(false);
@@ -43,8 +45,8 @@ begin
   end;
   return true;
 end $$;
-revoke all on function public.discord_set_day(jsonb) from public, anon;
-grant execute on function public.discord_set_day(jsonb) to authenticated;
+revoke all on function public.discord_set_day(jsonb, text) from public, anon;
+grant execute on function public.discord_set_day(jsonb, text) to authenticated;
 
 -- nouvelle liste : les vols de « Ma journée » de chaque pilote (un seul pilote : sa liste, sans son nom en titre)
 create or replace function public.discord_planning_refresh(p_force boolean default false) returns int
@@ -54,7 +56,7 @@ declare
   jours text[] := array['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
   mois text[] := array['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
   line text; chunk text := ''; chunks text[] := '{}'; total int := 0; pilots int; embeds jsonb := '[]';
-  title text; head text; i int; n int; seq int := 0; t timestamptz;
+  title text; head text; i int; n int; seq int := 0; t timestamptz; lab text;
 begin
   select url into hook from public.discord_webhooks where kind = 'planning';
   if hook is null then return 0; end if;
@@ -71,9 +73,10 @@ begin
 
   -- 2. les vols qui restent dans « Ma journée » (journées envoyées depuis moins de 24 heures)
   select count(*) into pilots from public.discord_pilot_days where updated_at > now() - interval '24 hours' and jsonb_array_length(flights) > 0;
-  for p in select x.flights, pl.pseudo from public.discord_pilot_days x join public.pilots pl on pl.id = x.pilot_id
+  for p in select x.flights, x.label, pl.pseudo from public.discord_pilot_days x join public.pilots pl on pl.id = x.pilot_id
            where x.updated_at > now() - interval '24 hours' and jsonb_array_length(x.flights) > 0 order by pl.pseudo loop
-    line := case when pilots > 1 then E'\n**👨‍✈️ ' || discord_clean(p.pseudo, 32) || E'**\n' else '' end;
+    lab := coalesce(p.label, 'Ma journée');
+    line := case when pilots > 1 then E'\n**👨‍✈️ ' || discord_clean(p.pseudo, 32) || ' · ' || lab || E'**\n' else '' end;
     for f in select * from jsonb_array_elements(p.flights) loop
       total := total + 1;
       t := case when f ? 'dep_ms' and f ->> 'dep_ms' is not null then to_timestamp((f ->> 'dep_ms')::bigint / 1000.0) end;
@@ -89,7 +92,7 @@ begin
   if total = 0 then chunks := array[E'Aucun vol prévu pour le moment. Choisis ta journée dans le tracker › Planning du jour.']; end if;
   n := array_length(chunks, 1);
 
-  title := '🗓️ Ma journée · ' || jours[dow] || ' ' || extract(day from d)::int || ' ' || mois[extract(month from d)::int];
+  title := '🗓️ ' || case when pilots = 1 then lab else 'Planning du jour' end || ' · ' || jours[dow] || ' ' || extract(day from d)::int || ' ' || mois[extract(month from d)::int];
   head := case when total = 0 then '' else total || case when total > 1 then ' vols restent à faire' else ' vol reste à faire' end || ' · heures UTC' || E'\n' end;
 
   -- 3. préparer les messages (3 blocs au plus par message, pour rester sous la limite de Discord)

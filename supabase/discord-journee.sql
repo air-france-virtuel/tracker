@@ -79,7 +79,7 @@ begin
       t := case when f ? 'dep_ms' and f ->> 'dep_ms' is not null then to_timestamp((f ->> 'dep_ms')::bigint / 1000.0) end;
       line := line || '`' || coalesce(to_char(t at time zone 'utc', 'HH24:MI') || 'Z', '--:--') || '` **' || coalesce(nullif(f ->> 'number', ''), 'Vol') || '** '
         || (f ->> 'dep') || ' → ' || (f ->> 'arr')
-        || coalesce(' · ' || discord_hm((f ->> 'block')::int), '') || coalesce(' · ' || nullif(f ->> 'type', ''), '') || coalesce(' · ' || nullif(f ->> 'reg', ''), '')
+        || coalesce(' · ' || case when f ->> 'block' is not null then discord_hm((f ->> 'block')::int) end, '') || coalesce(' · ' || nullif(f ->> 'type', ''), '') || coalesce(' · ' || nullif(f ->> 'reg', ''), '')
         || coalesce(' · départ ' || to_char(t at time zone 'Europe/Paris', 'HH24"h"MI') || ' heure de Paris', '') || E'\n';
       if char_length(chunk) + char_length(line) > 1800 then chunks := chunks || chunk; chunk := ''; end if;
       chunk := chunk || line; line := '';

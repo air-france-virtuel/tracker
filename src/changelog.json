@@ -213,7 +213,8 @@
       "Simulateur fermé : Max se tait. Sa voix est coupée, ses questions en attente sont annulées, il arrête de réessayer au MCDU, et le message « vol en pause » reste seulement écrit dans le tracker",
       "Vol quitté dans MSFS (retour au menu, avion déplacé d’un coup) : le tracker ignore les données de l’avion du menu, et Max ne règle plus les volets ni le reste",
       "APU au départ : Max le démarre aussi quand GSX annonce la fin du plein, de l’embarquement et des bagages (le « point avant le départ »), même si GSX est encore en train de finir ou si le tracker est passé en phase roulage à la porte",
-      "GSX : Max ne dit plus « Repoussage en cours » pendant que tu choisis la direction du repoussage dans le menu GSX, seulement quand le tracteur pousse vraiment"
+      "GSX : Max ne dit plus « Repoussage en cours » pendant que tu choisis la direction du repoussage dans le menu GSX, seulement quand le tracteur pousse vraiment",
+      "Feux de roulage après le repoussage GSX : Max les allume dès que le tracteur a fini de pousser, même si GSX laisse le départ « en cours » ou si les moteurs ne sont pas encore démarrés"
     ]
   },
   {

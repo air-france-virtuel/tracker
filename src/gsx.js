@@ -13,7 +13,7 @@ class GsxWatch {
   constructor() { this.reset(); }
   reset() { this.prev = null; this.next(); }
   // fin d'un vol (après le rapport) : on repart de zéro pour le suivant, sans oublier l'état actuel de GSX
-  next() { this.t = {}; this.stats = { pax: null, boardingMin: null, deboardingMin: null, cateringMin: null, refuelMin: null }; this.said = new Set(); this.lastPct = 0; this.fuelPct = 0; this.cargoPct = 0; this.fuel0 = null; }
+  next() { this.t = {}; this.stats = { pax: null, boardingMin: null, deboardingMin: null, cateringMin: null, refuelMin: null }; this.said = new Set(); this.lastPct = 0; this.fuelPct = 0; this.cargoPct = 0; this.fuel0 = null; this.sawPush = false; this.pushEnded = false; }
 
   // g : { boarding, deboarding, refuel, catering, departure, pushStatus, paxTarget, paxBoarded, paxDeboarded, jetway, stairs, cargoPct, fuelKg }
   // o : { planFuel } carburant prévu (SimBrief), pour l'avancement du plein
@@ -58,7 +58,10 @@ class GsxWatch {
     if (g.departure === S.REQUESTED && p.departure !== S.REQUESTED) once('push-req', { type: 'gsx', key: 'push-requested', quiet: true, text: 'Repoussage demandé.' });
     // « Repoussage en cours » seulement quand le tracteur pousse (statut 3 ou plus), pas pendant le choix de la direction dans le menu GSX
     if (g.pushStatus >= 3 && !(p.pushStatus >= 3) && g.departure === S.ACTIVE) once('push-start', { type: 'gsx', key: 'push-start', text: 'Repoussage en cours.' });
-    if (done('departure')) once('push-done', { type: 'gsx', key: 'push-done', text: 'Repoussage terminé, tracteur parti.' });
+    // fin du repoussage : état « terminé » de GSX, ou tracteur qui a fini de pousser (GSX garde parfois le départ « en cours »)
+    if (g.pushStatus >= 3) this.sawPush = true;
+    if (done('departure') || (this.sawPush && !(g.pushStatus >= 3))) this.pushEnded = true;
+    if (this.pushEnded) once('push-done', { type: 'gsx', key: 'push-done', text: 'Repoussage terminé, tracteur parti.' });
     // passerelle / escaliers
     const docked = g.jetway === S.ACTIVE || g.stairs === S.ACTIVE, wasDocked = p.jetway === S.ACTIVE || p.stairs === S.ACTIVE;
     if (docked && !wasDocked && this.prev) ev.push({ type: 'gsx', key: 'docked', quiet: true, text: g.jetway === S.ACTIVE ? 'Passerelle branchée.' : 'Escaliers en place.' });
@@ -73,9 +76,9 @@ class GsxWatch {
     return ev;
   }
   // repoussage GSX en cours (pour le copilote : beacon)
-  pushing(g) { return g && (g.departure === S.ACTIVE || g.departure === S.REQUESTED || g.pushStatus >= 3); }
+  pushing(g) { return !!g && (g.pushStatus >= 3 || (!this.pushEnded && (g.departure === S.ACTIVE || g.departure === S.REQUESTED))); }
   // repoussage GSX terminé, tracteur parti (pour le copilote : feux de roulage)
-  pushDone(g) { return !!g && (g.departure === S.DONE || g.departure === S.ENDING) && !(g.pushStatus >= 3); }
+  pushDone(g) { return !!g && !(g.pushStatus >= 3) && (this.pushEnded || g.departure === S.DONE || g.departure === S.ENDING); }
 }
 
 module.exports = { GsxWatch, VARS, S };

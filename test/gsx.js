@@ -12,7 +12,15 @@ step({ refuel: 5 }); step({ fuelKg: 4900 }, 3); step({ refuel: 6, fuelKg: 7600 }
 step({ catering: 5 }); step({ catering: 6 }, 4);
 step({ boarding: 5 }); step({ paxBoarded: 45, cargoPct: 30 }, 5); step({ paxBoarded: 90, cargoPct: 60 }, 5); step({ paxBoarded: 130 }, 5); step({ paxBoarded: 165, boarding: 6 }, 3); step({ cargoPct: 100 }, 1);
 step({ departure: 4 }); step({ departure: 5, pushStatus: 1 }); assert.ok(!said.includes('Repoussage en cours.'), 'choix de la direction dans GSX : pas encore'); step({ departure: 5, pushStatus: 3, jetway: 1 }); step({ departure: 6, pushStatus: 0 }, 3);
-assert.ok(w.pushing({ departure: 5 }) && !w.pushing({ departure: 6, pushStatus: 0 }));
+assert.ok(new GsxWatch().pushing({ departure: 5 }) && !w.pushing({ departure: 6, pushStatus: 0 }));
+// GSX garde le départ « en cours » (5) après le repoussage : la fin de la poussée suffit
+{
+  const w2 = new GsxWatch(); const g2 = Object.assign({}, g, { departure: 1, pushStatus: 0 }); let t = 0; const ev = [];
+  const st = (o) => { Object.assign(g2, o); t += 1000; for (const e of w2.update(Object.assign({}, g2), t, {})) ev.push(e.text); };
+  st({}); st({ departure: 5, pushStatus: 1 }); assert.ok(w2.pushing(g2) && !w2.pushDone(g2));
+  st({ pushStatus: 3 }); st({ pushStatus: 5 }); assert.ok(w2.pushing(g2));
+  st({ pushStatus: 0 }); assert.ok(!w2.pushing(g2) && w2.pushDone(g2), 'tracteur parti'); assert.ok(ev.includes('Repoussage terminé, tracteur parti.'), ev.join(' | '));
+}
 const stats = Object.assign({}, w.stats); w.next(); // fin du vol : rapport fait
 step({ deboarding: 5, jetway: 5 }, 120); step({ deboarding: 6, paxDeboarded: 165 }, 9);
 assert.deepStrictEqual(said, [

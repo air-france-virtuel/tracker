@@ -124,6 +124,14 @@ fv.st.fuelKg = 7450; for (let i = 0; i < 5; i++) { t5 += 1000; c5.tick({ phase: 
   for (let i = 0, t = 0; i < 10; i++) { t += 1000; c7.tick(Object.assign({ phase: 0 }, ctx), t); }
   assert.ok(o7.some((x) => /APU master on/.test(x)), o7.join(' | '));
 }
+// test du Fenix : ce que Max attend pour l'APU
+{
+  const c = new Copilote(fake(), {}); const f = Object.assign(fake().st, { apuMaster: false, apuAvail: false, gsxBoarding: 5, gsxRefuel: 6, gsxCargo: 40 });
+  const w = c.apuWait(f, { phase: 0 }, true);
+  assert.ok(w.some((x) => /embarquement GSX \(état lu : 5\)/.test(x)) && w.some((x) => /bagages GSX \(40 %\)/.test(x)) && !w.some((x) => /plein/.test(x)), w.join(' | '));
+  assert.deepStrictEqual(c.apuWait(Object.assign({}, f, { gsxBoarding: 6, gsxCargo: 100 }), { phase: 0 }, true), []);
+  assert.ok(c.apuWait(f, { phase: null }, false).join(' ').includes('suivi du vol'));
+}
 // GSX parti (repoussage terminé), moteurs tournants, avion encore arrêté : feux de roulage tout de suite
 {
   const sm = fake(); Object.assign(sm.st, { engOn: true, engBoth: true, parkBrake: true, gs: 0, nose: 0, turnoff: false });

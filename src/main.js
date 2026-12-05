@@ -193,9 +193,12 @@ function copiloteTick() {
   if (!sim.fenix()) return;
   try { lineupWatch(flight && flight.mode !== 'demo' ? flight.engine.phase : null); } catch (e) { /* rien */ }
   try { gateWatch(flight && flight.mode !== 'demo' ? flight.engine.phase : null); } catch (e) { /* rien */ }
+  try { copilote.tick(copiloteCtx()); } catch (err) { console.error('copilote :', err); }
+}
+function copiloteCtx() {
   const ph = flight && flight.mode !== 'demo' ? flight.engine.phase : (copilote.phase >= 7 ? 8 : null); // après la fin du vol : gestes de la porte
   const p = flight && flight.plan;
-  try { copilote.tick({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup, takeoffClr: copiloteTakeoff, atGate: copiloteGate, planFuel: p && p.fuelPlanKg, gsxPush: gsxWatch.pushing(sim.gsx()), gsxPushDone: gsxWatch.pushDone(sim.gsx()), gsxReady: gsxWatch.said.has('point') }); } catch (err) { console.error('copilote :', err); }
+  return ({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup, takeoffClr: copiloteTakeoff, atGate: copiloteGate, planFuel: p && p.fuelPlanKg, gsxPush: gsxWatch.pushing(sim.gsx()), gsxPushDone: gsxWatch.pushDone(sim.gsx()), gsxReady: gsxWatch.said.has('point') });
 }
 
 // ---------- sauvegarde locale (dossier de l'utilisateur) ----------
@@ -1283,7 +1286,8 @@ app.whenReady().then(() => {
   auto.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'auto', text: m.text }); });
   ipcMain.handle('auto:test', () => {
     const f = sim.fenix();
-    return { connected: sim.connected, title: sim.title || '', dataAge: sim.dataAge(), fenix: f ? { fcuAlt: Math.round(f.fcuAlt), ap: f.ap, managed: f.managed, alt: Math.round(f.alt), counters: [f.eAlt, f.sAlt], flaps: f.flaps, gearDown: f.gearDown, spoilersArmed: f.spoilersArmed, landingLights: f.landingLights, autobrake: f.autobrake, seatbelts: f.seatbelts, beacon: f.beacon, strobe: f.strobe, nose: f.nose, tcas: f.tcas, apu: f.apuAvail, baro: f.baroStd ? 'STD' : f.baroQnh ? 'QNH ' + f.qnh1 : 'mixte', parkBrake: f.parkBrake } : null, on: store.settings.autoFcu === true };
+    let apuWait = null; try { if (f) apuWait = copilote.apuWait(f, copiloteCtx(), store.settings.autoApproach === true); } catch (e) { /* rien */ }
+    return { apuWait, connected: sim.connected, title: sim.title || '', dataAge: sim.dataAge(), fenix: f ? { fcuAlt: Math.round(f.fcuAlt), ap: f.ap, managed: f.managed, alt: Math.round(f.alt), counters: [f.eAlt, f.sAlt], flaps: f.flaps, gearDown: f.gearDown, spoilersArmed: f.spoilersArmed, landingLights: f.landingLights, autobrake: f.autobrake, seatbelts: f.seatbelts, beacon: f.beacon, strobe: f.strobe, nose: f.nose, tcas: f.tcas, apu: f.apuAvail, baro: f.baroStd ? 'STD' : f.baroQnh ? 'QNH ' + f.qnh1 : 'mixte', parkBrake: f.parkBrake } : null, on: store.settings.autoFcu === true };
   });
   autoApply();
   ipcMain.handle('batc:status', () => ({ on: store.settings.batcSync !== false, found: batc.exists(), last: batc.last }));

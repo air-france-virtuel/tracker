@@ -32,6 +32,25 @@ class Copilote extends EventEmitter {
   // depuis combien de temps (ms) une condition est vraie
   held(key, cond, now) { if (!cond) { delete this.since[key]; return 0; } if (this.since[key] == null) this.since[key] = now; return now - this.since[key]; }
 
+  // Pourquoi Max n'a pas (encore) démarré l'APU au départ : liste de ce qu'il attend (vide = il va le faire), pour le test du Fenix
+  apuWait(f, ctx, enabled) {
+    const w = [], ph = ctx.phase;
+    if (!enabled) w.push('l’aide au pilotage de Max est coupée dans les réglages');
+    if (ph == null) w.push('le suivi du vol n’est pas démarré');
+    else if (ph > P.TAXI) w.push('le vol a déjà décollé');
+    if (f.apuMaster || f.apuAvail) return ['rien : l’APU est déjà en route'];
+    if (f.engOn) w.push('les moteurs tournent déjà');
+    if (!f.onGround) w.push('l’avion n’est pas au sol');
+    if (!ctx.gsxReady) {
+      if (!(f.gsxBoarding === 6 || f.gsxBoarding === 7)) w.push('la fin de l’embarquement GSX (état lu : ' + f.gsxBoarding + ')');
+      if (f.gsxCargo > 0 && f.gsxCargo < 100) w.push('la fin des bagages GSX (' + f.gsxCargo + ' %)');
+      const fuelReady = f.gsxRefuel === 6 || f.gsxRefuel === 7 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97);
+      if (!fuelReady) w.push('la fin du plein (état GSX : ' + f.gsxRefuel + ', ' + Math.round(f.fuelKg) + ' kg à bord' + (ctx.planFuel ? ' sur ' + Math.round(ctx.planFuel) + ' kg prévus' : '') + ')');
+    }
+    if (ph === P.TAXI && (f.gs >= 1 || f.pushback || ctx.gsxPush)) w.push('l’avion n’est plus à la porte');
+    if (this.did.has('apu-master-dep')) return ['rien : il l’a déjà demandé une fois'];
+    return w;
+  }
   // Gestes possibles maintenant. ctx : { phase, transAlt, transLevel, qnh (QNH réel à l'arrivée), lineup }
   actions(f, ctx, now) {
     const ph = ctx.phase, A = [];

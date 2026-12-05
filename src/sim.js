@@ -4,6 +4,7 @@
 
 const { EventEmitter } = require('events');
 const { open, Protocol, SimConnectDataType, SimConnectPeriod, SimConnectConstants, RawBuffer } = require('node-simconnect');
+const EV_SIM = 801; // événement système « Sim » : 1 en vol, 0 au menu de MSFS (vol quitté)
 const EV_XPNDR = 800; // événement XPNDR_SET (code transpondeur, n'importe quel avion, Fenix compris)
 
 const DEF = 1;
@@ -137,6 +138,12 @@ class SimLink extends EventEmitter {
         XVARS.forEach(([name, unit]) => handle.addToDataDefinition(DEF2, name, unit, SimConnectDataType.FLOAT64));
         handle.requestDataOnSimObject(REQ2, DEF2, SimConnectConstants.OBJECT_ID_USER, SimConnectPeriod.SECOND, 0, 0, 0, 0);
       } catch (e) { /* les check-lists resteront à cocher à la main */ }
+      // vol quitté (menu de MSFS) : plus de données transmises, Max ne touche plus à rien (sinon il réglerait l'avion du menu)
+      this.inSim = true;
+      try {
+        handle.subscribeToSystemEvent(EV_SIM, 'Sim');
+        handle.on('event', (e) => { if (e && e.clientEventId === EV_SIM) { this.inSim = e.data === 1; if (!this.inSim) { this.lastData = null; this.fx = null; } } });
+      } catch (e) { /* ancienne version de SimConnect : on se fie aux données */ }
       handle.on('simObjectData', (r) => {
         if (r.requestID === REQ2) {
           try {
@@ -165,6 +172,11 @@ class SimLink extends EventEmitter {
           try { title = d.readString256(); this.title = title; } catch (e) { title = this.title; } // nom de l'avion tronqué : on garde le précédent
         } catch (e) { return; }
         if (v.some((x) => typeof x !== 'number' || Number.isNaN(x))) return;
+        if (this.inSim === false) return; // au menu de MSFS
+        // avion « téléporté » (vol quitté, nouveau vol chargé, retour au menu) : plus de 10 NM en moins de 5 s → 30 s sans données
+        const now = Date.now(), prev = this.lastData;
+        if (prev && now - prev.at < 5000 && Math.abs(v[0]) <= 90 && Math.abs(prev.lat) <= 90 && Math.abs(v[0] - prev.lat) + Math.abs(v[1] - prev.lon) * Math.cos(v[0] * Math.PI / 180) > 10 / 60) { this.jumpUntil = now + 30000; this.lastData = null; this.fx = null; }
+        if (this.jumpUntil && now < this.jumpUntil) return;
         this.lastData = { hdg: v[7], fuelKg: v[9] * 0.4536, alt: v[2] + (this.altCorr || 0), vs: v[6], ias: v[4], agl: v[3], gs: v[5], lat: v[0], lon: v[1], onGround: v[8] > 0.5, engOn: v[10] > 0.5 || v[11] > 0.5, engBoth: v[10] > 0.5 && v[11] > 0.5, at: Date.now() };
         if (!this.fenixOn) this.watchFenix(); // le nom de l'avion n'est pas toujours donné par MSFS 2024 : on lit le FCU dans tous les cas
         this.emit('data', {

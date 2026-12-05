@@ -5,7 +5,7 @@ const Module = require('module');
 const { EventEmitter } = require('events');
 const handle = new EventEmitter();
 const defs = []; const sets = [];
-handle.addToDataDefinition = (id, name) => defs.push([id, name]); handle.setDataOnSimObject = (id, obj, d) => sets.push([id, d.buffer.v]); handle.requestDataOnSimObject = () => {}; handle.close = () => {};
+handle.addToDataDefinition = (id, name) => defs.push([id, name]); handle.setDataOnSimObject = (id, obj, d) => sets.push([id, d.buffer.v]); handle.requestDataOnSimObject = () => {}; handle.close = () => {}; handle.subscribeToSystemEvent = () => {};
 const fake = { open: async () => ({ recvOpen: { applicationName: 'MSFS 2024' }, handle }), Protocol: {}, SimConnectDataType: {}, SimConnectPeriod: {}, SimConnectConstants: {}, RawBuffer: class { constructor() { this.v = null; } writeFloat64(v) { this.v = v; } } };
 const orig = Module._load;
 Module._load = function (req, ...rest) { return req === 'node-simconnect' ? fake : orig.call(this, req, ...rest); };
@@ -24,9 +24,9 @@ function buf(n, bytes) {
   assert.strictEqual(s.connected, true);
   handle.emit('simObjectData', { requestID: 1, data: buf(1, 144 + 256) });          // paquet normal
   assert.strictEqual(got.length, 1); assert.strictEqual(got[0].title, 'Fenix A320');
-  assert.doesNotThrow(() => handle.emit('simObjectData', { requestID: 1, data: buf(2, 144 + 248) })); // texte tronqué (le cas de l'erreur)
+  assert.doesNotThrow(() => handle.emit('simObjectData', { requestID: 1, data: buf(1.05, 144 + 248) })); // texte tronqué (le cas de l'erreur)
   assert.strictEqual(got.length, 2); assert.strictEqual(got[1].title, 'Fenix A320', 'on garde le nom précédent');
-  assert.doesNotThrow(() => handle.emit('simObjectData', { requestID: 1, data: buf(3, 100) }));      // paquet très court : ignoré
+  assert.doesNotThrow(() => handle.emit('simObjectData', { requestID: 1, data: buf(1.1, 100) }));      // paquet très court : ignoré
   assert.strictEqual(got.length, 2);
   // données des check-lists (demande à part) : ajoutées au paquet suivant
   handle.emit('simObjectData', { requestID: 2, data: buf(1, 120) });
@@ -51,6 +51,18 @@ function buf(n, bytes) {
   const z = new Array(55).fill(0); let kz = 0;
   handle.emit('simObjectData', { requestID: 3, data: { readFloat64: () => z[kz++] } });
   assert.strictEqual(s.fenix(), null, 'FCU à 0 : pas de Fenix');
+  // avion téléporté (vol quitté, retour au menu) : 30 s sans données ; menu de MSFS (événement « Sim » à 0) : rien non plus
+  const n0 = got.length;
+  const pos = (lat) => ({ readFloat64: () => lat, readString256: () => 'Fenix A320' });
+  s.lastData = null; s.jumpUntil = 0;
+  handle.emit('simObjectData', { requestID: 1, data: pos(45) }); handle.emit('simObjectData', { requestID: 1, data: pos(45.01) });
+  assert.strictEqual(got.length, n0 + 2);
+  handle.emit('simObjectData', { requestID: 1, data: pos(48) }); // 180 NM plus loin d'un coup
+  assert.strictEqual(got.length, n0 + 2, 'saut de position : ignoré'); assert.strictEqual(s.lastData, null);
+  s.jumpUntil = 0; handle.emit('simObjectData', { requestID: 1, data: pos(48) }); assert.strictEqual(got.length, n0 + 3);
+  handle.emit('event', { clientEventId: 801, data: 0 }); assert.strictEqual(s.lastData, null);
+  handle.emit('simObjectData', { requestID: 1, data: pos(48) }); assert.strictEqual(got.length, n0 + 3, 'au menu : ignoré');
+  handle.emit('event', { clientEventId: 801, data: 1 }); handle.emit('simObjectData', { requestID: 1, data: pos(48) }); assert.strictEqual(got.length, n0 + 4);
   // transpondeur : XPNDR_SET en BCD (4521 → 0x4521)
   const evs = []; handle.mapClientEventToSimEvent = (id, n) => evs.push(['map', id, n]); handle.transmitClientEvent = (o, id, data) => evs.push(['tx', id, data]);
   assert.ok(s.setSquawk('4521')); assert.ok(!s.setSquawk('4589'));

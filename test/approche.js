@@ -92,9 +92,19 @@ assert.strictEqual(tv.st.acts.length, 0, 'pas en descente');
   const a = new Approche(sf, { gap: 0, check: 3000, slowHint: 0 }); a.setEnabled(true);
   const said = []; a.on('say', (m) => said.push(m.text));
   a.tick({ phase: 6, dest }, 1000); a.tick({ phase: 6, dest }, 2000); a.tick({ phase: 6, dest }, 3000);
-  assert.ok(/volets 2, mais tu es à 200 kt : réduis sous 197 kt/.test(said.join(' ')), said.join(' | '));
+  assert.ok(/volets 2, mais tu es à 200 kt : réduis sous 189 kt/.test(said.join(' ')), said.join(' | ')); // S ≈ 184 kt (A320 de 62 t) + 5
   assert.strictEqual(said.filter((x) => /réduis/.test(x)).length, 1, 'une seule fois');
-  sf.st.ias = 195; a.tick({ phase: 6, dest }, 4000);
+  sf.st.ias = 185; a.tick({ phase: 6, dest }, 4000);
   assert.deepStrictEqual(sf.st.acts, ['S_FC_FLAPS=2']);
+}
+// comme en vrai : volets 1 à green dot (selon la masse), dès 25 NM ; volets 2 à la vitesse S
+{
+  const { approachSpeeds } = require('../src/approche');
+  assert.deepStrictEqual(approachSpeeds(70000), { gd: 225, s: 195 }); assert.deepStrictEqual(approachSpeeds(55000), { gd: 195, s: 170 });
+  assert.deepStrictEqual(approachSpeeds(null), { gd: 209, s: 184 });
+  const g = fake({ alt: 6500, agl: 6000, ias: 230, vs: -800, landingLights: true, autobrake: 'LO', lat: 28.40, lon: -16.5 }); // ~22 NM
+  const a = new Approche(g, { gap: 0, check: 3000, slowHint: 999999 }); a.setEnabled(true);
+  a.tick({ phase: 5, dest, weightKg: 70000 }, 1000); assert.strictEqual(g.st.acts.length, 0, '230 kt : au-dessus de green dot');
+  g.st.ias = 226; a.tick({ phase: 5, dest, weightKg: 70000 }, 2000); assert.deepStrictEqual(g.st.acts, ['S_FC_FLAPS=1'], 'green dot 225 (+5) à 70 t');
 }
 console.log('COPILOTE D’APPROCHE : TOUS LES TESTS PASSENT');

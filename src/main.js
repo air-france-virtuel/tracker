@@ -349,7 +349,7 @@ function handleTelemetry(t) {
   if (flight.mode !== 'demo' && sim.fenix()) {
     const d = flight.plan && flight.plan.destination;
     try { fmsTodPoll(); } catch (err) { /* rien */ }
-    try { approche.tick({ phase: flight.engine.phase, dest: d && d.lat != null ? { lat: +d.lat, lon: +d.lon } : null }); } catch (err) { console.error('copilote d’approche :', err); }
+    try { approche.tick({ phase: flight.engine.phase, weightKg: sim.extra && sim.extra.weightKg, dest: d && d.lat != null ? { lat: +d.lat, lon: +d.lon } : null }); } catch (err) { console.error('copilote d’approche :', err); }
     // Max aux commandes : descente vers l'approche finale (mode géré) et question pour armer APPR
     try { if (!auto.final) applyFinal(); if (auto.tick(sim.fenix()) === 'appr') { const F = auto.final || {}; send('auto:askAppr', { label: F.label || '', icao: (d && d.icao) || '' }); } } catch (err) { console.error('Max au FCU :', err); }
   }

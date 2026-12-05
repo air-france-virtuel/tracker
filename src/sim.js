@@ -53,7 +53,9 @@ const FENIX = ['L:N_FCU_ALTITUDE', 'L:I_FCU_ALTITUDE_MANAGED', 'L:E_FCU_ALTITUDE
   // mode approche (APPR) armé : voyant du bouton
   'L:I_FCU_APPR',
   // vitesse du FCU : bouton (compteurs tourné / tiré-poussé), vitesse affichée, voyant vitesse gérée, mode Mach
-  'L:E_FCU_SPEED', 'L:S_FCU_SPEED', 'L:N_FCU_SPEED', 'L:I_FCU_SPEED_MANAGED', 'L:I_FCU_MACH_MODE'];
+  'L:E_FCU_SPEED', 'L:S_FCU_SPEED', 'L:N_FCU_SPEED', 'L:I_FCU_SPEED_MANAGED', 'L:I_FCU_MACH_MODE',
+  // embarquement GSX (6 = terminé) : le copilote démarre l'APU
+  'L:FSDT_GSX_BOARDING_STATE'];
 // commandes que Max peut actionner (une définition chacune) : positions écrites telles quelles, ou compteurs (boutons tournés / tirés)
 const FENIX_WRITE = {};
 ['E_FCU_ALTITUDE', 'S_FCU_ALTITUDE', 'S_FC_FLAPS', 'S_MIP_GEAR', 'A_FC_SPEEDBRAKE', 'S_OH_EXT_LT_LANDING_L', 'S_OH_EXT_LT_LANDING_R', 'S_MIP_AUTOBRAKE_LO', 'S_MIP_AUTOBRAKE_MED',
@@ -211,7 +213,7 @@ SimLink.prototype.fenix = function () {
     seatbelts: on('S_OH_SIGNS'), beacon: on('S_OH_EXT_LT_BEACON'), strobe: Math.round(g('S_OH_EXT_LT_STROBE')), nose: Math.round(g('S_OH_EXT_LT_NOSE')), turnoff: on('S_OH_EXT_LT_RWY_TURNOFF'),
     tcas: Math.round(g('S_XPDR_MODE')), xpdr: Math.round(g('S_XPDR_OPERATION')), apuMaster: on('S_OH_ELEC_APU_MASTER'), apuAvail: on('I_OH_ELEC_APU_START_U'), apuBleed: on('S_OH_PNEUMATIC_APU_BLEED'),
     baroStd: !on('I_FCU_EFIS1_QNH') && !on('I_FCU_EFIS2_QNH'), baroQnh: on('I_FCU_EFIS1_QNH') && on('I_FCU_EFIS2_QNH'), baroHpa: on('S_FCU_EFIS1_BARO_MODE'),
-    qnh1: Math.round(g('N_FCU_EFIS1_BARO_HPA')), qnh2: Math.round(g('N_FCU_EFIS2_BARO_HPA')), fuelKg: d.fuelKg, appr: on('I_FCU_APPR'), spd: g('N_FCU_SPEED'), spdManaged: on('I_FCU_SPEED_MANAGED'), mach: on('I_FCU_MACH_MODE'), gsxRefuel: Math.round(g('FSDT_GSX_REFUELING_STATE') || 0) };
+    qnh1: Math.round(g('N_FCU_EFIS1_BARO_HPA')), qnh2: Math.round(g('N_FCU_EFIS2_BARO_HPA')), fuelKg: d.fuelKg, appr: on('I_FCU_APPR'), spd: g('N_FCU_SPEED'), spdManaged: on('I_FCU_SPEED_MANAGED'), mach: on('I_FCU_MACH_MODE'), gsxRefuel: Math.round(g('FSDT_GSX_REFUELING_STATE') || 0), gsxBoarding: Math.round(g('FSDT_GSX_BOARDING_STATE') || 0) };
 };
 // État de GSX (n'importe quel avion), null si GSX ne tourne pas ou données trop vieilles
 SimLink.prototype.gsx = function () {

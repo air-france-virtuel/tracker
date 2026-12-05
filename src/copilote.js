@@ -43,6 +43,11 @@ class Copilote extends EventEmitter {
       // ceintures : seulement une fois le plein fait (GSX terminé, ou carburant prévu à bord), sinon au démarrage des moteurs
       const fuelDone = f.gsxRefuel === 6 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97);
       const fuelOk = fuelDone || f.engOn;
+      // embarquement GSX terminé, moteurs coupés : APU master puis APU start (si l'APU n'est pas déjà en route)
+      if (f.gsxBoarding === 6 && !f.engOn && ph === P.BOARDING) {
+        add('apu-master-dep', !f.apuMaster && !f.apuAvail, (g) => g.apuMaster, set('S_OH_ELEC_APU_MASTER', 1), 'Boarding complete, APU master on.');
+        add('apu-start-dep', this.did.has('apu-master-dep') && f.apuMaster && !f.apuAvail, () => true, () => this.sim.press('S_OH_ELEC_APU_START'), 'APU start.');
+      }
       add('belts-on', fuelOk, (g) => g.seatbelts, set('S_OH_SIGNS', 1), fuelDone ? 'Refueling complete, seat belts on.' : 'Seat belts on.', 'allumer les ceintures pour les passagers');
       add('beacon-on', !f.parkBrake || f.engOn || ctx.gsxPush, (g) => g.beacon, set('S_OH_EXT_LT_BEACON', 1), 'Beacon on.'); // aussi dès le repoussage GSX
       const both = this.held('engBoth', f.engBoth, now);
@@ -136,12 +141,12 @@ class Copilote extends EventEmitter {
     if (now - this.last < this.opts.gap) return;
     const list = this.actions(f, ctx, now);
     // déjà dans le bon état : rien à faire, le geste est considéré comme fait
-    for (const a of list) if (a.done(f) && a.key !== 'apu-start') this.did.add(a.key);
+    for (const a of list) if (a.done(f) && !a.key.startsWith('apu-start')) this.did.add(a.key);
     const a = list.find((x) => !this.did.has(x.key) && !this.failed.has(x.key));
     if (!a) return;
     a.act();
     this.pending = Object.assign(a, { at: now });
-    if (a.key === 'apu-start') { this.did.add(a.key); this.say(a.text); this.pending = null; this.last = now; }
+    if (a.key.startsWith('apu-start')) { this.did.add(a.key); this.say(a.text); this.pending = null; this.last = now; }
   }
 }
 

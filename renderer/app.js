@@ -2118,6 +2118,7 @@ function showBriefing(pl, auto) {
   renderBriefing(pl, auto);
   loadClosed(pl).then((c) => { if (c && briefVisible()) renderBriefing(S.plan, false, true); });
   refreshAutobrake().then((a) => { if (a && briefVisible()) renderBriefing(S.plan, false, true); });
+  Promise.all([refreshDepAdvice(false), refreshArrAdvice(false)]).then(() => { if (briefVisible()) renderBriefing(S.plan, false, true); }).catch(() => {}); // SID / STAR pour la piste en service
   refreshBriefWx(pl, false);
   if (!pl.demo && (!S.pistes || S.pistes.for !== planKey(pl))) refreshPistes(false, false).then(() => { if (briefVisible()) renderBriefing(S.plan, false, true); });
 }
@@ -2135,6 +2136,18 @@ function renderBriefing(pl, auto, quiet) {
   const why = (d) => d && d.source === 'trafic' ? 'd’après le trafic réel' : d && d.source === 'vent' ? 'la plus face au vent' : d && d.source === 'sens' ? 'NOTAM / sens de piste' : '';
   const rwTxt = (cur, plan, d) => !cur ? '' : !PS || !d || !d.rwy ? cur + ' (plan SimBrief)' : cur + ' en service' + (why(d) ? ', ' + why(d) : '') + (plan && plan !== cur ? ' · ton plan : ' + plan : '');
   const li = (k, v) => v || v === 0 ? '<div class="li"><span>' + k + '</span><span>' + esc(v) + '</span></div>' : '';
+  // SID et STAR : celle donnée par le contrôle (BeyondATC), sinon celle conseillée pour la piste en service, sinon celle du plan
+  const sidTxt = (p, rw) => {
+    const atc = atcSid(), A = depAdvice(), adv = A && A.adv && A.adv.sid ? A.adv.sid.name : '';
+    if (atc) return atc + ' (donnée par le contrôle' + (p.sid && p.sid.toUpperCase() !== atc ? ', ton plan : ' + p.sid : '') + ')';
+    if (adv && (!p.sid || adv.toUpperCase() !== p.sid.toUpperCase())) return adv + ' (pour la piste ' + rw + (p.sid ? ', ton plan : ' + p.sid : '') + ')';
+    return p.sid ? p.sid + ' (plan SimBrief)' : '';
+  };
+  const starTxt = (p, rw) => {
+    const A = S.arrAdv && S.arrAdv.key === planKey(p) ? S.arrAdv : null, adv = A && A.adv && A.adv.star ? A.adv.star.name : '';
+    if (adv && (!p.star || adv.toUpperCase() !== p.star.toUpperCase())) return adv + ' (pour la piste ' + (A.rwy || rw) + (p.star ? ', ton plan : ' + p.star : '') + ')';
+    return p.star ? p.star + ' (plan SimBrief)' : '';
+  };
   const ete = pl.eteSec ? Math.floor(pl.eteSec / 3600) + ' h ' + String(Math.round(pl.eteSec % 3600 / 60)).padStart(2, '0') : '';
   const fl = pl.cruiseAlt ? 'FL' + String(Math.round(pl.cruiseAlt / 100)).padStart(3, '0') : '';
   const t = (kg) => kg ? fmt(kg / 1000, 1) + ' t' : '';
@@ -2173,8 +2186,8 @@ function renderBriefing(pl, auto, quiet) {
   $('briefBody').innerHTML = liveSec +
     '<div class="sec"><h4>Le vol</h4>' + li('Indicatif', pl.callsign) + li('Appareil', [pl.aircraft, pl.registration].filter(Boolean).join(' · ')) + li('Passagers', pl.pax) + li('Masse sans carburant', t(pl.zfwKg)) + li('Masse au décollage', t(pl.towKg)) + li('Cost index', pl.costIndex) + '</div>' +
     '<div class="sec"><h4>Route et carburant</h4>' + li('Croisière', fl) + li('Paliers', steps) + li('Distance', pl.distanceNm ? fmt(pl.distanceNm) + ' NM' : '') + li('Temps de vol', ete) + li('Vent en route', wind) + li('Carburant au départ', t(pl.fuelPlanKg)) + '</div>' +
-    '<div class="sec"><h4>Départ · ' + esc(pl.origin.icao) + '</h4>' + li('Aéroport', pl.origin.name) + li('Météo', src(W && W.dep)) + li('Piste', rwTxt(rwDep, pl.origin.rwy, PS && PS.dep)) + li('Pistes fermées (NOTAM)', closedTxt(CL && CL.dep)) + li('Vent', dep.windTxt) + li('Sur la piste', windOnRunway(dep, rwDep)) + li('Visibilité', dep.visTxt) + li('Nuages', dep.cloudTxt) + li('Temps présent', dep.wxTxt) + li('Température', dep.temp != null ? dep.temp + ' °C' : '') + li('Pression', dep.qnh) + '</div>' +
-    '<div class="sec"><h4>Arrivée · ' + esc(pl.destination.icao) + '</h4>' + li('Aéroport', pl.destination.name) + li('Météo', src(W && W.arr)) + li('Piste', arrChoice() ? arrChoice() + ' (ton choix' + (PS && PS.arr && PS.arr.rwy && PS.arr.rwy !== arrChoice() ? ', en service : ' + PS.arr.rwy : '') + (pl.destination.rwy && pl.destination.rwy !== arrChoice() ? ', plan SimBrief : ' + pl.destination.rwy : '') + ')' : rwTxt(rwArr, pl.destination.rwy, PS && PS.arr)) + li('Pistes fermées (NOTAM)', closedTxt(CL && CL.arr)) + li('Autobrake conseillé', S.abAdvice ? (S.abAdvice.level === 'MED' ? 'MEDIUM' : 'LOW') + ' (' + S.abAdvice.why + ')' : '') + li('Vent', arr.windTxt) + li('Sur la piste', windOnRunway(arr, rwArr)) + li('Visibilité', arr.visTxt) + li('Nuages', arr.cloudTxt) + li('Temps présent', arr.wxTxt) + li('Température', arr.temp != null ? arr.temp + ' °C' : '') + li('Pression', arr.qnh) + '</div>' +
+    '<div class="sec"><h4>Départ · ' + esc(pl.origin.icao) + '</h4>' + li('Aéroport', pl.origin.name) + li('Météo', src(W && W.dep)) + li('Piste', rwTxt(rwDep, pl.origin.rwy, PS && PS.dep)) + li('SID', sidTxt(pl, rwDep)) + li('Pistes fermées (NOTAM)', closedTxt(CL && CL.dep)) + li('Vent', dep.windTxt) + li('Sur la piste', windOnRunway(dep, rwDep)) + li('Visibilité', dep.visTxt) + li('Nuages', dep.cloudTxt) + li('Temps présent', dep.wxTxt) + li('Température', dep.temp != null ? dep.temp + ' °C' : '') + li('Pression', dep.qnh) + '</div>' +
+    '<div class="sec"><h4>Arrivée · ' + esc(pl.destination.icao) + '</h4>' + li('Aéroport', pl.destination.name) + li('Météo', src(W && W.arr)) + li('Piste', arrChoice() ? arrChoice() + ' (ton choix' + (PS && PS.arr && PS.arr.rwy && PS.arr.rwy !== arrChoice() ? ', en service : ' + PS.arr.rwy : '') + (pl.destination.rwy && pl.destination.rwy !== arrChoice() ? ', plan SimBrief : ' + pl.destination.rwy : '') + ')' : rwTxt(rwArr, pl.destination.rwy, PS && PS.arr)) + li('STAR', starTxt(pl, rwArr)) + li('Pistes fermées (NOTAM)', closedTxt(CL && CL.arr)) + li('Autobrake conseillé', S.abAdvice ? (S.abAdvice.level === 'MED' ? 'MEDIUM' : 'LOW') + ' (' + S.abAdvice.why + ')' : '') + li('Vent', arr.windTxt) + li('Sur la piste', windOnRunway(arr, rwArr)) + li('Visibilité', arr.visTxt) + li('Nuages', arr.cloudTxt) + li('Temps présent', arr.wxTxt) + li('Température', arr.temp != null ? arr.temp + ' °C' : '') + li('Pression', arr.qnh) + '</div>' +
     (pl.alternate && pl.alternate.icao ? '<div class="sec full"><h4>Dégagement · ' + esc(pl.alternate.icao) + '</h4>' + li('Aéroport', pl.alternate.name) + li('Météo', [alt.windTxt, alt.visTxt, alt.cloudTxt, alt.wxTxt].filter(Boolean).join(' · ')) + li('Pistes fermées (NOTAM)', closedTxt(CL && CL.altn)) + li('Source', src(W && W.alt)) + '</div>' : '') +
     '<div class="sec full"><h4>Le conseil de Max</h4><div class="say">' + tips.map(esc).join('<br>') + '</div></div>';
   // texte lu par Max

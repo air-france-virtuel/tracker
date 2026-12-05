@@ -13,10 +13,12 @@ class GsxWatch {
   constructor() { this.reset(); }
   reset() { this.prev = null; this.next(); }
   // fin d'un vol (après le rapport) : on repart de zéro pour le suivant, sans oublier l'état actuel de GSX
-  next() { this.t = {}; this.stats = { pax: null, boardingMin: null, deboardingMin: null, cateringMin: null, refuelMin: null }; this.said = new Set(); this.lastPct = 0; }
+  next() { this.t = {}; this.stats = { pax: null, boardingMin: null, deboardingMin: null, cateringMin: null, refuelMin: null }; this.said = new Set(); this.lastPct = 0; this.fuelPct = 0; this.cargoPct = 0; this.fuel0 = null; }
 
-  // g : { boarding, deboarding, refuel, catering, departure, pushStatus, paxTarget, paxBoarded, paxDeboarded, jetway, stairs }
-  update(g, now) {
+  // g : { boarding, deboarding, refuel, catering, departure, pushStatus, paxTarget, paxBoarded, paxDeboarded, jetway, stairs, cargoPct, fuelKg }
+  // o : { planFuel } carburant prévu (SimBrief), pour l'avancement du plein
+  update(g, now, o) {
+    o = o || {};
     now = now || Date.now();
     const ev = [], p = this.prev || {};
     const once = (k, e) => { if (!this.said.has(k)) { this.said.add(k); ev.push(e); } };
@@ -35,9 +37,26 @@ class GsxWatch {
       this.stats.pax = pax(g.paxBoarded) || pax(g.paxTarget); this.stats.boardingMin = min('boarding');
       once('board-done', { type: 'gsx', key: 'boarding-done', text: 'Embarquement terminé' + (this.stats.pax ? ', ' + this.stats.pax + ' passagers à bord' : '') + (this.stats.boardingMin ? ' en ' + this.stats.boardingMin + ' minutes' : '') + '.' });
     }
-    // plein et catering
-    if (started('refuel')) { this.t.refuel = now; once('fuel-start', { type: 'gsx', key: 'refuel-start', quiet: true, text: 'Plein en cours.' }); }
-    if (done('refuel')) { this.stats.refuelMin = min('refuel'); once('fuel-done', { type: 'gsx', key: 'refuel-done', text: 'Plein terminé.' }); }
+    // bagages : avancement (tous les 25 %), fin
+    if (g.cargoPct > 0 && this.t.boarding && !this.said.has('bags-done')) { // seulement pendant l'embarquement de ce vol
+      const pct = Math.floor(g.cargoPct / 25) * 25;
+      if (pct >= 25 && pct < 100 && pct > this.cargoPct) { this.cargoPct = pct; ev.push({ type: 'gsx', key: 'cargo-progress', quiet: pct !== 50, text: 'Bagages : ' + pct + ' % chargés.' }); }
+      if (g.cargoPct >= 100) once('bags-done', { type: 'gsx', key: 'cargo-done', text: 'Bagages chargés.' });
+    }
+    // plein : début, avancement (tous les 25 %, d'après le carburant prévu par SimBrief), fin
+    const t = (kg) => (Math.round(kg / 100) / 10).toFixed(1).replace('.', ',') + ' t';
+    if (started('refuel')) { this.t.refuel = now; this.fuel0 = g.fuelKg; once('fuel-start', { type: 'gsx', key: 'refuel-start', text: 'Plein en cours' + (o.planFuel ? ' : ' + t(o.planFuel) + ' prévues.' : '.') }); }
+    if (g.refuel === S.ACTIVE && o.planFuel && g.fuelKg != null && this.fuel0 != null && o.planFuel > this.fuel0 + 100) {
+      const pct = Math.floor(((g.fuelKg - this.fuel0) / (o.planFuel - this.fuel0)) * 4) * 25;
+      if (pct >= 25 && pct < 100 && pct > this.fuelPct) { this.fuelPct = pct; ev.push({ type: 'gsx', key: 'refuel-progress', quiet: pct !== 50, text: 'Plein : ' + t(g.fuelKg) + ' sur ' + t(o.planFuel) + '.' }); }
+    }
+    if (done('refuel')) { this.stats.refuelMin = min('refuel'); once('fuel-done', { type: 'gsx', key: 'refuel-done', text: 'Plein terminé' + (g.fuelKg ? ' : ' + t(g.fuelKg) + ' à bord' : '') + '.' }); }
+    // point avant le départ : plein, passagers et bagages terminés
+    const fuelOk = this.said.has('fuel-done') || (g.refuel !== S.ACTIVE && o.planFuel && g.fuelKg >= o.planFuel * 0.97);
+    const bagsOk = this.said.has('bags-done') || !(g.cargoPct > 0 && g.cargoPct < 100);
+    if (this.said.has('board-done') && fuelOk && bagsOk && !this.said.has('point')) {
+      once('point', { type: 'gsx', key: 'ready-point', text: 'Point avant le départ : ' + [g.fuelKg ? 'carburant ' + t(g.fuelKg) + ' à bord' : 'plein terminé', this.stats.pax ? this.stats.pax + ' passagers à bord' : 'passagers à bord', 'bagages chargés'].join(', ') + '. Tout est prêt, tu peux demander le repoussage.' });
+    }
     if (started('catering')) { this.t.catering = now; once('cat-start', { type: 'gsx', key: 'catering-start', quiet: true, text: 'Catering en cours.' }); }
     if (done('catering')) { this.stats.cateringMin = min('catering'); once('cat-done', { type: 'gsx', key: 'catering-done', text: 'Catering terminé.' }); }
     // repoussage

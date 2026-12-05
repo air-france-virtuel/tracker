@@ -259,7 +259,7 @@ function handleTelemetry(t) {
   if (flight && flight.mode !== 'demo') { const fx = sim.fenix(); if (fx && fx.parkBrake) t.parkBrake = true; } // frein de parking du Fenix
   if (flightPaused) setPaused(false);
   const gx = sim.gsx();
-  if (gx && !(flight && flight.mode === 'demo')) for (const e of gsxWatch.update(gx)) { send('gsx:event', e); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'gsx', text: e.text }); }
+  if (gx && !(flight && flight.mode === 'demo')) for (const e of gsxWatch.update(gx, Date.now(), { planFuel: flight && flight.plan && flight.plan.fuelPlanKg })) { send('gsx:event', e); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'gsx', text: e.text }); }
   copiloteTick();
   if (!(flight && flight.mode === 'demo')) taxiGuideTick(t);
   if (!flight) {

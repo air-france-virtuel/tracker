@@ -220,7 +220,8 @@ SimLink.prototype.gsx = function () {
   const x = this.fx; if (!x || Date.now() - x.at > 4000) return null;
   const g = (n) => Math.round(x.v[FENIX.indexOf('L:FSDT_GSX_' + n)] || 0);
   const o = { boarding: g('BOARDING_STATE'), deboarding: g('DEBOARDING_STATE'), refuel: g('REFUELING_STATE'), catering: g('CATERING_STATE'), departure: g('DEPARTURE_STATE'),
-    pushStatus: g('PUSHBACK_STATUS'), paxTarget: g('NUMPASSENGERS'), paxBoarded: g('NUMPASSENGERS_BOARDING_TOTAL'), paxDeboarded: g('NUMPASSENGERS_DEBOARDING_TOTAL'), jetway: g('JETWAY'), stairs: g('STAIRS') };
+    pushStatus: g('PUSHBACK_STATUS'), paxTarget: g('NUMPASSENGERS'), paxBoarded: g('NUMPASSENGERS_BOARDING_TOTAL'), paxDeboarded: g('NUMPASSENGERS_DEBOARDING_TOTAL'), jetway: g('JETWAY'), stairs: g('STAIRS'),
+    cargoPct: g('BOARDING_CARGO_PERCENT'), fuelKg: this.lastData && this.lastData.fuelKg != null ? this.lastData.fuelKg : null };
   const on = g('COUATL_STARTED') > 0 || [o.boarding, o.deboarding, o.refuel, o.catering, o.departure].some((v) => v > 0);
   return on ? o : null;
 };

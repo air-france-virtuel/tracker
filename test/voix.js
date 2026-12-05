@@ -25,5 +25,7 @@ assert.strictEqual(speakable('Squawk 4521 set.'), 'scouôk 4 5 2 1 sète.');
 assert.strictEqual(speakable('Positive climb.'), 'pozitive claïme.');
 assert.strictEqual(speakable('environ 953 m. Dans 100 mètres. 1,2 km.'), 'environ 953 mètres. Dans 100 mètres. 1,2 kilomètres.');
 assert.strictEqual(speakable('Nose light T.O.'), 'nôze laïte ti-o.');
+assert.strictEqual(speakable('Refueling, boarding and baggage complete, APU master on.'), 'rifiouelinng, bôrdinng ènde bagaidje compliite, A P U masteur onne.');
+assert.strictEqual(speakable('Refueling complete, seat belts on.'), 'rifiouelinng compliite, sîte bèltse onne.');
 assert.ok(/star GALD 1 Alfa/.test(speakable('STAR GALD1A.')));
 console.log('VOIX DE MAX : TOUS LES TESTS PASSENT');

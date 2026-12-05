@@ -72,7 +72,7 @@ function taxiGuideTick(t) {
   for (const text of lines) { send('auto:say', { text, level: '' }); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'roulage', text }); }
   if (taxiGuide && taxiGuide.done) taxiGuide = null;
 }
-// Météo d'arrivée dans la page PERF APPR du MCDU (Fenix), après accord du pilote
+// Météo d'arrivée dans la page PERF APPR du MCDU (Fenix), entrée par Max avant la descente
 let metarArrLive = '', mcduOffered = false, mcduBusy = false;
 function mcduValues() {
   const A = require('./approches'), M = require('./mcdu');
@@ -80,25 +80,42 @@ function mcduValues() {
   const x = sim.extra || {};
   return M.apprValues(A.wxOf(metar), Number.isFinite(x.magVar) ? x.magVar : 0);
 }
+// Avant la descente (10 min avant le TOD) : Max entre tout seul la météo d'arrivée dans PERF APPR ;
+// s'il n'y arrive pas, il réessaie 1 minute après (jusqu'au début de l'approche)
+let mcduRetry = null;
 function mcduOffer() {
   if (mcduOffered || !flight || flight.mode === 'demo' || store.settings.autoApproach !== true || !sim.fenix()) return;
   const v = mcduValues(); if (!v.qnh && !v.temp && !v.wind) return;
   mcduOffered = true;
-  const parts = [v.qnh && 'QNH ' + v.qnh, v.temp && v.temp + ' degrés', v.wind && 'vent ' + v.wind].filter(Boolean);
-  send('mcdu:offer', { text: 'J’entre la météo d’arrivée dans le MCDU, page PERF APPR (' + parts.join(', ') + ') ?' });
+  mcduTry(1);
 }
-async function mcduEnter() {
+function mcduStopRetry() { if (mcduRetry) { clearTimeout(mcduRetry); mcduRetry = null; } }
+async function mcduTry(n) {
+  mcduRetry = null;
+  if (!flight || flight.finished || flight.mode === 'demo' || store.settings.autoApproach !== true) return;
+  const ph = flight.engine.phase;
+  const last = n > 1 && (ph >= PHASES.indexOf('Approche') || (sim.lastData && sim.lastData.onGround)); // trop tard pour réessayer
+  if (n > 1 && last) { send('auto:say', { text: 'Je n’ai pas pu entrer la météo d’arrivée dans le MCDU : fais-le toi-même, page PERF APPR.', level: 'red' }); return; }
+  if (n === 1) send('auto:say', { text: 'J’entre la météo d’arrivée dans le MCDU, page PERF APPR. Ne touche pas au MCDU pendant quelques secondes.', level: '' });
+  const ok = await mcduEnter(true);
+  if (!ok && flight && !flight.finished) {
+    mcduRetry = setTimeout(() => mcduTry(n + 1), 60000);
+  }
+}
+async function mcduEnter(auto) {
   if (mcduBusy) return false;
   mcduBusy = true;
   const say = (text, level) => { send('auto:say', { text, level: level || '' }); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'copilote', text }); };
+  const again = auto ? ' Je réessaie dans 1 minute.' : ' Fais-le toi-même.';
   try {
     const v = mcduValues();
+    if (!v.qnh && !v.temp && !v.wind) { if (!auto) say('Je n’ai pas la météo d’arrivée pour le MCDU.', 'red'); return true; }
     const r = await new (require('./mcdu').FenixMcdu)().enterAppr(v);
     const names = { QNH: 'QNH ' + v.qnh, 'température': 'température ' + v.temp, vent: 'vent ' + v.wind };
-    if (r.done.length) say('J’ai entré dans la page APPR : ' + r.done.map((k) => names[k] || k).join(', ') + '.' + (r.failed.length ? ' Je n’ai pas pu entrer : ' + r.failed.join(', ') + ', fais-le toi-même.' : ' Vérifie-les.'), r.failed.length ? 'red' : '');
-    else say('Je n’ai rien entré dans le MCDU : ' + (r.reason || 'les lignes de la page APPR ne sont pas celles attendues') + '. Fais-le toi-même.', 'red');
+    if (r.done.length) say('J’ai entré dans la page APPR : ' + r.done.map((k) => names[k] || k).join(', ') + '.' + (r.failed.length ? ' Je n’ai pas pu entrer : ' + r.failed.join(', ') + '.' + again : ' Vérifie-les.'), r.failed.length ? 'red' : '');
+    else say('Je n’ai rien entré dans le MCDU : ' + (r.reason || 'les lignes de la page APPR ne sont pas celles attendues') + '.' + again, 'red');
     return r.ok;
-  } catch (e) { say('Je n’ai pas pu utiliser le MCDU : fais-le toi-même.', 'red'); return false; } finally { mcduBusy = false; }
+  } catch (e) { say('Je n’ai pas pu utiliser le MCDU.' + again, 'red'); return false; } finally { mcduBusy = false; }
 }
 // Approche finale prévue (FAF de l'approche conseillée à l'arrivée) donnée à Max pour la descente sous le FL100
 let lastArrAdv = null;
@@ -299,7 +316,7 @@ function handleTelemetry(t) {
     if (flight.mode !== 'demo') {
       if (e.type === 'step') auto.onStep({ ident: e.ident, alt: e.alt });
       if (e.type === 'todNow') auto.onTod(flight.plan);
-      if (e.type === 'tod10' || e.type === 'todNow') mcduOffer(); // météo d'arrivée dans le MCDU : Max demande avant
+      if (e.type === 'tod10' || e.type === 'todNow') mcduOffer(); // météo d'arrivée dans le MCDU : Max l'entre tout seul
     }
     send('flight:event', e);
     if (e.type === 'phase' && e.phase === PHASES.length - 1) finishFlight();
@@ -444,7 +461,7 @@ function finishFlight() {
 function stopFlight(keep) {
   flightPaused = false;
   if (!keep) { copilote.reset(); copiloteLineup = false; copiloteTakeoff = false; alignedSince = 0; holdSince = 0; }
-  auto.reset(); approche.reset(); mcduOffered = false;
+  auto.reset(); approche.reset(); mcduOffered = false; mcduStopRetry();
   if (flight && flight.timer) clearInterval(flight.timer);
   if (keep) saveFlightState(true); else clearFlightState();
   if (live) live.update(null);

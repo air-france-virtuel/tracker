@@ -75,9 +75,10 @@ class Copilote extends EventEmitter {
     const lineup = takeoff || (ph === P.TAXI && ctx.lineup);
     if (lineup) {
       add('strobe-on', f.strobe < 2, (g) => g.strobe === 2, set('S_OH_EXT_LT_STROBE', 2), 'Strobes on.');
-      add('nose-to', f.nose < 2, (g) => g.nose === 2, set('S_OH_EXT_LT_NOSE', 2), 'Nose light T.O.');
       add('tcas-tara', f.tcas < 2, (g) => g.tcas === 2, set('S_XPDR_MODE', 2), 'TCAS TA/RA.');
     }
+    // feu de nez T.O. en même temps que les phares (procédure Airbus : à l'autorisation de décollage)
+    if (takeoff) add('nose-to', f.nose < 2, (g) => g.nose === 2, set('S_OH_EXT_LT_NOSE', 2), 'Nose light T.O.');
     if (takeoff) add('landing-on-to', !f.landingLights, (g) => g.landingLights, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 2); this.sim.set('S_OH_EXT_LT_LANDING_R', 2); }, 'Landing lights on.');
     // --- après le décollage et en montée
     if (!ground && ph >= P.CLIMB && ph <= P.CRUISE) {

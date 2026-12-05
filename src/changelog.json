@@ -203,7 +203,8 @@
       "Voix de Max : il dit « 12 minutes » au lieu de « 12 min »",
       "Copilote : les feux de décollage ne s’allument plus pendant le roulage quand l’avion dépasse 25 kt. Strobes, feu de nez TO et TCAS à l’alignement (« line up » de BeyondATC, ou sans BeyondATC dès que l’avion est sur la piste, dans son axe, depuis 3 secondes) ; phares seulement au décollage (« cleared for takeoff », ou course au décollage au-dessus de 40 kt)",
       "Rapport de vol sur Discord : les vols terminés n’étaient pas enregistrés par le serveur, donc aucun rapport n’était posté dans #rapports-de-vol. C’est réparé (les vols en attente dans le tracker partent tout seuls)",
-      "Briefing de Max : « Écouter » le lit une seule fois. Pendant la lecture, le bouton devient « Arrêter » (dans le tracker et dans la fenêtre détachée) pour couper la voix, et une lecture arrêtée ne repart plus toute seule"
+      "Briefing de Max : « Écouter » le lit une seule fois. Pendant la lecture, le bouton devient « Arrêter » (dans le tracker et dans la fenêtre détachée) pour couper la voix, et une lecture arrêtée ne repart plus toute seule",
+      "Max allume le feu de nez en position T.O. en même temps que les phares d’atterrissage, au décollage (avant : dès l’alignement)"
     ]
   },
   {

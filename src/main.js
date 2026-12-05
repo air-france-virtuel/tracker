@@ -811,7 +811,7 @@ app.whenReady().then(() => {
   ipcMain.on('brief:push', (_e, d) => {
     if (!d || typeof d.html !== 'string') return;
     const kind = detKind(d.kind), win = detWins[kind];
-    detLast[kind] = { sub: String(d.sub || '').slice(0, 200), html: d.html.slice(0, 200000) };
+    detLast[kind] = { sub: String(d.sub || '').slice(0, 200), html: d.html.slice(0, 200000), talking: !!d.talking };
     if (win && !win.isDestroyed()) win.webContents.send('brief:data', detLast[kind]);
   });
   ipcMain.on('brief:action', (_e, a) => {

@@ -158,10 +158,10 @@ let maxBusy = false;
 let maxSrc = null;
 let audioCtx = null;
 S.maxMuted = false;
-function maxSpeak(text, force) {
-  if (!force && (S.maxMuted || !S.store || !S.store.settings.maxVoice || !S.voice || !S.voice.installed)) return Promise.resolve(false);
-  maxQueue.push({ text, force });
-  while (maxQueue.length > 2) maxQueue.shift(); // on garde les messages les plus récents
+function maxSpeak(text, force, onEnd) {
+  if (!force && (S.maxMuted || !S.store || !S.store.settings.maxVoice || !S.voice || !S.voice.installed)) { if (onEnd) onEnd(); return Promise.resolve(false); }
+  maxQueue.push({ text, force, onEnd });
+  while (maxQueue.length > 2) { const old = maxQueue.shift(); if (old.onEnd) old.onEnd(); } // on garde les messages les plus récents
   return runMaxQueue();
 }
 // À voix haute, Max dit la ville plutôt que le code OACI : « GCTS » → « Ténérife », « LFPG » → « Paris Charles de Gaulle »
@@ -186,12 +186,15 @@ async function runMaxQueue() {
   maxBusy = true;
   try {
     while (maxQueue.length) {
-      const it = maxQueue.shift();
-      const r = await afv.voiceSpeak(spokenAirports(it.text), it.force);
-      if (!r || !r.samples || (!it.force && S.maxMuted)) continue;
-      S.maxSpeech = { id: (S.maxSpeechN = (S.maxSpeechN || 0) + 1), text: it.text, env: speechEnvelope(r) };
-      pushMax();
-      try { await playSamples(r); } finally { S.maxSpeech = null; pushMax(); }
+      const it = maxQueue.shift(), gen = maxGen;
+      try {
+        const r = await afv.voiceSpeak(spokenAirports(it.text), it.force);
+        if (gen !== maxGen) continue; // arrêté pendant que la voix se préparait : on ne la joue pas
+        if (!r || !r.samples || (!it.force && S.maxMuted)) continue;
+        S.maxSpeech = { id: (S.maxSpeechN = (S.maxSpeechN || 0) + 1), text: it.text, env: speechEnvelope(r) };
+        pushMax();
+        try { await playSamples(r); } finally { S.maxSpeech = null; pushMax(); }
+      } finally { if (it.onEnd) it.onEnd(); }
     }
   } finally { maxBusy = false; }
   return true;
@@ -223,7 +226,8 @@ function speechEnvelope(r) {
   const m = Math.max(...env, 1e-6);
   return env.map((v) => Math.min(9, Math.round((9 * v / m) * 1.15)));
 }
-function maxStop() { maxQueue.length = 0; if (S.maxSpeech) { S.maxSpeech = null; pushMax(); } if (maxSrc) { try { maxSrc.stop(); } catch (e) { /* déjà arrêté */ } maxSrc = null; } }
+let maxGen = 0;
+function maxStop() { maxGen++; maxQueue.splice(0).forEach((it) => { if (it.onEnd) it.onEnd(); }); if (S.maxSpeech) { S.maxSpeech = null; pushMax(); } if (maxSrc) { try { maxSrc.stop(); } catch (e) { /* déjà arrêté */ } maxSrc = null; } }
 
 function destName() { return S.plan && S.plan.destination ? (S.plan.destination.name || S.plan.destination.icao) : '[destination]'; }
 function ANNOUNCEMENTS() {
@@ -2220,7 +2224,7 @@ function renderBriefing(pl, auto, quiet) {
   if (pl.fuelPlanKg) say.push('Carburant au départ ' + fmt(pl.fuelPlanKg / 1000, 1) + ' tonnes.');
   say.push(tips[0] + ' Bon vol commandant !');
   S.briefSay = say.join(' ').replace(/kt/g, 'nœuds').replace(/°/g, ' degrés');
-  if (S.briefDetached) afv.briefPush({ sub: $('briefSub').textContent, html: $('briefBody').innerHTML }); // fenêtre détachée, au-dessus du simu
+  if (S.briefDetached) afv.briefPush({ sub: $('briefSub').textContent, html: $('briefBody').innerHTML, talking: !!S.briefTalking }); // fenêtre détachée, au-dessus du simu
   if (quiet) { box.scrollTop = keep; return; } // mise à jour en direct : rien d'autre ne bouge
   $('briefModal').hidden = false;
   $('btnBriefing').hidden = false;
@@ -2265,8 +2269,21 @@ function pushVol(force) {
     (arr ? '<div class="va"><b>' + esc(pl && pl.destination ? pl.destination.icao : 'Arrivée') + '</b> · ' + esc(arr) + '</div>' : '');
   afv.briefPush({ kind: 'vol', sub, html });
 }
-afv.on('brief:listen', () => { if (S.briefSay) { maxStop(); maxSpeak(S.briefSay, true); } });
-$('btnBriefListen').addEventListener('click', () => { if (S.briefSay) { maxStop(); maxSpeak(S.briefSay, true); } });
+// « Écouter » lit le briefing une fois ; pendant la lecture le bouton devient « Arrêter » et coupe la voix
+function briefListenUi() {
+  $('btnBriefListen').textContent = S.briefTalking ? 'Arrêter la voix' : 'Écouter Max';
+  if (S.briefDetached) afv.briefPush({ sub: $('briefSub').textContent, html: $('briefBody').innerHTML, talking: !!S.briefTalking });
+}
+function briefListen() {
+  if (S.briefTalking) { S.briefTalking = 0; maxStop(); briefListenUi(); return; }
+  if (!S.briefSay) return;
+  maxStop();
+  const id = S.briefTalking = Date.now();
+  briefListenUi();
+  maxSpeak(S.briefSay, true, () => { if (S.briefTalking === id) { S.briefTalking = 0; briefListenUi(); } });
+}
+afv.on('brief:listen', briefListen);
+$('btnBriefListen').addEventListener('click', briefListen);
 $('btnBriefing').addEventListener('click', () => showBriefing(S.plan, false));
 
 // ---------------- menu latéral ----------------

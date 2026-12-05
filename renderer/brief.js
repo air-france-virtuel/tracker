@@ -10,6 +10,7 @@ let last = '';
 afv.on('brief:data', (d) => {
   if (!d) return;
   $('sub').textContent = d.sub || '';
+  if (KIND === 'brief') { $('listen').textContent = d.talking ? 'Arrêter' : 'Écouter'; $('listen').title = d.talking ? 'Couper la voix de Max' : 'Max lit le briefing'; }
   if (d.html !== last) { const b = $('body'), keep = b.parentElement.scrollTop; b.innerHTML = d.html || ''; b.parentElement.scrollTop = keep; last = d.html; } // contenu fait par le tracker (textes échappés)
 });
 $('listen').addEventListener('click', () => act({ type: 'listen' }));

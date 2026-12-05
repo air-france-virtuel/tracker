@@ -1840,12 +1840,31 @@ async function loadPlanning(refresh) {
 }
 const genPlane = () => companyPlane(S.plan2.myReg) || (S.plan2.company || [])[0] || null;
 const genFromOf = (p) => { const h = p && hangarState(p.reg); return S.gen.from || (h && h.location) || 'LFPG'; };
+// Catégorie du jour de chaque avion : la compagnie alterne court et moyen-courrier (777 : moyen et long) d'un avion à l'autre,
+// et chaque avion change de catégorie d'un jour à l'autre. Même règle dans le tracker et sur Discord.
+function regCat(p) {
+  if (!p) return null;
+  const cats = GEN_CATS[p.type] || ['court', 'moyen'];
+  const same = (S.plan2.company || []).filter((x) => x.type === p.type).map((x) => x.reg).sort();
+  const i = Math.max(0, same.indexOf(p.reg));
+  const day = Math.floor((Date.now() + 3600000) / 86400000); // jour (heure de Paris en hiver)
+  return cats[(i + day) % cats.length];
+}
+// rotation de chaque avion : même graine dans le tracker et sur Discord (« autres vols » la change dans le tracker seulement)
+const regSeed = (reg) => reg + (S.gen.seed ? '|' + S.gen.seed : '');
+// Discord : la rotation du jour de chaque avion de la compagnie, refaite par le tracker
+let fleetSent = '';
+function sendFleet() {
+  const list = (S.plan2.company || []).map((x) => { const h = hangarState(x.reg); return { reg: x.reg, type: x.type, cat: regCat(x), from: (h && h.location) || 'LFPG' }; });
+  const k = JSON.stringify(list); if (!list.length || k === fleetSent) return;
+  fleetSent = k; afv.genFleet(list).catch(() => { fleetSent = ''; });
+}
 async function genLoad() {
   const p = genPlane(); if (!p) { renderPlanning(); return; }
   if (!S.plan2.myReg) S.plan2.myReg = p.reg;
-  const cats = GEN_CATS[p.type] || ['court', 'moyen'];
-  if (!cats.includes(S.gen.cat)) S.gen.cat = cats[0];
-  const o = { type: p.type, cat: S.gen.cat, from: genFromOf(p), seed: S.gen.seed, reg: p.reg, show: true }; // show : vols affichés, repris sur Discord
+  S.gen.cat = regCat(p); // la catégorie dépend de l'avion (et du jour)
+  sendFleet();
+  const o = { type: p.type, cat: S.gen.cat, from: genFromOf(p), seed: regSeed(p.reg), reg: p.reg };
   try {
     if (S.gen.mode === 'jour') S.gen.dayRes = await afv.genDay(o);
     else S.gen.res = await afv.genFlights(o);
@@ -1868,7 +1887,7 @@ async function dayRollover() {
     const p = genPlane();
     if (!p) { renderPlanning(); maxSays('Ta journée d’hier n’était pas finie : je l’ai annulée. Choisis ta journée du jour dans le Planning.'); return; }
     const cats = GEN_CATS[p.type] || ['court', 'moyen'];
-    const res = await afv.genDay({ type: p.type, cat: cats.includes(cat) ? cat : cats[0], from: genFromOf(p), seed: Date.now() % 100000 });
+    const res = await afv.genDay({ type: p.type, cat: regCat(p) || (cats.includes(cat) ? cat : cats[0]), from: genFromOf(p), seed: regSeed(p.reg) });
     if (res && res.ok && res.legs && res.legs.length) await genTakeDay(res.legs, { quiet: true, intro: 'Nouvelle journée ! Celle d’hier n’était pas finie, je l’ai annulée.' });
     else { renderPlanning(); maxSays('Ta journée d’hier n’était pas finie : je l’ai annulée. Je n’ai pas pu en préparer une nouvelle, choisis-la dans le Planning.'); }
     renderDayNext(false); loadInfosNext();
@@ -1890,7 +1909,8 @@ function renderPlanning() {
   const cats = GEN_CATS[cur && cur.type] || ['court', 'moyen'];
   $('genCats').innerHTML = ['court', 'moyen', 'long'].map((c) => {
     const ok = cats.includes(c);
-    return '<button class="gen-cat' + (S.gen.cat === c ? ' on' : '') + '" data-gencat="' + c + '"' + (ok ? '' : ' disabled title="' + (c === 'long' ? 'Trop loin pour l’A320' : 'Pas de 777 sur les vols courts') + '"') + ' aria-pressed="' + (S.gen.cat === c) + '"><b>' + GEN_CAT[c][0] + '</b><span>' + GEN_CAT[c][1] + '</span></button>';
+    const today = regCat(cur);
+    return '<button class="gen-cat' + (S.gen.cat === c ? ' on' : '') + '" data-gencat="' + c + '"' + (ok && c === today ? '' : ' disabled title="' + (!ok ? (c === 'long' ? 'Trop loin pour l’A320' : 'Pas de 777 sur les vols courts') : 'Aujourd’hui, ' + esc(cur.reg) + ' fait du ' + GEN_CAT[today][0].toLowerCase()) + '"') + ' aria-pressed="' + (S.gen.cat === c) + '"><b>' + GEN_CAT[c][0] + '</b><span>' + GEN_CAT[c][1] + '</span></button>';
   }).join('');
   const from = genFromOf(cur), h = cur && hangarState(cur.reg);
   const opts = Object.keys(S.gen.airports || {}).sort().map((k) => '<option value="' + k + '"' + (k === from ? ' selected' : '') + '>' + k + ' – ' + esc(apName(k)) + '</option>').join('');

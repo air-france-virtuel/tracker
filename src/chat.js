@@ -251,7 +251,7 @@ class Chat extends EventEmitter {
   async discordDay(list, label) {
     try {
       await this.session();
-      const flights = (list || []).slice(0, 16).map((f) => ({ grp: clean(f.grp || '', 20), number: clean(f.number, 10), dep: clean(f.from, 4), arr: clean(f.to, 4),
+      const flights = (list || []).slice(0, 40).map((f) => ({ grp: clean(f.grp || '', 40), number: clean(f.number, 10), dep: clean(f.from, 4), arr: clean(f.to, 4),
         dep_ms: typeof f.depEst === 'number' && isFinite(f.depEst) ? String(Math.round(f.depEst)) : null,
         block: typeof (f.blockMin || f.block) === 'number' ? String(Math.round(f.blockMin || f.block)) : null, type: clean(f.type, 12), reg: clean(f.reg, 10) }));
       const r = await this.sb.rpc('discord_set_day', { p_flights: flights, p_label: clean(label || '', 60) });

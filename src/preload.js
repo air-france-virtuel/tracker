@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('afv', {
   genGet: () => ipcRenderer.invoke('gen:get'),
   genPick: (f) => ipcRenderer.invoke('gen:pick', f),
   genDay: (o) => ipcRenderer.invoke('gen:day', o),
+  genFleet: (list) => ipcRenderer.invoke('gen:fleet', list),
   liveryAddPerso: (kind) => ipcRenderer.invoke('livrees:addPerso', kind),
   liveryPersoType: (id, type) => ipcRenderer.invoke('livrees:persoType', id, type),
   liveryDelete: (id, definitive) => ipcRenderer.invoke('livrees:delete', id, !!definitive),

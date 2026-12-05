@@ -205,7 +205,8 @@
       "Rapport de vol sur Discord : les vols terminés n’étaient pas enregistrés par le serveur, donc aucun rapport n’était posté dans #rapports-de-vol. C’est réparé (les vols en attente dans le tracker partent tout seuls)",
       "Briefing de Max : « Écouter » le lit une seule fois. Pendant la lecture, le bouton devient « Arrêter » (dans le tracker et dans la fenêtre détachée) pour couper la voix, et une lecture arrêtée ne repart plus toute seule",
       "Max allume le feu de nez en position T.O. en même temps que les phares d’atterrissage, au décollage (avant : dès l’alignement)",
-      "Max sort les volets comme en vrai (procédure Airbus) : volets 1 quand la vitesse arrive à green dot (calculé avec la masse de l’avion), à partir de 25 NM de l’arrivée ; volets 2 à la vitesse S ; puis train, spoilers, volets 3 et FULL sous leurs vitesses maximum"
+      "Max sort les volets comme en vrai (procédure Airbus) : volets 1 quand la vitesse arrive à green dot (calculé avec la masse de l’avion), à partir de 25 NM de l’arrivée ; volets 2 à la vitesse S ; puis train, spoilers, volets 3 et FULL sous leurs vitesses maximum",
+      "Max sort le train comme en vrai : en volets 2, vers 2 000 ft sol (environ 6 NM de la piste), et plus dès que les volets 2 sont sortis"
     ]
   },
   {

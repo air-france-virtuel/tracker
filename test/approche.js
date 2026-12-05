@@ -34,8 +34,9 @@ const r = run(sim, [
   { set: { alt: 5000, agl: 4600, ias: 230, lat: 28.25, lon: -16.4 }, ticks: 6 }, // près de 13 NM, trop vite pour les volets 1
   { set: { ias: 210 }, ticks: 6 },                                               // volets 1
   { set: { ias: 185, agl: 3000 }, ticks: 6 },                                    // volets 2
-  { set: {}, ticks: 8 },                                                         // train puis spoilers
-  { set: { ias: 172, agl: 2200 }, ticks: 6 },                                    // volets 3 (trop vite pour FULL)
+  { set: {}, ticks: 6 },                                                         // volets 2 à 3 000 ft : pas encore le train
+  { set: { agl: 2100 }, ticks: 8 },                                              // vers 2 000 ft sol : train puis spoilers
+  { set: { ias: 172, agl: 2000 }, ticks: 6 },                                    // volets 3 (trop vite pour FULL)
   { set: { ias: 150 }, ticks: 6 },                                               // volets FULL
   { set: { onGround: true }, ticks: 3 }
 ]);
@@ -106,5 +107,12 @@ assert.strictEqual(tv.st.acts.length, 0, 'pas en descente');
   const a = new Approche(g, { gap: 0, check: 3000, slowHint: 999999 }); a.setEnabled(true);
   a.tick({ phase: 5, dest, weightKg: 70000 }, 1000); assert.strictEqual(g.st.acts.length, 0, '230 kt : au-dessus de green dot');
   g.st.ias = 226; a.tick({ phase: 5, dest, weightKg: 70000 }, 2000); assert.deepStrictEqual(g.st.acts, ['S_FC_FLAPS=1'], 'green dot 225 (+5) à 70 t');
+}
+// train : pas dès les volets 2 (3 000 ft, 15 NM), seulement vers 2 000 ft sol
+{
+  const g2 = fake({ alt: 3100, agl: 3000, ias: 180, vs: -700, flaps: 2, landingLights: true, autobrake: 'LO', lat: 28.25, lon: -16.4 });
+  const a = new Approche(g2, { gap: 0, check: 3000 }); a.setEnabled(true);
+  a.tick({ phase: 6, dest }, 1000); assert.strictEqual(g2.st.acts.length, 0, 'pas de train à 3 000 ft');
+  g2.st.agl = 2100; a.tick({ phase: 6, dest }, 2000); assert.deepStrictEqual(g2.st.acts, ['S_MIP_GEAR=1']);
 }
 console.log('COPILOTE D’APPROCHE : TOUS LES TESTS PASSENT');

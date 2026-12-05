@@ -94,7 +94,8 @@ class Approche extends EventEmitter {
     };
     return flap(1, true) ||
       flap(2, ctx.distNm < 12 || f.agl < 3500) ||
-      (!f.gearDown && f.flaps >= 2 && f.ias < GEAR_SPEED && !this.failed.has('gear') ? { key: 'gear', text: 'Gear down.', act: () => this.sim.set('S_MIP_GEAR', 1), done: (g) => g.gearDown } : null) ||
+      // train comme en vrai : en volets 2, vers 2 000 ft sol (environ 6 NM de la piste), pas dès les volets 2
+      (!f.gearDown && f.flaps >= 2 && (f.agl < 2200 || ctx.distNm < 6.5) && f.ias < GEAR_SPEED && !this.failed.has('gear') ? { key: 'gear', text: 'Gear down.', act: () => this.sim.set('S_MIP_GEAR', 1), done: (g) => g.gearDown } : null) ||
       (f.gearDown && !f.spoilersArmed && !this.failed.has('spoilers') ? { key: 'spoilers', text: 'Ground spoilers armed.', act: () => this.sim.set('A_FC_SPEEDBRAKE', 0), done: (g) => g.spoilersArmed } : null) ||
       flap(3, f.gearDown) ||
       flap(4, f.gearDown && f.agl < 2500) ||

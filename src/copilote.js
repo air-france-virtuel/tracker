@@ -108,14 +108,20 @@ class Copilote extends EventEmitter {
         }
       }
     }
+    // --- arrivée à la porte (alignement sur la place) : phares, feu de nez et turnoff éteints pour ne pas éblouir le personnel au sol
+    if (ground && (ph === P.LANDING || ph === P.PARKING) && ctx.atGate) {
+      add('landing-off-gate', !f.landingOff, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Landing lights off.');
+      add('nose-off-gate', f.nose > 0, (g) => g.nose === 0, set('S_OH_EXT_LT_NOSE', 0), 'Approaching the gate, nose light off.');
+      add('turnoff-off-gate', f.turnoff, (g) => !g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 0), 'Runway turn off lights off.');
+    }
     // --- après l'atterrissage (piste dégagée : moins de 30 kt depuis 5 s)
     if (ground && ph === P.LANDING && this.held('slow', f.gs < 30, now) > 5000) {
       add('flaps-up', f.flaps > 0, (g) => g.flaps === 0, set('S_FC_FLAPS', 0), 'Flaps zero.');
       add('spoilers-disarm', f.spoilersArmed, (g) => !g.spoilersArmed, set('A_FC_SPEEDBRAKE', 1), 'Ground spoilers disarmed.');
       add('strobe-auto', f.strobe === 2, (g) => g.strobe === 1, set('S_OH_EXT_LT_STROBE', 1), 'Strobes auto.');
-      add('landing-off-ld', !f.landingOff, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Landing lights off.');
-      add('nose-taxi-in', f.nose !== 1, (g) => g.nose === 1, set('S_OH_EXT_LT_NOSE', 1), 'Nose light taxi.');
-      add('turnoff-on-in', !f.turnoff, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'Runway turn off lights on.');
+      add('landing-off-ld', !f.landingOff && !ctx.atGate, (g) => g.landingOff, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 0); this.sim.set('S_OH_EXT_LT_LANDING_R', 0); }, 'Landing lights off.');
+      add('nose-taxi-in', f.nose !== 1 && !ctx.atGate, (g) => g.nose === 1, set('S_OH_EXT_LT_NOSE', 1), 'Nose light taxi.');
+      add('turnoff-on-in', !f.turnoff && !ctx.atGate, (g) => g.turnoff, set('S_OH_EXT_LT_RWY_TURNOFF', 1), 'Runway turn off lights on.');
       add('tcas-stby', f.tcas !== 0, (g) => g.tcas === 0, set('S_XPDR_MODE', 0), 'TCAS standby.');
       add('apu-master', !f.apuMaster && !f.apuAvail, (g) => g.apuMaster, set('S_OH_ELEC_APU_MASTER', 1), 'APU master on.');
       add('apu-start', this.did.has('apu-master') && f.apuMaster && !f.apuAvail, () => true, () => this.sim.press('S_OH_ELEC_APU_START'), 'APU start.');

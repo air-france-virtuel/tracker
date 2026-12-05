@@ -69,6 +69,17 @@ assert.deepStrictEqual(said, order, '\n' + said.join('\n'));
 assert.strictEqual(sim.st.qnh1, 1022); assert.strictEqual(sim.st.qnh2, 1022);
 assert.ok(!said.some((x) => /n’arrive pas/.test(x)));
 
+// arrivée à la porte (alignement sur la place) : phares, feu de nez et turnoff éteints, moteurs encore tournants
+{
+  const g = fake(); const c2 = new Copilote(g, { gap: 1000, check: 3000 }); c2.setEnabled(true);
+  const s2 = []; c2.on('say', (m) => s2.push(m.text)); let t2 = 0;
+  const go = (phase, set, secs, extra) => { Object.assign(g.st, set || {}); for (let i = 0; i < secs; i++) { t2 += 1000; c2.tick(Object.assign({ phase }, ctx, extra || {}), t2); } };
+  go(7, { onGround: true, engOn: true, engBoth: true, parkBrake: false, gs: 20, nose: 1, turnoff: true, landingLights: true, landingOff: false, strobe: 1, tcas: 0, apuMaster: true, apuAvail: true, flaps: 0 }, 3);
+  go(7, { gs: 5 }, 10, { atGate: true });
+  assert.ok(s2.includes('Landing lights off.') && s2.includes('Approaching the gate, nose light off.') && s2.includes('Runway turn off lights off.'), s2.join(' | '));
+  assert.strictEqual(g.st.nose, 0); assert.strictEqual(g.st.turnoff, false); assert.strictEqual(g.st.landingOff, true);
+  go(7, {}, 20, { atGate: true }); assert.ok(!s2.includes('Nose light taxi.'), 'pas rallumé après');
+}
 // une fois fait, Max ne revient pas dessus (le pilote rallume les ceintures en croisière)
 const n = said.length; sim.st.seatbelts = true; fly(4, { onGround: false, alt: 35000 }, 400); assert.strictEqual(said.length, n, 'pas deux fois le même geste');
 // commande qui ne répond pas : prévenu une fois

@@ -174,12 +174,28 @@ function lineupWatch(ph) {
   if (require('./roulage').alignedOnRunway(depRunways, { lat: t.lat, lon: t.lon }, hdg)) { if (!alignedSince) alignedSince = Date.now(); if (Date.now() - alignedSince > 3000) copiloteLineup = true; }
   else alignedSince = 0;
 }
+// Arrivée à la porte : l'avion roule doucement à moins de 60 m d'une place de parking (plan OpenStreetMap de l'arrivée)
+// → Max éteint phares, feu de nez et turnoff pour ne pas éblouir le personnel au sol
+let arrParks = null, arrParksFor = '', gateSince = 0, copiloteGate = false;
+function gateWatch(ph) {
+  if (copiloteGate) return;
+  const t = sim.lastData, d = flight && flight.plan && flight.plan.destination;
+  if (ph !== PHASES.indexOf('Atterrissage') || !t || !t.onGround || !d || !d.icao) { gateSince = 0; return; }
+  if (arrParksFor !== d.icao && depRunwaysLoad) {
+    arrParksFor = d.icao; arrParks = null;
+    depRunwaysLoad(d.icao, +d.lat, +d.lon).then((x) => { if (arrParksFor === d.icao) arrParks = x.parks || []; }).catch(() => { arrParksFor = ''; });
+  }
+  if (!arrParks || !arrParks.length || t.gs > 12) { gateSince = 0; return; }
+  const near = arrParks.some((p) => require('./roulage').distM({ lat: t.lat, lon: t.lon }, p) < 60);
+  if (near) { if (!gateSince) gateSince = Date.now(); if (Date.now() - gateSince > 2000) copiloteGate = true; } else gateSince = 0;
+}
 function copiloteTick() {
   if (!sim.fenix()) return;
   try { lineupWatch(flight && flight.mode !== 'demo' ? flight.engine.phase : null); } catch (e) { /* rien */ }
+  try { gateWatch(flight && flight.mode !== 'demo' ? flight.engine.phase : null); } catch (e) { /* rien */ }
   const ph = flight && flight.mode !== 'demo' ? flight.engine.phase : (copilote.phase >= 7 ? 8 : null); // après la fin du vol : gestes de la porte
   const p = flight && flight.plan;
-  try { copilote.tick({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup, takeoffClr: copiloteTakeoff, planFuel: p && p.fuelPlanKg, gsxPush: gsxWatch.pushing(sim.gsx()), gsxPushDone: gsxWatch.pushDone(sim.gsx()) }); } catch (err) { console.error('copilote :', err); }
+  try { copilote.tick({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup, takeoffClr: copiloteTakeoff, atGate: copiloteGate, planFuel: p && p.fuelPlanKg, gsxPush: gsxWatch.pushing(sim.gsx()), gsxPushDone: gsxWatch.pushDone(sim.gsx()) }); } catch (err) { console.error('copilote :', err); }
 }
 
 // ---------- sauvegarde locale (dossier de l'utilisateur) ----------
@@ -487,7 +503,7 @@ function finishFlight() {
 
 function stopFlight(keep) {
   flightPaused = false;
-  if (!keep) { copilote.reset(); copiloteLineup = false; copiloteTakeoff = false; alignedSince = 0; holdSince = 0; }
+  if (!keep) { copilote.reset(); copiloteLineup = false; copiloteTakeoff = false; alignedSince = 0; holdSince = 0; copiloteGate = false; gateSince = 0; }
   auto.reset(); approche.reset(); mcduOffered = false; mcduStopRetry(); fmsTodAt = 0; fmsTodSeen = false;
   if (flight && flight.timer) clearInterval(flight.timer);
   if (keep) saveFlightState(true); else clearFlightState();

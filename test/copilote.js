@@ -41,7 +41,11 @@ fly(0, { gs: 0, pushback: false }, 1);
 assert.ok(!said.includes('Autobrake max.'), 'pas d’autobrake avec un seul moteur');
 fly(0, { engBoth: true }, 70);                         // APU bleed puis APU coupés
 fly(1, { gs: 12 }, 20);                                // roulage : transpondeur, feux, spoilers, autobrake MAX
-fly(1, { gs: 30 }, 20);                                // alignement : strobes, phares, TO, TCAS
+fly(1, { gs: 30 }, 20);                                // roulage rapide : rien du décollage
+assert.ok(!said.some((x) => /Strobes on|Landing lights on|T\.O\./.test(x)), 'pas de feux de décollage au roulage : ' + said.join(' | '));
+ctx.lineup = true; fly(1, { gs: 6 }, 15);              // « line up » : strobes, feu de nez TO, TCAS (pas les phares)
+assert.ok(said.includes('Strobes on.') && !said.includes('Landing lights on.'), 'phares seulement au décollage');
+ctx.takeoffClr = true; fly(1, {}, 5);                  // « cleared for takeoff » : phares
 fly(2, { onGround: false, agl: 800, alt: 900, vs: 2500, gs: 160 }, 5);
 fly(3, { agl: 2000, alt: 2100 }, 10);                  // feux éteints
 fly(3, { alt: 5200, agl: 5000 }, 6);                   // calage standard
@@ -56,7 +60,7 @@ fly(7, { gs: 20, strobe: 2, nose: 2, tcas: 2 }, 40);  // piste dégagée : after
 fly(8, { gs: 0, engOn: false, engBoth: false, parkBrake: true }, 40); // porte, moteurs coupés
 
 const order = ['Refueling complete, seat belts on.', 'Beacon on.', 'Autobrake max.', 'APU bleed off.', 'APU off.', 'Transponder auto.', 'Nose light taxi.', 'Runway turn off lights on.', 'Ground spoilers armed.',
-  'Strobes on.', 'Landing lights on.', 'Nose light T.O.', 'TCAS TA/RA.', 'Nose light off.', 'Runway turn off lights off.', 'Ground spoilers disarmed.', 'Standard set.', 'Landing lights off.',
+  'Strobes on.', 'Nose light T.O.', 'TCAS TA/RA.', 'Landing lights on.', 'Nose light off.', 'Runway turn off lights off.', 'Ground spoilers disarmed.', 'Standard set.', 'Landing lights off.',
   'Seat belts off.', 'Seat belts on.', 'QNH set.', 'QNH 1022 set.', 'QNH 1022 set, both sides.',
   'Flaps zero.', 'Ground spoilers disarmed.', 'Strobes auto.', 'Landing lights off.', 'Nose light taxi.', 'Runway turn off lights on.', 'TCAS standby.', 'APU master on.', 'APU start.',
   'Beacon off.', 'Seat belts off.', 'Nose light off.', 'Runway turn off lights off.'];

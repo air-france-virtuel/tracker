@@ -50,7 +50,7 @@ const approche = new Approche(sim);
 // Copilote complet (Fenix A320) : gestes du pilote qui ne vole pas, du départ à la porte
 const { Copilote } = require('./copilote');
 const copilote = new Copilote(sim);
-let copiloteQnh = null, copiloteLineup = false;
+let copiloteQnh = null, copiloteLineup = false, copiloteTakeoff = false;
 // GSX (n'importe quel avion) : étapes annoncées par Max, durées et passagers dans le rapport
 const { GsxWatch } = require('./gsx');
 const gsxWatch = new GsxWatch(); // QNH réel à l'arrivée (envoyé par le tracker), alignement autorisé par BeyondATC
@@ -112,7 +112,7 @@ function copiloteTick() {
   if (!sim.fenix()) return;
   const ph = flight && flight.mode !== 'demo' ? flight.engine.phase : (copilote.phase >= 7 ? 8 : null); // après la fin du vol : gestes de la porte
   const p = flight && flight.plan;
-  try { copilote.tick({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup, planFuel: p && p.fuelPlanKg, gsxPush: gsxWatch.pushing(sim.gsx()), gsxPushDone: gsxWatch.pushDone(sim.gsx()) }); } catch (err) { console.error('copilote :', err); }
+  try { copilote.tick({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup, takeoffClr: copiloteTakeoff, planFuel: p && p.fuelPlanKg, gsxPush: gsxWatch.pushing(sim.gsx()), gsxPushDone: gsxWatch.pushDone(sim.gsx()) }); } catch (err) { console.error('copilote :', err); }
 }
 
 // ---------- sauvegarde locale (dossier de l'utilisateur) ----------
@@ -418,7 +418,7 @@ function finishFlight() {
 
 function stopFlight(keep) {
   flightPaused = false;
-  if (!keep) { copilote.reset(); copiloteLineup = false; }
+  if (!keep) { copilote.reset(); copiloteLineup = false; copiloteTakeoff = false; }
   auto.reset(); approche.reset(); mcduOffered = false;
   if (flight && flight.timer) clearInterval(flight.timer);
   if (keep) saveFlightState(true); else clearFlightState();
@@ -1130,7 +1130,9 @@ app.whenReady().then(() => {
     if (sim.setSquawk(code)) check(1); else squawkBusy = false;
   });
   batc.on('line', (l) => {
+    // alignement (« line up ») puis décollage autorisé (« cleared for takeoff ») donnés par BeyondATC
     if (/^\[Instruction\]\s*[^,]+,.*\b(line up|cleared for take-?off)\b/i.test(l)) copiloteLineup = true;
+    if (/^\[Instruction\]\s*[^,]+,.*\bcleared for take-?off\b/i.test(l)) copiloteTakeoff = true;
     // montée donnée par le contrôle : Max la règle au FCU ; descente : il demande d'abord au pilote
     if (flight && flight.mode !== 'demo') { const c = parseAtcAltitude(l); if (c) auto.onAtc(c); const v = parseAtcSpeed(l); if (v) auto.onAtcSpeed(v); }
   });

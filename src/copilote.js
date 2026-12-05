@@ -68,14 +68,17 @@ class Copilote extends EventEmitter {
       // autobrake MAX : une fois les deux moteurs démarrés (et stables 5 s), jamais avant, ni pendant le repoussage
       add('ab-max', both > 5000 && f.engBoth && !pushing && f.autobrake !== 'MAX', (g) => g.autobrake === 'MAX', () => this.sim.press('S_MIP_AUTOBRAKE_MAX'), 'Autobrake max.');
     }
-    // --- alignement / décollage : strobes, phares, feu de nez TO, TCAS
-    const lineup = (ph === P.TAXI && (ctx.lineup || f.gs > 25)) || ph === P.TAKEOFF;
+    // --- alignement / décollage. Jamais pendant le roulage, même rapide :
+    //  • alignement (« line up » ou « cleared for takeoff » de BeyondATC) : strobes, feu de nez TO, TCAS TA/RA
+    //  • décollage (« cleared for takeoff », course au décollage au-dessus de 40 kt, ou phase décollage) : phares
+    const takeoff = ph === P.TAKEOFF || (ph === P.TAXI && (ctx.takeoffClr || f.gs > 40));
+    const lineup = takeoff || (ph === P.TAXI && ctx.lineup);
     if (lineup) {
       add('strobe-on', f.strobe < 2, (g) => g.strobe === 2, set('S_OH_EXT_LT_STROBE', 2), 'Strobes on.');
-      add('landing-on-to', !f.landingLights, (g) => g.landingLights, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 2); this.sim.set('S_OH_EXT_LT_LANDING_R', 2); }, 'Landing lights on.');
       add('nose-to', f.nose < 2, (g) => g.nose === 2, set('S_OH_EXT_LT_NOSE', 2), 'Nose light T.O.');
       add('tcas-tara', f.tcas < 2, (g) => g.tcas === 2, set('S_XPDR_MODE', 2), 'TCAS TA/RA.');
     }
+    if (takeoff) add('landing-on-to', !f.landingLights, (g) => g.landingLights, () => { this.sim.set('S_OH_EXT_LT_LANDING_L', 2); this.sim.set('S_OH_EXT_LT_LANDING_R', 2); }, 'Landing lights on.');
     // --- après le décollage et en montée
     if (!ground && ph >= P.CLIMB && ph <= P.CRUISE) {
       add('nose-off', f.agl > 1500 && f.nose > 0, (g) => g.nose === 0, set('S_OH_EXT_LT_NOSE', 0), 'Nose light off.');

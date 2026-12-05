@@ -150,7 +150,8 @@
       "Max ne règle plus les altitudes de descente : plus de descente au niveau du plan SimBrief au TOD, plus de question « Le contrôle demande de descendre… Je descends ? », plus de descente vers l’altitude d’approche finale sous le FL100. C’est toi qui règles les altitudes données par BeyondATC",
       "Max ne règle plus les altitudes données par BeyondATC au sol (altitude initiale de la clairance) ni pendant la montée : c’est toi qui les règles. Il ne s’en occupe plus qu’en croisière, en te demandant d’abord",
       "Le briefing n’est plus lu ni affiché par Max dans ses bulles quand il s’ouvre : il reste dans sa fenêtre (bouton « Écouter Max » pour l’entendre)",
-      "Max ne dit plus « Je te préviens 10 minutes avant le TOD, puis au TOD » (en croisière, dans le briefing et quand tu lui demandes le TOD)"
+      "Max ne dit plus « Je te préviens 10 minutes avant le TOD, puis au TOD » (en croisière, dans le briefing et quand tu lui demandes le TOD)",
+      "Le conseil de Max sur l’arrivée ne liste plus les autres approches possibles (« Aussi possibles : … ») : il donne seulement l’approche conseillée"
     ],
     "fixed": [
       "Altitude : le tracker affiche maintenant la même altitude que l’écran de vol de l’avion (niveau de vol standard au-dessus de 18 000 ft, altitude au calage du pilote en dessous). Avant, il montrait l’altitude géométrique, qui pouvait différer de plus de 1 000 ft (ex. FL298 au lieu de FL310)",

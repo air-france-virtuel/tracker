@@ -2178,7 +2178,6 @@ function renderBriefing(pl, auto, quiet) {
       if (ad && ad.approach) {
         t += ' Approche conseillée : ' + ad.approach.label + (WHY[ad.approach.kind] ? ', ' + WHY[ad.approach.kind] : '') + '.';
         if (ad.ils && ad.ils.freq) t += ' ILS ' + ad.ils.freq.toFixed(2).replace('.', ',') + (ad.ils.course != null ? ', axe ' + String(Math.round(ad.ils.course) % 360 || 360).padStart(3, '0') : '') + '.';
-        if (ad.others && ad.others.length) t += ' Aussi possibles : ' + ad.others.join(', ') + '.';
         if (ad.better) t += ' Attention, ' + (ad.low ? 'météo sous les minimums' : 'météo limite') + ' pour une approche ' + ad.approach.kind + ' : la piste ' + ad.better + ' a un ILS, elle serait plus sûre.';
         else if (ad.low && ad.approach.kind !== 'ILS') t += ' Attention, météo sous les minimums habituels d’une approche ' + ad.approach.kind + ' : prévois le dégagement.';
       } else if (ad && ad.known) t += ' Je ne trouve pas d’approche pour cette piste dans le simulateur.';

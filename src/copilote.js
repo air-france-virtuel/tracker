@@ -43,9 +43,12 @@ class Copilote extends EventEmitter {
       // ceintures : seulement une fois le plein fait (GSX terminé, ou carburant prévu à bord), sinon au démarrage des moteurs
       const fuelDone = f.gsxRefuel === 6 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97);
       const fuelOk = fuelDone || f.engOn;
-      // embarquement GSX terminé, moteurs coupés : APU master puis APU start (si l'APU n'est pas déjà en route)
-      if (f.gsxBoarding === 6 && !f.engOn && ph === P.BOARDING) {
-        add('apu-master-dep', !f.apuMaster && !f.apuAvail, (g) => g.apuMaster, set('S_OH_ELEC_APU_MASTER', 1), 'Boarding complete, APU master on.');
+      // plein fait, passagers à bord et bagages chargés (GSX), moteurs coupés : APU master puis APU start (si l'APU n'est pas déjà en route)
+      // bagages : pourcentage de GSX à 100 % (0 = pas d'information de GSX : on se fie à la fin de l'embarquement)
+      const fuelReady = f.gsxRefuel === 6 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97);
+      const bagsReady = !(f.gsxCargo > 0 && f.gsxCargo < 100);
+      if (f.gsxBoarding === 6 && bagsReady && fuelReady && !f.engOn && ph === P.BOARDING) {
+        add('apu-master-dep', !f.apuMaster && !f.apuAvail, (g) => g.apuMaster, set('S_OH_ELEC_APU_MASTER', 1), 'Refueling, boarding and baggage complete, APU master on.');
         add('apu-start-dep', this.did.has('apu-master-dep') && f.apuMaster && !f.apuAvail, () => true, () => this.sim.press('S_OH_ELEC_APU_START'), 'APU start.');
       }
       add('belts-on', fuelOk, (g) => g.seatbelts, set('S_OH_SIGNS', 1), fuelDone ? 'Refueling complete, seat belts on.' : 'Seat belts on.', 'allumer les ceintures pour les passagers');

@@ -125,7 +125,7 @@
       "Max en croisière : pour une montée (palier SimBrief ou montée autorisée par BeyondATC, par exemple du FL350 au FL370), il te demande d’abord « je monte au FL370 ? » ; sans réponse au bout de 30 secondes, il monte tout seul",
       "Briefing de Max : nouveau bouton « Détacher (dans le simu) ». Le briefing s’ouvre dans une petite fenêtre qui reste par-dessus le simulateur, se met à jour en direct pendant le vol (altitude, TOD, carburant…), avec « Écouter », un réglage de transparence, et qu’on peut déplacer et redimensionner (position gardée)",
       "Briefing de Max : la SID de départ et la STAR d’arrivée (celle donnée par le contrôle, sinon celle conseillée pour la piste en service, sinon celle du plan SimBrief) ; dans « Le conseil de Max », la piste où atterrir et la meilleure approche (ILS, RNAV, VOR…) avec la raison, la fréquence ILS et les autres approches possibles",
-      "Copilote : dès que l’embarquement GSX est terminé (moteurs coupés), il démarre l’APU (APU master, puis APU start), si elle ne tourne pas déjà"
+      "Copilote : dès que le plein, l’embarquement des passagers et le chargement des bagages sont terminés (GSX, moteurs coupés), il démarre l’APU (APU master, puis APU start), si elle ne tourne pas déjà"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

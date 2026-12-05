@@ -83,14 +83,16 @@ fu.st.gsxRefuel = 6; tk(5); assert.ok(fu.st.acts.includes('S_OH_SIGNS=1'), 'cein
 const fv = fake(); fv.st.gsxRefuel = 0; fv.st.fuelKg = 3000; const c5 = new Copilote(fv, { gap: 1000, check: 3000 }); c5.setEnabled(true);
 let t5 = 0; for (let i = 0; i < 8; i++) { t5 += 1000; c5.tick({ phase: 0, planFuel: 7500 }, t5); } assert.ok(!fv.st.acts.includes('S_OH_SIGNS=1'));
 fv.st.fuelKg = 7450; for (let i = 0; i < 5; i++) { t5 += 1000; c5.tick({ phase: 0, planFuel: 7500 }, t5); } assert.ok(fv.st.acts.includes('S_OH_SIGNS=1'));
-// embarquement GSX terminé, moteurs coupés : APU master puis APU start (une fois)
+// plein, passagers et bagages (GSX) terminés, moteurs coupés : APU master puis APU start (une fois)
 {
-  const sm = fake(); Object.assign(sm.st, { apuMaster: false, apuAvail: false, gsxBoarding: 5 });
+  const sm = fake(); Object.assign(sm.st, { apuMaster: false, apuAvail: false, gsxBoarding: 5, gsxRefuel: 5, gsxCargo: 40 });
   const c2 = new Copilote(sm, { gap: 1000, check: 3000 }); c2.setEnabled(true); const s2 = []; c2.on('say', (m) => s2.push(m.text));
   let t2 = 0; const go = (st, n) => { Object.assign(sm.st, st || {}); for (let i = 0; i < n; i++) { t2 += 1000; c2.tick(Object.assign({ phase: 0 }, ctx), t2); } };
   go({}, 10); assert.ok(!s2.some((x) => /APU/.test(x)), 'pas d’APU pendant l’embarquement');
-  go({ gsxBoarding: 6 }, 15);
-  assert.ok(s2.includes('Boarding complete, APU master on.') && s2.includes('APU start.'), s2.join(' | '));
+  go({ gsxBoarding: 6 }, 10); assert.ok(!s2.some((x) => /APU/.test(x)), 'plein et bagages pas finis : pas d’APU');
+  go({ gsxRefuel: 6 }, 10); assert.ok(!s2.some((x) => /APU/.test(x)), 'bagages pas finis : pas d’APU');
+  go({ gsxCargo: 100 }, 15);
+  assert.ok(s2.includes('Refueling, boarding and baggage complete, APU master on.') && s2.includes('APU start.'), s2.join(' | '));
   assert.ok(sm.st.acts.includes('S_OH_ELEC_APU_MASTER=1') && sm.st.acts.includes('press S_OH_ELEC_APU_START'));
   const n = s2.length; go({}, 20); assert.strictEqual(s2.filter((x) => /APU/.test(x)).length, 2, 'une seule fois'); void n;
 }

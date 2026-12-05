@@ -270,7 +270,7 @@ SimLink.prototype.procedures = function (icao) {
       this.facH = h; this.facJobs = new Map();
       const A = (n) => h.addToFacilityDefinition(DEF_APT, n);
       ['OPEN AIRPORT', 'LATITUDE',
-        'OPEN RUNWAY', 'PRIMARY_NUMBER', 'PRIMARY_DESIGNATOR', 'PRIMARY_ILS_ICAO', 'PRIMARY_ILS_REGION', 'SECONDARY_NUMBER', 'SECONDARY_DESIGNATOR', 'SECONDARY_ILS_ICAO', 'SECONDARY_ILS_REGION', 'CLOSE RUNWAY',
+        'OPEN RUNWAY', 'ALTITUDE', 'PRIMARY_NUMBER', 'PRIMARY_DESIGNATOR', 'PRIMARY_ILS_ICAO', 'PRIMARY_ILS_REGION', 'SECONDARY_NUMBER', 'SECONDARY_DESIGNATOR', 'SECONDARY_ILS_ICAO', 'SECONDARY_ILS_REGION', 'CLOSE RUNWAY',
         'OPEN APPROACH', 'TYPE', 'SUFFIX', 'RUNWAY_NUMBER', 'RUNWAY_DESIGNATOR', 'FAF_ICAO', 'FAF_ALTITUDE', 'CLOSE APPROACH',
         'OPEN DEPARTURE', 'NAME', 'OPEN RUNWAY_TRANSITION', 'RUNWAY_NUMBER', 'RUNWAY_DESIGNATOR', 'CLOSE RUNWAY_TRANSITION', 'OPEN ENROUTE_TRANSITION', 'NAME', 'CLOSE ENROUTE_TRANSITION', 'CLOSE DEPARTURE',
         'OPEN ARRIVAL', 'NAME', 'OPEN RUNWAY_TRANSITION', 'RUNWAY_NUMBER', 'RUNWAY_DESIGNATOR', 'CLOSE RUNWAY_TRANSITION', 'OPEN ENROUTE_TRANSITION', 'NAME', 'CLOSE ENROUTE_TRANSITION', 'CLOSE ARRIVAL',
@@ -287,13 +287,15 @@ SimLink.prototype.procedures = function (icao) {
     this.facJobs.set(id, job);
     try { if (type) h.requestFacilityData(def, id, ident, region, type); else h.requestFacilityData(def, id, ident); } catch (e) { clearTimeout(t); this.facJobs.delete(id); resolve(false); }
   });
-  const res = { approaches: [], arrivals: [], departures: [], ils: {} }, ilsReq = [], arrById = {}; let lastProc = null;
+  const res = { approaches: [], arrivals: [], departures: [], ils: {}, rwyFt: {} }, ilsReq = [], arrById = {}; let lastProc = null;
   const p = ask(DEF_APT, this.reqId, icao, '', null, (r) => {
     const b = r.data;
     if (r.type === FacilityDataType.RUNWAY) {
+      const altM = b.readFloat64(); // altitude de la piste (mètres) : BARO d'approche calculé par Max
       for (let k = 0; k < 2; k++) {
         const n = b.readInt32(), d = b.readInt32(), ic = b.readString8().trim(), rg = b.readString8().trim(), id = rwyId(n, d);
         if (id && ic) ilsReq.push({ id, ic, rg });
+        if (id && Number.isFinite(altM) && altM > -500 && altM < 5000) res.rwyFt[id] = Math.round(altM * 3.28084);
       }
     } else if (r.type === FacilityDataType.APPROACH) {
       const type = b.readInt32(), suf = b.readInt32(), n = b.readInt32(), d = b.readInt32(), id = rwyId(n, d);

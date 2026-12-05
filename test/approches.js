@@ -66,7 +66,7 @@ console.log('APPROCHES : TOUS LES TESTS PASSENT');
     setImmediate(() => {
       if (def === 900) {
         rec(0, [32.7]);
-        rec(1, [5, 0, '', '', 23, 0, 'IMAD', 'LP']);
+        rec(1, [57.6, 5, 0, '', '', 23, 0, 'IMAD', 'LP']);
         rec(5, [10, 32, 5, 0, 'MA05F', 914.4]); rec(5, [4, 90, 23, 0, 'FI23', 0]);
         rec(10, ['NIRE1B'], 40); rec(12, [5, 0], 41, 40); rec(13, ['NIRET'], 42, 40);
         rec(11, ['GALD1A'], 50); rec(12, [5, 0], 51, 50); rec(13, ['GALDO'], 52, 50);
@@ -85,6 +85,9 @@ console.log('APPROCHES : TOUS LES TESTS PASSENT');
   assert.deepStrictEqual(p.approaches, [{ type: 10, suffix: '', rwy: { r: '05', d: '' }, faf: 'MA05F', fafFt: 3000 }, { type: 4, suffix: 'Z', rwy: { r: '23', d: '' }, faf: 'FI23', fafFt: null }]);
   assert.deepStrictEqual(p.arrivals, [{ name: 'GALD1A', rwys: [{ r: '05', d: '' }], trans: ['GALDO'] }, { name: 'GALD1B', rwys: [{ r: '23', d: '' }], trans: [] }]);
   assert.deepStrictEqual(p.ils, { '23': { freq: 109.9, course: 232.4 } });
+  assert.deepStrictEqual(p.rwyFt, { '05': 189, '23': 189 }); // altitude de la piste (57,6 m)
+  assert.deepStrictEqual(A.advise({ procs: p, rwy: '23', metar: '' }).baro, { ft: 390, thrFt: 189, h: 200 }); // ILS : 189 + 200 → 390 ft
+  assert.deepStrictEqual(A.baroFor('VOR', 1203), { ft: 1610, thrFt: 1203, h: 400 });
   assert.deepStrictEqual(p.departures, [{ name: 'NIRE1B', rwys: [{ r: '05', d: '' }], trans: ['NIRET'] }]);
   assert.deepStrictEqual(reqs[1].slice(2), ['IMAD', 'LP', 'V']);
   assert.strictEqual(await s.procedures('LPMA'), p); // gardé en mémoire

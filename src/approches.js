@@ -100,12 +100,23 @@ function phraseDep(a) {
   return p.join(' ');
 }
 
+// BARO (altitude de décision) estimé : piste + 200 ft ILS, 250 ft RNAV, 400 ft VOR/LOC, 450 ft NDB, arrondi aux 10 ft au-dessus
+const BARO_H = { ILS: 200, RNAV: 250, VOR: 400, LOC: 400, NDB: 450 };
+function baroFor(kind, thrFt) {
+  const h = BARO_H[kind] || 400;
+  return { ft: Math.ceil((thrFt + h) / 10) * 10, thrFt, h };
+}
 // Conseil complet pour la piste d'arrivée
 function advise({ procs, rwy, metar, plan }) {
   rwy = String(rwy || '').toUpperCase();
   const wx = wxOf(metar);
   const apps = rwy ? approachesFor(procs, rwy) : [];
   const out = { rwy, approach: apps[0] || null, others: apps.slice(1).map((a) => a.label), star: rwy ? starFor(procs, rwy, plan) : null, qnh: wx.qnh, wx, low: false, better: null, ils: null, known: !!(procs && procs.approaches) };
+  // BARO d'approche (PERF APPR) : altitude de la piste + hauteur de décision habituelle du type d'approche
+  if (out.approach && procs && procs.rwyFt) {
+    const thr = procs.rwyFt[rwy] ?? procs.rwyFt[String(numOf(rwy)).padStart(2, '0')];
+    if (Number.isFinite(thr)) out.baro = baroFor(out.approach.kind, thr);
+  }
   if (out.approach && out.approach.kind === 'ILS' && procs.ils) out.ils = procs.ils[rwy] || procs.ils[String(numOf(rwy)).padStart(2, '0')] || null;
   // mauvais temps : sous les minimums habituels d'une approche classique (environ 400 ft / 1 500 m), seul l'ILS passe
   out.low = (wx.ceiling != null && wx.ceiling < 400) || (wx.vis != null && wx.vis < 1500);
@@ -139,4 +150,4 @@ function phrase(a, icao, opts) {
   return body ? t : (p.length === 1 ? '' : t);
 }
 
-module.exports = { advise, phrase, adviseDep, phraseDep, sidFor, wxOf, approachesFor, starFor, rwyId, serves, TYPE };
+module.exports = { baroFor, advise, phrase, adviseDep, phraseDep, sidFor, wxOf, approachesFor, starFor, rwyId, serves, TYPE };

@@ -117,7 +117,7 @@ function mcduOffer() {
 function mcduStopRetry() { if (mcduRetry) { clearTimeout(mcduRetry); mcduRetry = null; } }
 async function mcduTry(n) {
   mcduRetry = null;
-  if (!flight || flight.finished || flight.mode === 'demo' || store.settings.autoApproach !== true) return;
+  if (!flight || flight.finished || flight.mode === 'demo' || store.settings.autoApproach !== true || flightPaused) return;
   const ph = flight.engine.phase;
   const last = n > 1 && (ph >= PHASES.indexOf('Approche') || (sim.lastData && sim.lastData.onGround)); // trop tard pour réessayer
   if (n > 1 && last) { send('auto:say', { text: 'Je n’ai pas pu entrer la météo d’arrivée dans le MCDU : fais-le toi-même, page PERF APPR.', level: 'red' }); return; }
@@ -314,6 +314,7 @@ function setPaused(p) {
   flightPaused = p;
   if (p && live) live.update(null);
   if (flight) flight.log.push({ time: new Date().toISOString(), type: 'pause', text: p ? 'Simulateur fermé ou au menu : vol en pause' : 'Simulateur de retour : vol repris' });
+  if (p) mcduStopRetry(); // simulateur fermé : Max arrête de réessayer au MCDU (et de le dire)
   send('flight:paused', { paused: p });
 }
 const trackerStart = Date.now();

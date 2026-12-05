@@ -208,7 +208,8 @@
       "Max allume le feu de nez en position T.O. en même temps que les phares d’atterrissage, au décollage (avant : dès l’alignement)",
       "Max sort les volets comme en vrai (procédure Airbus) : volets 1 quand la vitesse arrive à green dot (calculé avec la masse de l’avion), à partir de 25 NM de l’arrivée ; volets 2 à la vitesse S ; puis train, spoilers, volets 3 et FULL sous leurs vitesses maximum",
       "Max sort le train comme en vrai : en volets 2, vers 2 000 ft sol (environ 6 NM de la piste), et plus dès que les volets 2 sont sortis",
-      "Carte de roulage : les plans des aéroports de départ et d’arrivée sont chargés dès le début du vol (nouvel essai toutes les 3 minutes), avec 4 serveurs OpenStreetMap au lieu de 2. Moins de « Plan de l’aéroport indisponible » quand OpenStreetMap est saturé"
+      "Carte de roulage : les plans des aéroports de départ et d’arrivée sont chargés dès le début du vol (nouvel essai toutes les 3 minutes), avec 4 serveurs OpenStreetMap au lieu de 2. Moins de « Plan de l’aéroport indisponible » quand OpenStreetMap est saturé",
+      "Simulateur fermé : Max se tait. Sa voix est coupée, ses questions en attente sont annulées, il arrête de réessayer au MCDU, et le message « vol en pause » reste seulement écrit dans le tracker"
     ]
   },
   {

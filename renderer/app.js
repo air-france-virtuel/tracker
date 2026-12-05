@@ -57,10 +57,10 @@ async function runQueue() {
   }
   playing = false;
 }
-function maxSays(text) {
+function maxSays(text, quiet) {
   $('maxSay').textContent = text;
   S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text, at: Date.now() }]).slice(-4);
-  maxSpeak(text);
+  if (!quiet) maxSpeak(text);
   pushMax();
 }
 // ---------------- Max par-dessus le simulateur : questions, TOD et infos du vol ----------------
@@ -810,9 +810,11 @@ afv.on('flight:paused', (d) => {
   else if (sub.dataset.txt) sub.textContent = sub.dataset.txt;
   loadInfosNext();
   if (S.paused) {
+    // simulateur fermé : Max se tait (voix coupée, questions en attente annulées) ; le message reste écrit dans le tracker
+    maxStop(); setPrompt(null);
     const text = 'Je ne reçois plus rien du simulateur : ton vol est en pause. Tu as terminé ? Sinon, relance MSFS et le vol reprendra tout seul.';
-    maxSays(text);
-    setPrompt({ text: 'Simulateur fermé : arrêter le vol ?', yes: 'Arrêter le vol', no: 'Je vais reprendre', onYes: () => $('btnStop').click(), onNo: () => maxSays('D’accord, je garde ton vol en pause. Relance le simulateur au même endroit.') });
+    maxSays(text, true);
+    setPrompt({ text: 'Simulateur fermé : arrêter le vol ?', yes: 'Arrêter le vol', no: 'Je vais reprendre', onYes: () => $('btnStop').click(), onNo: () => maxSays('D’accord, je garde ton vol en pause. Relance le simulateur au même endroit.', true) });
   } else {
     if (S.maxPrompt && /Simulateur fermé/.test(S.maxPrompt.text)) setPrompt(null);
     maxSays('Simulateur de retour : le vol reprend.');
@@ -3217,7 +3219,7 @@ afv.on('auto:askAppr', (m) => {
   setPrompt({ text, yes: 'Oui, arme APPR', no: 'Non, je le fais', onYes: () => afv.autoAppr(), onNo: () => maxSays('D’accord, je te laisse armer APPR.'),
     voice: (q) => /\b(oui|vas-y|vas y|arme|ok|d.accord)\b/.test(q) ? 'yes' : /\bnon\b/.test(q) ? 'no' : null });
 });
-afv.on('auto:say', (m) => { if (m.level === 'red') addAlert('Max au FCU', m.text, 'red'); maxStop(); maxSays(m.text); });
+afv.on('auto:say', (m) => { if (S.paused) return; /* simulateur fermé : Max se tait */ if (m.level === 'red') addAlert('Max au FCU', m.text, 'red'); maxStop(); maxSays(m.text); });
 // Essai sans rien toucher : le tracker lit-il bien le FCU du Fenix ?
 $('btnAutoTest').addEventListener('click', async () => {
   const r = await afv.autoTest(), el = $('autoTestMsg');

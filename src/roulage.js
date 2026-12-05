@@ -299,4 +299,21 @@ function alignedOnRunway(ways, pos, hdg) {
   return false;
 }
 
-module.exports = { Roulage, query, compact, graph, route, routeVia, findPark, sentence, distM, alignedOnRunway };
+// Distance (m) de l'avion à l'axe de piste le plus proche (point d'attente : en général 40 à 130 m de l'axe)
+function distToRunway(ways, pos) {
+  if (!pos || !isFinite(pos.lat)) return Infinity;
+  const kx = Math.cos(pos.lat * Math.PI / 180) * 111320, ky = 110540;
+  let best = Infinity;
+  for (const w of ways || []) {
+    if (w.k !== 'rwy' || !w.g || w.g.length < 2) continue;
+    for (let i = 1; i < w.g.length; i++) {
+      const ax = (w.g[i - 1][1] - pos.lon) * kx, ay = (w.g[i - 1][0] - pos.lat) * ky, bx = (w.g[i][1] - pos.lon) * kx, by = (w.g[i][0] - pos.lat) * ky;
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy; if (L2 < 100) continue;
+      const u = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2));
+      best = Math.min(best, Math.hypot(ax + u * dx, ay + u * dy));
+    }
+  }
+  return best;
+}
+
+module.exports = { Roulage, query, compact, graph, route, routeVia, findPark, sentence, distM, alignedOnRunway, distToRunway };

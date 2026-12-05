@@ -129,7 +129,7 @@
       "GSX : Max annonce le début et la fin du plein (« Plein en cours : 7,6 t prévues », « Plein terminé : 7,6 t à bord ») et du chargement des bagages (« Chargement des bagages commencé », « Bagages chargés »), puis fait un point quand tout est prêt : carburant, passagers et bagages à bord",
       "Carte de roulage du copilote plus lisible : ton chemin écrit en gros en haut (B → W5 → Z → 09R) avec la consigne de Max, seulement les noms des taxiways du chemin et des pistes sur la carte, et une carte qui remplit tout son cadre, centrée sur le chemin",
       "Copilote : dès que GSX est parti (repoussage terminé, tracteur parti) et les moteurs tournent, il allume les feux de roulage (nose light taxi et runway turn off lights), sans attendre que l’avion roule",
-      "Max fonctionne avec ou sans BeyondATC : sans BeyondATC, au TOD il propose de régler lui-même l’altitude de descente du plan SimBrief (jamais sous le FL100) puis d’appuyer sur ALT ; à l’alignement il voit tout seul que l’avion est sur la piste ; les paliers en croisière viennent du plan SimBrief"
+      "Max fonctionne avec ou sans BeyondATC : sans BeyondATC, au TOD il propose de régler lui-même l’altitude de descente du plan SimBrief (jamais sous le FL100) puis d’appuyer sur ALT ; au point d’attente de la piste de départ (avion arrêté à 40–130 m de l’axe), le copilote allume les feux de décollage (strobes, feu de nez TO, TCAS, phares) avant l’alignement ; les paliers en croisière viennent du plan SimBrief"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

@@ -109,15 +109,25 @@ function applyFinal() {
   auto.setFinal(ap && ap.fafFt ? { alt: ap.fafFt, fix: ap.faf, label: ap.label, dest: { lat: +fd.lat, lon: +fd.lon, icao: fd.icao } } : null);
 }
 // Alignement sans BeyondATC : l'avion est sur la piste de départ, dans l'axe, depuis 3 secondes
-let depRunways = null, depRunwaysFor = '', depRunwaysLoad = null, alignedSince = 0;
+let depRunways = null, depRunwaysFor = '', depRunwaysLoad = null, alignedSince = 0, holdSince = 0;
 function lineupWatch(ph) {
   const o = flight && flight.plan && flight.plan.origin;
-  if (!o || !o.icao || ph == null || ph > 1 || copiloteLineup) return;
+  if (!o || !o.icao || ph == null || ph > 1 || copiloteTakeoff) return;
   if (depRunwaysFor !== o.icao && depRunwaysLoad) {
     depRunwaysFor = o.icao; depRunways = null;
     depRunwaysLoad(o.icao, +o.lat, +o.lon).then((d) => { if (depRunwaysFor === o.icao) depRunways = (d.ways || []).filter((w) => w.k === 'rwy'); }).catch(() => { /* pas de plan : seulement « line up » de BeyondATC */ });
   }
   const t = sim.lastData; if (!depRunways || !t || !t.onGround) return;
+  // sans BeyondATC : au point d'attente de la piste de départ (40 à 130 m de son axe, avion arrêté, 3 s),
+  // le copilote allume les feux de décollage avant l'alignement
+  if (!auto.batcSeen && t.engOn && ph === 1) {
+    const num = parseInt(String(o.rwy || ''), 10);
+    const mine = num ? depRunways.filter((w) => String(w.ref || '').split('/').some((r) => parseInt(r, 10) === num)) : [];
+    const d = require('./roulage').distToRunway(mine.length ? mine : depRunways, { lat: t.lat, lon: t.lon });
+    if (d >= 40 && d <= 130 && t.gs < 3) { if (!holdSince) holdSince = Date.now(); if (Date.now() - holdSince > 3000) { copiloteLineup = true; copiloteTakeoff = true; return; } }
+    else holdSince = 0;
+  }
+  if (copiloteLineup) return;
   const mv = sim.extra && Number.isFinite(sim.extra.magVar) ? sim.extra.magVar : 0, hdg = t.hdg + mv; // cap magnétique → vrai
   if (require('./roulage').alignedOnRunway(depRunways, { lat: t.lat, lon: t.lon }, hdg)) { if (!alignedSince) alignedSince = Date.now(); if (Date.now() - alignedSince > 3000) copiloteLineup = true; }
   else alignedSince = 0;
@@ -433,7 +443,7 @@ function finishFlight() {
 
 function stopFlight(keep) {
   flightPaused = false;
-  if (!keep) { copilote.reset(); copiloteLineup = false; copiloteTakeoff = false; alignedSince = 0; }
+  if (!keep) { copilote.reset(); copiloteLineup = false; copiloteTakeoff = false; alignedSince = 0; holdSince = 0; }
   auto.reset(); approche.reset(); mcduOffered = false;
   if (flight && flight.timer) clearInterval(flight.timer);
   if (keep) saveFlightState(true); else clearFlightState();

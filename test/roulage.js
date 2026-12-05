@@ -50,6 +50,8 @@ console.log('CARTE DE ROULAGE : TOUS LES TESTS PASSENT');
   assert.ok(alignedOnRunway(rw, { lat: 49.0001, lon: 2.52 }, 90) && alignedOnRunway(rw, { lat: 49.0001, lon: 2.52 }, 268));
   assert.ok(!alignedOnRunway(rw, { lat: 49.0001, lon: 2.52 }, 0), 'traversée de piste : pas aligné');
   assert.ok(!alignedOnRunway(rw, { lat: 49.001, lon: 2.52 }, 90), 'taxiway parallèle : pas sur la piste');
+  const { distToRunway } = require('../src/roulage');
+  const d = distToRunway(rw, { lat: 49.0008, lon: 2.52 }); assert.ok(d > 85 && d < 95, 'point d’attente à ~89 m : ' + d);
 }
 console.log('roulage du contrôle : OK');
 }

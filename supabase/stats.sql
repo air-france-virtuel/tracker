@@ -21,6 +21,9 @@ create index if not exists company_flight_log_flown on public.company_flight_log
 create index if not exists company_flight_log_user on public.company_flight_log (user_id);
 
 alter table public.company_flight_log enable row level security;
+-- droits du tracker (sans eux, aucun vol n'était enregistré ni posté dans #rapports-de-vol)
+grant select, insert on public.company_flight_log to authenticated;
+grant usage, select on sequence public.company_flight_log_id_seq to authenticated;
 drop policy if exists cfl_read on public.company_flight_log;
 create policy cfl_read on public.company_flight_log for select to authenticated using (true);
 drop policy if exists cfl_insert on public.company_flight_log;

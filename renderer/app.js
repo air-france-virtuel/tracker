@@ -738,6 +738,7 @@ $('btnStop').addEventListener('click', async () => {
   maxStop();
   queue.length = 0;
   S.flight = null; S.phase = null; S.paused = false;
+  pushVol(true);
   if (S.maxPrompt && /Simulateur fermé/.test(S.maxPrompt.text)) setPrompt(null);
   try { renderPlanning(); loadInfosNext(); } catch (e) { /* planning pas encore prêt */ }
   afv.maxClose();
@@ -855,6 +856,7 @@ afv.on('flight:tick', (d) => {
   renderMap(t);
   renderTod(d.tod, d.phase);
   S.lastTod = d.tod;
+  pushVol();
   opsTick(t, d);
   tickCallouts(t);
   if (S.maxWin && Date.now() - (S.todPushAt || 0) > 5000) { S.todPushAt = Date.now(); pushMax(); }
@@ -873,6 +875,7 @@ afv.on('flight:event', (e) => {
   if (e.type === 'phase') {
     S.phase = e.phase;
     renderPhases(e.phase);
+    pushVol(true);
     $('maxPhase').textContent = 'Phase : ' + e.name;
     maxSays(adviceFor(e.phase));
     pushMax();
@@ -2231,7 +2234,38 @@ $('btnBriefDetach').addEventListener('click', () => {
   S.briefDetached = true; $('briefModal').hidden = true; afv.briefOpen();
   if (S.plan) renderBriefing(S.plan, false, true);
 });
-afv.on('brief:closed', () => { S.briefDetached = false; });
+afv.on('brief:closed', (kind) => { if (kind === 'vol') { S.volDetached = false; $('btnVolDetach').textContent = 'Détacher (dans le simu)'; } else S.briefDetached = false; });
+
+// tracker de vol détaché : petite fenêtre par-dessus le simulateur, avec le temps restant avant le TOD
+$('btnVolDetach').addEventListener('click', () => {
+  if (S.volDetached) { afv.briefAction({ kind: 'vol', type: 'close' }); return; }
+  S.volDetached = true; $('btnVolDetach').textContent = 'Fermer la fenêtre détachée'; afv.briefOpen('vol'); pushVol(true);
+});
+function volTodBlock() {
+  const ph = S.phase, tod = S.lastTod;
+  if (!S.plan || !S.plan.destination) return ['TOD', '—', 'Charge un plan SimBrief pour avoir le TOD.', true];
+  if ((ph != null && ph >= 5) || (tod && tod.passed)) return ['TOD', 'TOD passé', 'descente en cours', true];
+  if (!tod || tod.distNm == null) return ['TOD', '—', 'Le calcul commence après le décollage.', true];
+  const m = tod.minutes != null ? Math.max(0, Math.round(tod.minutes)) : null;
+  const v = m == null ? fmt(tod.distNm) + ' NM' : m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : m + ' min';
+  return ['AVANT LE TOD', v, fmt(tod.distNm) + ' NM avant le début de la descente', false];
+}
+function pushVol(force) {
+  if (!S.volDetached) return;
+  const now = Date.now();
+  if (!force && now - (S.volPushAt || 0) < 1000) return;
+  S.volPushAt = now;
+  const o = S.ops, t = S.lastT || (o && o.t), pl = S.plan;
+  const sub = [(pl && (pl.callsign || pl.flightNumber)) || (S.flight ? 'Vol libre' : ''), pl && pl.origin ? pl.origin.icao + ' → ' + pl.destination.icao : '', S.phase != null ? PHASES[S.phase] : ''].filter(Boolean).join(' · ');
+  if (!S.flight) { afv.briefPush({ kind: 'vol', sub, html: '<div class="bw-empty">Démarre le suivi dans le tracker.</div>' }); return; }
+  const [k, v, sTxt, done] = volTodBlock();
+  const par = t ? [['ALT', t.alt >= 18000 ? 'FL' + Math.round(t.alt / 100) : fmt(t.alt) + ' ft'], ['IAS', fmt(t.ias) + ' kt'], ['GS', fmt(t.gs) + ' kt'], ['V/S', (t.vs > 0 ? '+' : '') + fmt(t.vs)], ['CAP', fmt(t.hdg) + '°'], ['FUEL', fmt(t.fuelKg / 1000, 1) + ' t']] : [];
+  const arr = o && o.remaining != null ? fmt(o.remaining) + ' NM restants' + (o.eta ? ' · arrivée vers ' + hhZ(o.eta) : '') : '';
+  const html = '<div class="vt' + (done ? ' done' : '') + '"><div class="k">' + esc(k) + '</div><div class="n">' + esc(v) + '</div><div class="s">' + esc(sTxt) + '</div></div>' +
+    (par.length ? '<div class="vg">' + par.map(([a, b]) => '<div><div class="k">' + a + '</div><div class="v">' + esc(b) + '</div></div>').join('') + '</div>' : '') +
+    (arr ? '<div class="va"><b>' + esc(pl && pl.destination ? pl.destination.icao : 'Arrivée') + '</b> · ' + esc(arr) + '</div>' : '');
+  afv.briefPush({ kind: 'vol', sub, html });
+}
 afv.on('brief:listen', () => { if (S.briefSay) { maxStop(); maxSpeak(S.briefSay, true); } });
 $('btnBriefListen').addEventListener('click', () => { if (S.briefSay) { maxStop(); maxSpeak(S.briefSay, true); } });
 $('btnBriefing').addEventListener('click', () => showBriefing(S.plan, false));

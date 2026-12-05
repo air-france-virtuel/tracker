@@ -84,7 +84,7 @@ contextBridge.exposeInMainWorld('afv', {
   maxClose: () => ipcRenderer.invoke('max:close'),
   maxPush: (d) => ipcRenderer.send('max:push', d),
   maxAction: (a) => ipcRenderer.send('max:action', a),
-  briefOpen: () => ipcRenderer.send('brief:open'),
+  briefOpen: (kind) => ipcRenderer.send('brief:open', kind === 'vol' ? 'vol' : 'brief'),
   briefPush: (d) => ipcRenderer.send('brief:push', d),
   briefAction: (a) => ipcRenderer.send('brief:action', a),
   getRadar: () => ipcRenderer.invoke('radar:get'),

@@ -737,40 +737,49 @@ app.whenReady().then(() => {
   ipcMain.handle('max:close', () => { if (maxWin && !maxWin.isDestroyed()) maxWin.close(); return true; });
   ipcMain.on('max:push', (_e, d) => { if (maxWin && !maxWin.isDestroyed()) maxWin.webContents.send('max:data', d); });
   // ---------- briefing de Max détaché : petite fenêtre toujours au-dessus du simulateur ----------
-  let briefWin = null; let briefLast = null;
-  function openBrief() {
-    if (briefWin && !briefWin.isDestroyed()) { briefWin.showInactive(); return; }
+  // le tracker de vol se détache aussi (même fenêtre, sans le bouton Écouter)
+  const detWins = { brief: null, vol: null }, detLast = { brief: null, vol: null };
+  const detKind = (k) => (k === 'vol' ? 'vol' : 'brief');
+  function openBrief(kind) {
+    kind = detKind(kind);
+    const cur = detWins[kind];
+    if (cur && !cur.isDestroyed()) { cur.showInactive(); return; }
     const { screen } = require('electron');
-    const wa = screen.getPrimaryDisplay().workArea, p = store.settings.briefPos || {};
+    const posKey = kind === 'vol' ? 'volPos' : 'briefPos';
+    const wa = screen.getPrimaryDisplay().workArea, p = store.settings[posKey] || {};
     const inside = p.x != null && screen.getAllDisplays().some((d) => p.x >= d.bounds.x - 50 && p.x < d.bounds.x + d.bounds.width - 50 && p.y >= d.bounds.y - 10 && p.y < d.bounds.y + d.bounds.height - 50);
-    const w = Math.max(320, Math.min(900, p.w || 420)), h = Math.max(240, Math.min(1400, p.h || 640));
-    briefWin = new BrowserWindow({
-      width: w, height: h, x: inside ? p.x : wa.x + 16, y: inside ? p.y : wa.y + 80, minWidth: 300, minHeight: 200,
-      frame: false, resizable: true, alwaysOnTop: true, show: false, skipTaskbar: false, title: 'Briefing de Max',
+    const w = Math.max(280, Math.min(900, p.w || (kind === 'vol' ? 340 : 420))), h = Math.max(200, Math.min(1400, p.h || (kind === 'vol' ? 420 : 640)));
+    const win = new BrowserWindow({
+      width: w, height: h, x: inside ? p.x : wa.x + 16, y: inside ? p.y : wa.y + 80, minWidth: 260, minHeight: 180,
+      frame: false, resizable: true, alwaysOnTop: true, show: false, skipTaskbar: false, title: kind === 'vol' ? 'Tracker de vol' : 'Briefing de Max',
       icon: path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
     });
-    briefWin.setAlwaysOnTop(true, 'screen-saver'); // au-dessus du simulateur (plein écran fenêtré)
-    briefWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    briefWin.loadFile(path.join(__dirname, '..', 'renderer', 'brief.html'));
-    briefWin.once('ready-to-show', () => briefWin && briefWin.showInactive()); // ne vole pas le focus au simulateur
-    briefWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    const savePos = () => { if (briefWin && !briefWin.isDestroyed()) { const b = briefWin.getBounds(); store.settings.briefPos = { x: b.x, y: b.y, w: b.width, h: b.height }; saveStore(); } };
-    briefWin.on('moved', savePos); briefWin.on('resized', savePos);
-    briefWin.on('closed', () => { briefWin = null; send('brief:closed', true); });
+    detWins[kind] = win;
+    win.setAlwaysOnTop(true, 'screen-saver'); // au-dessus du simulateur (plein écran fenêtré)
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    win.loadFile(path.join(__dirname, '..', 'renderer', 'brief.html'), { query: { kind } });
+    win.once('ready-to-show', () => { if (!win.isDestroyed()) win.showInactive(); }); // ne vole pas le focus au simulateur
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    const savePos = () => { if (!win.isDestroyed()) { const b = win.getBounds(); store.settings[posKey] = { x: b.x, y: b.y, w: b.width, h: b.height }; saveStore(); } };
+    win.on('moved', savePos); win.on('resized', savePos);
+    win.on('closed', () => { detWins[kind] = null; send('brief:closed', kind); });
   }
-  ipcMain.on('brief:open', () => openBrief());
+  ipcMain.on('brief:open', (_e, kind) => openBrief(kind));
   ipcMain.on('brief:push', (_e, d) => {
     if (!d || typeof d.html !== 'string') return;
-    briefLast = { sub: String(d.sub || '').slice(0, 200), html: d.html.slice(0, 200000) };
-    if (briefWin && !briefWin.isDestroyed()) briefWin.webContents.send('brief:data', briefLast);
+    const kind = detKind(d.kind), win = detWins[kind];
+    detLast[kind] = { sub: String(d.sub || '').slice(0, 200), html: d.html.slice(0, 200000) };
+    if (win && !win.isDestroyed()) win.webContents.send('brief:data', detLast[kind]);
   });
   ipcMain.on('brief:action', (_e, a) => {
-    if (!a || !briefWin || briefWin.isDestroyed()) return;
-    if (a.type === 'ready' && briefLast) briefWin.webContents.send('brief:data', briefLast);
-    if (a.type === 'close') briefWin.close();
-    if (a.type === 'listen') send('brief:listen', true);
-    if (a.type === 'opacity') briefWin.setOpacity(Math.max(0.4, Math.min(1, +a.v || 1)));
+    if (!a) return;
+    const kind = detKind(a.kind), win = detWins[kind];
+    if (!win || win.isDestroyed()) return;
+    if (a.type === 'ready' && detLast[kind]) win.webContents.send('brief:data', detLast[kind]);
+    if (a.type === 'close') win.close();
+    if (a.type === 'listen' && kind === 'brief') send('brief:listen', true);
+    if (a.type === 'opacity') win.setOpacity(Math.max(0.4, Math.min(1, +a.v || 1)));
   });
   ipcMain.on('max:action', (_e, a) => {
     if (!a || typeof a.type !== 'string') return;

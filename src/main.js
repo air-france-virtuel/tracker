@@ -789,15 +789,29 @@ app.whenReady().then(() => {
   // ---------- Max par-dessus le simulateur : le copilote dessiné, sans fenêtre (fond transparent, clics qui traversent) ----------
   let maxWin = null;
   const MAXW = 460, MAXH = 560; // taille du copilote et de ses bulles
+  // Max toujours entièrement visible : la fenêtre reste dans l'écran le plus proche (sinon il peut se cacher hors de l'écran)
+  function maxClamp(x, y) {
+    const { screen } = require('electron');
+    const d = screen.getDisplayMatching({ x: Math.round(x), y: Math.round(y), width: MAXW, height: MAXH }), wa = d.workArea;
+    return { x: Math.round(Math.min(Math.max(x, wa.x), wa.x + wa.width - MAXW)), y: Math.round(Math.min(Math.max(y, wa.y), wa.y + wa.height - MAXH)) };
+  }
+  // « Remettre Max en place » : en bas à droite de l'écran principal
+  ipcMain.handle('max:reset', () => {
+    const { screen } = require('electron'); const wa = screen.getPrimaryDisplay().workArea;
+    store.settings.maxPos = null; saveStore();
+    if (maxWin && !maxWin.isDestroyed()) { maxWin.taxiPrev = null; maxWin.setBounds({ x: wa.x + wa.width - MAXW - 8, y: wa.y + wa.height - MAXH - 8, width: MAXW, height: MAXH }); maxWin.showInactive(); }
+    return true;
+  });
   ipcMain.handle('max:open', () => {
     if (maxWin && !maxWin.isDestroyed()) { maxWin.showInactive(); return true; }
     const { screen } = require('electron');
     const wa = screen.getPrimaryDisplay().workArea;
     const p = store.settings.maxPos || {};
     const w = MAXW, h = MAXH;
-    const inside = p.v === 2 && p.x != null && screen.getAllDisplays().some((d) => p.x >= d.bounds.x - 50 && p.x < d.bounds.x + d.bounds.width - 50 && p.y >= d.bounds.y - 10 && p.y < d.bounds.y + d.bounds.height - 50);
+    const inside = p.v === 2 && p.x != null;
+    const at = inside ? maxClamp(p.x, p.y) : { x: wa.x + wa.width - w - 8, y: wa.y + wa.height - h - 8 };
     maxWin = new BrowserWindow({
-      width: w, height: h, x: inside ? p.x : wa.x + wa.width - w - 8, y: inside ? p.y : wa.y + wa.height - h - 8,
+      width: w, height: h, x: at.x, y: at.y,
       frame: false, transparent: true, resizable: false, skipTaskbar: false, focusable: true,
       alwaysOnTop: true, show: false, hasShadow: false, title: 'Max – copilote', icon: path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
@@ -900,7 +914,8 @@ app.whenReady().then(() => {
     if (a.type === 'moveBy' && maxWin && !maxWin.isDestroyed()) {
       const b = maxWin.getBounds(); const dx = Math.round(+a.dx || 0), dy = Math.round(+a.dy || 0);
       if (Math.abs(dx) < 4000 && Math.abs(dy) < 4000) {
-        maxWin.setPosition(b.x + dx, b.y + dy);
+        const c = maxWin.taxiPrev ? { x: b.x + dx, y: b.y + dy } : maxClamp(b.x + dx, b.y + dy); // jamais hors de l'écran
+        maxWin.setPosition(c.x, c.y);
         // carte de roulage ouverte : la taille d'avant suit le déplacement (le copilote reste là où on l'a mis après le roulage)
         if (maxWin.taxiPrev) maxWin.taxiPrev = Object.assign({}, maxWin.taxiPrev, { x: maxWin.taxiPrev.x + dx, y: maxWin.taxiPrev.y + dy });
       }

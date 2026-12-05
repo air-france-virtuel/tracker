@@ -834,6 +834,7 @@ $('btnMaxMute').addEventListener('click', () => {
   $('btnMaxMute').setAttribute('aria-pressed', String(S.maxMuted));
   pushMax();
 });
+$('btnMaxReset').addEventListener('click', async () => { if (!S.maxWin) openMax(); await afv.maxReset(); maxSays('Me revoilà, en bas à droite de ton écran.', true); });
 $('btnMaxOverlay').addEventListener('click', () => { if (S.maxWin) afv.maxClose(); else openMax(); });
 function renderMaxVoiceHint() {
   const s = S.store ? S.store.settings : {};

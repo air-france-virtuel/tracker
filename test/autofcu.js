@@ -52,6 +52,7 @@ const make = (o) => { const sim = fakeFenix(o); const a = new AutoFcu(sim, { wai
   assert.strictEqual(planDescentTarget({ cruiseAlt: 35000, route_points: [{ ident: 'TOD', alt: 35000 }, { ident: 'X', alt: 24500 }] }), 24000);
   // TOD : Max demande s'il appuie sur ALT (30 s), il ne règle aucune altitude
   t = make({ alt: 35000, fcuAlt: 24000 }); let asks = []; t.a.on('ask', (q) => asks.push(q));
+  t.a.batcSeen = true; // avec BeyondATC : le pilote règle l'altitude
   t.a.onTod(plan);
   assert.strictEqual(asks.length, 1); assert.strictEqual(asks[0].kind, 'tod'); assert.strictEqual(asks[0].timeout, 30000);
   assert.ok(/TOD.*bouton ALT.*30 secondes/.test(asks[0].text)); assert.strictEqual(t.sim.st.writes.length, 0, 'rien avant la réponse');
@@ -59,8 +60,13 @@ const make = (o) => { const sim = fakeFenix(o); const a = new AutoFcu(sim, { wai
   r = await t.a.todPush();
   assert.ok(r.ok, JSON.stringify(r)); assert.deepStrictEqual(t.sim.st.writes, [['S_FCU_ALTITUDE', -1]], 'seulement le bouton poussé');
   assert.strictEqual(t.sim.st.fcuAlt, 24000, 'altitude non touchée'); assert.ok(/J’ai appuyé sur ALT : descente gérée.*FL240/.test(t.said.join(' ')), t.said.join(' '));
+  // sans BeyondATC : Max règle l'altitude du plan SimBrief (FL100) puis appuie sur ALT
+  t = make({ alt: 35000, fcuAlt: 35000 }); asks = []; t.a.on('ask', (q) => asks.push(q));
+  t.a.onTod(plan); assert.ok(/Je règle le FL100 de ton plan SimBrief et j’appuie sur ALT/.test(asks[0].text), asks[0].text);
+  r = await t.a.todPush(); assert.ok(r.ok, JSON.stringify(r)); assert.strictEqual(t.sim.st.fcuAlt, 10000);
+  assert.deepStrictEqual(t.sim.st.writes.filter((w) => w[0] === 'S_FCU_ALTITUDE'), [['S_FCU_ALTITUDE', -1]], 'bouton poussé (descente gérée)');
   // FCU encore au niveau de croisière : Max attend que le pilote règle l'altitude, puis appuie tout seul
-  t = make({ alt: 35000, fcuAlt: 35000 });
+  t = make({ alt: 35000, fcuAlt: 35000 }); t.a.batcSeen = true;
   r = await t.a.todPush(); assert.ok(!r.ok && r.reason === 'fcu'); assert.ok(/règle l’altitude de descente/.test(t.said[0]));
   assert.strictEqual(t.sim.st.writes.length, 0);
   t.a.done.add('tod'); t.sim.st.fcuAlt = 20000; t.a.tick(t.sim.fenix());

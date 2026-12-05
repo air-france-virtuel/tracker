@@ -1146,6 +1146,7 @@ app.whenReady().then(() => {
     if (sim.setSquawk(code)) check(1); else squawkBusy = false;
   });
   batc.on('line', (l) => {
+    if (flight && /^\[Instruction\]/.test(l)) auto.batcSeen = true; // le pilote vole avec BeyondATC : c'est lui qui règle les altitudes
     // alignement (« line up ») puis décollage autorisé (« cleared for takeoff ») donnés par BeyondATC
     if (/^\[Instruction\]\s*[^,]+,.*\b(line up|cleared for take-?off)\b/i.test(l)) copiloteLineup = true;
     if (/^\[Instruction\]\s*[^,]+,.*\bcleared for take-?off\b/i.test(l)) copiloteTakeoff = true;

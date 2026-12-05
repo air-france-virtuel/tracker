@@ -84,7 +84,7 @@ class AutoFcu extends EventEmitter {
     this.opts = Object.assign({ wait: WAIT, startMs: START_MS }, opts || {});
   }
   setEnabled(on) { this.on_ = !!on; if (!on) this.cancel = true; }
-  reset() { this.atcSeen = false; this.done.clear(); this.cancel = true; this.final = null; this.todTarget = null; this.todWait = 0; }
+  reset() { this.atcSeen = false; this.batcSeen = false; this.done.clear(); this.cancel = true; this.final = null; this.todTarget = null; this.todWait = 0; }
   // Approche prévue à l'arrivée : { alt (FAF, pieds), fix, label, dest:{lat,lon,icao} }
   setFinal(x) { this.final = x && x.alt ? { alt: Math.max(FINAL_MIN, Math.ceil(x.alt / 100) * 100), fix: x.fix || '', label: x.label || '', dest: x.dest || null } : null; }
   say(text, level) { this.emit('say', { text, level: level || '' }); }
@@ -185,12 +185,18 @@ class AutoFcu extends EventEmitter {
   }
   // TOD atteint : Max demande s'il appuie sur le bouton ALT (descente gérée : l'avion suit lui-même son profil).
   // Le pilote répond oui, ou ne répond pas pendant 30 secondes : Max appuie. Il ne règle aucune altitude.
-  onTod() {
+  // Sans BeyondATC (aucun contrôleur pour donner l'altitude) : Max règle aussi l'altitude de descente du plan SimBrief.
+  onTod(plan) {
     if (!this.on_ || this.done.has('tod')) return;
     this.done.add('tod');
     const f = this.sim.fenix();
     if (!f || f.onGround || !f.ap) return;
-    this.emit('ask', { kind: 'tod', timeout: TOD_ASK_MS, text: 'On arrive au TOD. J’appuie sur le bouton ALT pour que l’avion gère la descente ? Sans réponse, je le fais dans 30 secondes.' });
+    this.todTarget = !this.batcSeen && plan ? planDescentTarget(plan) : null;
+    const t = this.todTarget && this.todTarget < f.alt - 1000 ? this.todTarget : null;
+    this.todTarget = t;
+    this.emit('ask', { kind: 'tod', timeout: TOD_ASK_MS, text: t
+      ? 'On arrive au TOD. Je règle le ' + fl(t) + ' de ton plan SimBrief et j’appuie sur ALT pour que l’avion gère la descente ? Sans réponse, je le fais dans 30 secondes.'
+      : 'On arrive au TOD. J’appuie sur le bouton ALT pour que l’avion gère la descente ? Sans réponse, je le fais dans 30 secondes.' });
   }
   // Oui (ou pas de réponse) : bouton ALT poussé, vérifié. FCU encore au niveau de croisière : Max attend que le pilote
   // règle l'altitude de descente (celle du contrôle), puis appuie tout seul.
@@ -198,6 +204,8 @@ class AutoFcu extends EventEmitter {
     const f = this.sim.fenix();
     const no = this.check(f);
     if (no) { if (no !== 'off') this.say(no); return { ok: false, reason: no }; }
+    // sans BeyondATC : altitude du plan réglée au FCU puis bouton poussé (descente gérée)
+    if (this.todTarget && !(f.fcuAlt < f.alt - 300)) { const r = await this.go(this.todTarget, 'TOD'); return r || { ok: false, reason: 'busy' }; }
     if (!(f.fcuAlt < f.alt - 300)) {
       this.todWait = Date.now();
       this.say('Le FCU est encore au ' + fl(f.fcuAlt) + ' : règle l’altitude de descente donnée par le contrôle, j’appuie sur ALT dès que c’est fait.');

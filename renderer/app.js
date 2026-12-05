@@ -2165,6 +2165,24 @@ function renderBriefing(pl, auto, quiet) {
   }
   if (dep.temp != null && dep.temp <= 3) tips.push('Températures basses au départ : pense à l’antigivrage.');
   if (!tips.length) tips.push('METAR sans difficulté particulière. Je te préviens au TOD et à chaque palier.');
+  // arrivée : sur quelle piste atterrir, et quelle approche choisir (ILS, RNAV, VOR…) d'après le simulateur et la météo
+  {
+    const A = S.arrAdv && S.arrAdv.key === planKey(pl) && S.arrAdv.adv ? S.arrAdv : null, ad = A ? A.adv : null;
+    const rw = (ad && ad.rwy) || rwArr;
+    const WHY = { ILS: 'la plus précise : elle te guide en latéral et en vertical jusqu’aux minimums les plus bas', RNAV: 'guidage GPS, latéral et vertical avec le profil du FMS', VOR: 'approche classique, sans guidage vertical : surveille bien ta pente', NDB: 'approche classique, la moins précise', LOC: 'guidage latéral seulement' };
+    if (rw) {
+      let t = 'Arrivée : atterris piste ' + rw + (PS && PS.arr && PS.arr.rwy === rw ? ' (en service' + (why(PS.arr) ? ', ' + why(PS.arr) : '') + ')' : arrChoice() === rw ? ' (ton choix)' : ' (plan SimBrief)') + '.';
+      if (ad && ad.approach) {
+        t += ' Approche conseillée : ' + ad.approach.label + (WHY[ad.approach.kind] ? ', ' + WHY[ad.approach.kind] : '') + '.';
+        if (ad.ils && ad.ils.freq) t += ' ILS ' + ad.ils.freq.toFixed(2).replace('.', ',') + (ad.ils.course != null ? ', axe ' + String(Math.round(ad.ils.course) % 360 || 360).padStart(3, '0') : '') + '.';
+        if (ad.others && ad.others.length) t += ' Aussi possibles : ' + ad.others.join(', ') + '.';
+        if (ad.better) t += ' Attention, ' + (ad.low ? 'météo sous les minimums' : 'météo limite') + ' pour une approche ' + ad.approach.kind + ' : la piste ' + ad.better + ' a un ILS, elle serait plus sûre.';
+        else if (ad.low && ad.approach.kind !== 'ILS') t += ' Attention, météo sous les minimums habituels d’une approche ' + ad.approach.kind + ' : prévois le dégagement.';
+      } else if (ad && ad.known) t += ' Je ne trouve pas d’approche pour cette piste dans le simulateur.';
+      else t += ' Pour te conseiller l’approche (ILS, RNAV, VOR…), il me faut le simulateur lancé avec ton avion.';
+      tips.push(t);
+    }
+  }
   $('briefSub').textContent = (pl.callsign || pl.flightNumber || '') + ' · ' + pl.origin.icao + ' → ' + pl.destination.icao + (pl.schedOut ? ' · départ prévu ' + new Date(pl.schedOut).toISOString().slice(11, 16) + 'Z' : '');
   // pendant le vol : situation de l'avion comparée au plan
   let liveSec = '';

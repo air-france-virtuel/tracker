@@ -2181,6 +2181,10 @@ function renderBriefing(pl, auto, quiet) {
       let t = 'Arrivée : atterris piste ' + rw + (PS && PS.arr && PS.arr.rwy === rw ? ' (en service' + (why(PS.arr) ? ', ' + why(PS.arr) : '') + ')' : arrChoice() === rw ? ' (ton choix)' : ' (plan SimBrief)') + '.';
       if (ad && ad.approach) {
         t += ' Approche conseillée : ' + ad.approach.label + (WHY[ad.approach.kind] ? ', ' + WHY[ad.approach.kind] : '') + '.';
+        { // BARO pour PERF APPR : estimé (élévation de l'aéroport + hauteur de décision habituelle de ce type d'approche)
+          const H = { ILS: 200, RNAV: 250, VOR: 400, LOC: 400, NDB: 450 }, h = H[ad.approach.kind] || 400, el = pl.destination && pl.destination.elev;
+          if (Number.isFinite(el)) t += ' BARO pour le MCDU (PERF APPR) : environ ' + fmt(Math.ceil((el + h) / 10) * 10) + ' ft (aéroport à ' + fmt(el) + ' ft + ' + h + ' ft pour une approche ' + ad.approach.kind + '), vérifie-le sur la carte d’approche.';
+        }
         if (ad.ils && ad.ils.freq) t += ' ILS ' + ad.ils.freq.toFixed(2).replace('.', ',') + (ad.ils.course != null ? ', axe ' + String(Math.round(ad.ils.course) % 360 || 360).padStart(3, '0') : '') + '.';
         if (ad.better) t += ' Attention, ' + (ad.low ? 'météo sous les minimums' : 'météo limite') + ' pour une approche ' + ad.approach.kind + ' : la piste ' + ad.better + ' a un ILS, elle serait plus sûre.';
         else if (ad.low && ad.approach.kind !== 'ILS') t += ' Attention, météo sous les minimums habituels d’une approche ' + ad.approach.kind + ' : prévois le dégagement.';

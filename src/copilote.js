@@ -42,9 +42,9 @@ class Copilote extends EventEmitter {
     if (f.engOn) w.push('les moteurs tournent déjà');
     if (!f.onGround) w.push('l’avion n’est pas au sol');
     if (!ctx.gsxReady) {
-      if (!(f.gsxBoarding === 6 || f.gsxBoarding === 7)) w.push('la fin de l’embarquement GSX (état lu : ' + f.gsxBoarding + ')');
-      if (f.gsxCargo > 0 && f.gsxCargo < 100) w.push('la fin des bagages GSX (' + f.gsxCargo + ' %)');
-      const fuelReady = f.gsxRefuel === 6 || f.gsxRefuel === 7 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97);
+      if (!(ctx.gsxBoarded || f.gsxBoarding === 6 || f.gsxBoarding === 7)) w.push('la fin de l’embarquement GSX (état lu : ' + f.gsxBoarding + ')');
+      if (!ctx.gsxBagsDone && f.gsxCargo > 0 && f.gsxCargo < 100) w.push('la fin des bagages GSX (' + f.gsxCargo + ' %)');
+      const fuelReady = ctx.gsxFuelDone || f.gsxRefuel === 6 || f.gsxRefuel === 7 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97);
       if (!fuelReady) w.push('la fin du plein (état GSX : ' + f.gsxRefuel + ', ' + Math.round(f.fuelKg) + ' kg à bord' + (ctx.planFuel ? ' sur ' + Math.round(ctx.planFuel) + ' kg prévus' : '') + ')');
     }
     if (ph === P.TAXI && (f.gs >= 1 || f.pushback || ctx.gsxPush)) w.push('l’avion n’est plus à la porte');
@@ -65,9 +65,10 @@ class Copilote extends EventEmitter {
       // plein fait, passagers à bord et bagages chargés (GSX), moteurs coupés : APU master puis APU start (si l'APU n'est pas déjà en route)
       // bagages : pourcentage de GSX à 100 % (0 = pas d'information de GSX : on se fie à la fin de l'embarquement)
       // GSX : 6 = terminé, 7 = en train de finir ; ou le « point avant le départ » de GSX déjà fait (ctx.gsxReady)
-      const fuelReady = f.gsxRefuel === 6 || f.gsxRefuel === 7 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97);
-      const bagsReady = !(f.gsxCargo > 0 && f.gsxCargo < 100);
-      const boarded = f.gsxBoarding === 6 || f.gsxBoarding === 7;
+      // ctx.gsxBoarded / gsxFuelDone / gsxBagsDone : fins déjà annoncées par Max (GSX repasse parfois à un autre état juste après)
+      const fuelReady = ctx.gsxFuelDone || f.gsxRefuel === 6 || f.gsxRefuel === 7 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97);
+      const bagsReady = ctx.gsxBagsDone || !(f.gsxCargo > 0 && f.gsxCargo < 100);
+      const boarded = ctx.gsxBoarded || f.gsxBoarding === 6 || f.gsxBoarding === 7;
       const atGate = ph === P.BOARDING || (ph === P.TAXI && f.gs < 1 && !f.pushback && !ctx.gsxPush); // à la porte, pas encore repoussé
       if ((ctx.gsxReady || (boarded && bagsReady && fuelReady)) && !f.engOn && atGate) {
         add('apu-master-dep', !f.apuMaster && !f.apuAvail, (g) => g.apuMaster, set('S_OH_ELEC_APU_MASTER', 1), 'Refueling, boarding and baggage complete, APU master on.');

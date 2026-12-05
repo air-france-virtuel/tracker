@@ -124,6 +124,13 @@ fv.st.fuelKg = 7450; for (let i = 0; i < 5; i++) { t5 += 1000; c5.tick({ phase: 
   for (let i = 0, t = 0; i < 10; i++) { t += 1000; c7.tick(Object.assign({ phase: 0 }, ctx), t); }
   assert.ok(o7.some((x) => /APU master on/.test(x)), o7.join(' | '));
 }
+// embarquement annoncé terminé, puis GSX repasse à un autre état : Max démarre quand même l'APU
+{
+  const sm = fake(); Object.assign(sm.st, { apuMaster: false, apuAvail: false, gsxBoarding: 1, gsxRefuel: 1, gsxCargo: 0 });
+  const c = new Copilote(sm, { gap: 1000, check: 3000 }); c.setEnabled(true); const o = []; c.on('say', (m) => o.push(m.text));
+  for (let i = 0, t = 0; i < 10; i++) { t += 1000; c.tick(Object.assign({ phase: 0, gsxBoarded: true, gsxFuelDone: true, gsxBagsDone: true }, ctx), t); }
+  assert.ok(o.some((x) => /APU master on/.test(x)), o.join(' | '));
+}
 // test du Fenix : ce que Max attend pour l'APU
 {
   const c = new Copilote(fake(), {}); const f = Object.assign(fake().st, { apuMaster: false, apuAvail: false, gsxBoarding: 5, gsxRefuel: 6, gsxCargo: 40 });

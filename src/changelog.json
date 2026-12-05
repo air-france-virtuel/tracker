@@ -217,7 +217,8 @@
       "APU au départ : Max le démarre aussi quand GSX annonce la fin du plein, de l’embarquement et des bagages (le « point avant le départ »), même si GSX est encore en train de finir ou si le tracker est passé en phase roulage à la porte",
       "GSX : Max ne dit plus « Repoussage en cours » pendant que tu choisis la direction du repoussage dans le menu GSX, seulement quand le tracteur pousse vraiment",
       "Feux de roulage après le repoussage GSX : Max les allume dès que le tracteur a fini de pousser, même si GSX laisse le départ « en cours » ou si les moteurs ne sont pas encore démarrés",
-      "Voix de Max : « refueling » prononcé à l’anglaise (« rifiouelinng »), aussi dans « Refueling, boarding and baggage complete, APU master on »"
+      "Voix de Max : « refueling » prononcé à l’anglaise (« rifiouelinng »), aussi dans « Refueling, boarding and baggage complete, APU master on »",
+      "APU au départ : Max se fie aussi aux fins déjà annoncées (embarquement, plein, bagages), même si GSX change d’état juste après (par exemple avec le chargement automatique de l’EFB du Fenix)"
     ]
   },
   {

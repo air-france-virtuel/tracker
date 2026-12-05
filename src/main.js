@@ -198,7 +198,7 @@ function copiloteTick() {
 function copiloteCtx() {
   const ph = flight && flight.mode !== 'demo' ? flight.engine.phase : (copilote.phase >= 7 ? 8 : null); // après la fin du vol : gestes de la porte
   const p = flight && flight.plan;
-  return ({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup, takeoffClr: copiloteTakeoff, atGate: copiloteGate, planFuel: p && p.fuelPlanKg, gsxPush: gsxWatch.pushing(sim.gsx()), gsxPushDone: gsxWatch.pushDone(sim.gsx()), gsxReady: gsxWatch.said.has('point') });
+  return ({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup, takeoffClr: copiloteTakeoff, atGate: copiloteGate, planFuel: p && p.fuelPlanKg, gsxPush: gsxWatch.pushing(sim.gsx()), gsxPushDone: gsxWatch.pushDone(sim.gsx()), gsxReady: gsxWatch.said.has('point'), gsxBoarded: gsxWatch.said.has('board-done'), gsxFuelDone: gsxWatch.said.has('fuel-done'), gsxBagsDone: gsxWatch.said.has('bags-done') });
 }
 
 // ---------- sauvegarde locale (dossier de l'utilisateur) ----------

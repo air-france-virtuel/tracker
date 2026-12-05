@@ -121,7 +121,7 @@
       if (c.tod && c.tod.distNm != null) {
         if (c.tod.distNm <= 3) return 'On est au TOD : commence la descente maintenant.';
         const m = c.tod.minutes;
-        return 'TOD dans ' + fmt(c.tod.distNm) + ' nautiques' + (m != null ? ', soit environ ' + dur(m) + ', vers ' + hhmm(c.now + m * 60000) : '') + '. Je te préviens 10 minutes avant, puis au TOD.';
+        return 'TOD dans ' + fmt(c.tod.distNm) + ' nautiques' + (m != null ? ', soit environ ' + dur(m) + ', vers ' + hhmm(c.now + m * 60000) : '') + '.';
       }
       if (c.phase != null && c.phase < 3) return 'Je calcule le TOD dès qu’on est en montée.';
       return c.plan ? 'Je calcule le TOD une fois en vol.' : 'Pour le TOD, il me faut un plan SimBrief chargé (je dois connaître l’arrivée).'; } },

@@ -384,7 +384,7 @@ function adviceFor(p) {
     case 2: return 'Décollage ' + rwy('origin') + (pl.sid ? ', SID ' + pl.sid : '') + '. Montée initiale vers ' + fl + '.';
     case 3: return 'Montée vers ' + fl + '.' + (pl.climbProfile ? ' Profil de montée : ' + sayProfile(pl.climbProfile) + '.' : '') +
       (pl.transAlt ? ' Altitude de transition à ' + dep + ' : ' + ft(pl.transAlt) + ', passe en standard.' : '') + steps;
-    case 4: return 'Croisière à ' + fl + (pl.cruiseProfile ? ', ' + pl.cruiseProfile.replace(/^CI\s*/i, 'cost index ') : '') + '.' + ' Je te préviens 10 minutes avant le TOD, puis au TOD.';
+    case 4: return 'Croisière à ' + fl + (pl.cruiseProfile ? ', ' + pl.cruiseProfile.replace(/^CI\s*/i, 'cost index ') : '') + '.';
     case 5: return 'Descente vers ' + arr + (pl.star ? ', STAR ' + pl.star : '') + ', ' + rwy('destination') + (wArr ? ', ' + wArr : '') + '.' +
       (pl.descentProfile ? ' Profil de descente : ' + sayProfile(pl.descentProfile) + '.' : '') + (pl.transLevel ? ' Niveau de transition à ' + arr + ' : ' + ft(pl.transLevel) + ', passe au QNH.' : '');
     case 6: return 'Approche ' + rwy('destination') + ' à ' + arr + '.' + (pl.alternate && pl.alternate.icao ? ' Dégagement prévu : ' + pl.alternate.icao + '.' : '');
@@ -2164,7 +2164,7 @@ function renderBriefing(pl, auto, quiet) {
     if (full.length) tips.push('Piste' + (full.length > 1 ? 's' : '') + ' fermée' + (full.length > 1 ? 's' : '') + ' ' + where + ' (' + c.icao + ') : ' + full.map((x) => x.rwy).join(', ') + '.');
   }
   if (dep.temp != null && dep.temp <= 3) tips.push('Températures basses au départ : pense à l’antigivrage.');
-  if (!tips.length) tips.push('METAR sans difficulté particulière. Je te préviens au TOD et à chaque palier.');
+  if (!tips.length) tips.push('METAR sans difficulté particulière.');
   // arrivée : sur quelle piste atterrir, et quelle approche choisir (ILS, RNAV, VOR…) d'après le simulateur et la météo
   {
     const A = S.arrAdv && S.arrAdv.key === planKey(pl) && S.arrAdv.adv ? S.arrAdv : null, ad = A ? A.adv : null;

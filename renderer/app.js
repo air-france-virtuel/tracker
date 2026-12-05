@@ -3115,6 +3115,22 @@ function taxiMarkup(d, vb, widthPx, opts) {
   }
   if (d.park) { const [x, y] = P(d.park.lat, d.park.lon); h += '<g transform="translate(' + x + ' ' + y + ')"><circle r="' + (fs * 0.9) + '" fill="#0A1E4A" stroke="#fff" stroke-width="' + (px * 2) + '"/><text y="' + (-fs * 1.4) + '" text-anchor="middle" font-size="' + (fs * 1.25) + '" font-weight="800" fill="#0A1E4A" stroke="#fff" stroke-width="' + (px * 3) + '" paint-order="stroke">' + esc((d.park.gate ? 'Porte ' : 'Parking ') + d.park.ref) + '</text></g>'; }
   if (d.thr) { const [x, y] = P(d.thr.lat, d.thr.lon); h += '<g transform="translate(' + x + ' ' + y + ')"><circle r="' + (fs * 0.9) + '" fill="#C8102E" stroke="#fff" stroke-width="' + (px * 2) + '"/><text y="' + (-fs * 1.4) + '" text-anchor="middle" font-size="' + (fs * 1.25) + '" font-weight="800" fill="#C8102E" paint-order="stroke" stroke="#fff" stroke-width="' + (px * 3) + '">Piste ' + esc(d.rwy) + '</text></g>'; }
+  // points de passage : là où le chemin change de taxiway (numérotés, avec le nom du taxiway suivant)
+  if (r && r.names && r.path.length > 1) {
+    const wps = []; let cur = null;
+    for (let i = 0; i < r.names.length; i++) {
+      const n = r.names[i]; if (!n || n === cur) continue;
+      let m = 0; for (let j = i; j < r.names.length && (r.names[j] === n || !r.names[j]); j++) m += taxiDist(r.path[j], r.path[j + 1]);
+      if (m < 60 && !/^piste/.test(n)) continue; // petits raccords : pas annoncés
+      cur = n; wps.push({ p: r.path[i], n });
+    }
+    wps.forEach((w, k) => {
+      const [x, y] = P(w.p.lat, w.p.lon).map(Number), lab = (k + 1) + ' · ' + w.n.replace(/^piste /, 'RWY '), bw = (lab.length * 0.6 + 1) * fs;
+      h += '<g transform="translate(' + x + ' ' + y + ')"><circle r="' + (fs * 0.55) + '" fill="#fff" stroke="#C8102E" stroke-width="' + (px * 2.5) + '"/>' +
+        '<g transform="translate(' + (fs * 0.9) + ' ' + (-fs * 1.1) + ')"><rect width="' + bw + '" height="' + (fs * 1.4) + '" rx="' + (fs * 0.3) + '" fill="#0A1E4A" stroke="#fff" stroke-width="' + px + '"/>' +
+        '<text x="' + (bw / 2) + '" y="' + (fs * 1.02) + '" text-anchor="middle" font-size="' + fs + '" font-weight="800" fill="#fff">' + esc(lab) + '</text></g></g>';
+    });
+  }
   if (r) {
     const [ex, ey] = P(r.end.lat, r.end.lon); h += '<rect x="' + (+ex - fs * 0.6) + '" y="' + (+ey - fs * 0.6) + '" width="' + (fs * 1.2) + '" height="' + (fs * 1.2) + '" fill="#E0A800" stroke="#0A1E4A" stroke-width="' + (px) + '" transform="rotate(45 ' + ex + ' ' + ey + ')"/>';
   }
@@ -3144,7 +3160,10 @@ async function showTaxiMap(o) {
 function taxiForMax() {
   const d = S.taxi.data, m = S.taxiMax;
   if (!m || !d || !d.ok) return null;
-  return { key: m.key, title: $('taxiTitle').textContent, sub: $('taxiSub').textContent, vb: m.vb, legs: (d.route && d.route.legs) || [], say: d.say || '',
+  // position de l'avion sur la carte (bouton « Suivre mon avion »)
+  const live = S.lastT && S.lastT.lat != null && Math.abs(S.lastT.lat - d.center.lat) < 0.06 && Math.abs(S.lastT.lon - d.center.lon) < 0.09;
+  const me = live ? taxiProj(d)(S.lastT.lat, S.lastT.lon).map(Number) : null;
+  return { key: m.key, title: $('taxiTitle').textContent, sub: $('taxiSub').textContent, vb: m.vb, legs: (d.route && d.route.legs) || [], say: d.say || '', me,
     svg: taxiMarkup(d, [m.vb[0] - m.vb[2], m.vb[1] - m.vb[3], m.vb[2] * 3, m.vb[3] * 3], TAXI_MAX_W * 3, { routeOnly: true }) };
 }
 // pendant le roulage : l'avion avance sur la carte de Max ; elle se ferme au décollage ou une fois au parking

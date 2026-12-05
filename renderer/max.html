@@ -45,6 +45,7 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Segoe UI',sys
 .tmap .tt div{flex:1;min-width:0}.tmap .tt b{display:block;font-size:12.5px;color:var(--navy)}.tmap .tt span{display:block;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tmap .tt button{flex:none;height:26px;min-width:26px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--navy);cursor:pointer;font:inherit;font-size:11px;font-weight:700;padding:0 7px;display:flex;align-items:center;justify-content:center}
 .tmap .tt button:hover{background:#E6ECF8}
+.tmap .tt button[aria-pressed="true"]{background:var(--red);border-color:var(--red);color:#fff}
 .tmap .legs{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:2px 2px 6px}
 .tmap .legs b{background:#C8102E;color:#fff;border-radius:6px;padding:3px 9px;font-size:15px;font-weight:800}
 .tmap .legs i{color:#5B667D;font-style:normal;font-weight:700}
@@ -57,11 +58,11 @@ html,body{margin:0;height:100%;background:transparent;font-family:'Segoe UI',sys
 </head>
 <body>
 <div class="tmap hit" id="tmap" hidden>
-  <div class="tt"><div><b id="tmT">Carte de roulage</b><span id="tmS"></span></div><button type="button" id="tmBig" title="Agrandir la carte" aria-label="Agrandir la carte" aria-pressed="false">⤢</button><button type="button" id="tmTr" title="Ouvrir la grande carte dans le tracker">Tracker</button><button type="button" id="tmX" title="Fermer la carte" aria-label="Fermer la carte">✕</button></div>
+  <div class="tt"><div><b id="tmT">Carte de roulage</b><span id="tmS"></span></div><button type="button" id="tmFollow" title="Suivre mon avion : la carte reste centrée sur lui" aria-pressed="false">Suivre</button><button type="button" id="tmBig" title="Agrandir la carte" aria-label="Agrandir la carte" aria-pressed="false">⤢</button><button type="button" id="tmTr" title="Ouvrir la grande carte dans le tracker">Tracker</button><button type="button" id="tmX" title="Fermer la carte" aria-label="Fermer la carte">✕</button></div>
   <div class="legs" id="tmLegs" aria-label="Ton chemin"></div>
   <div class="tsay" id="tmSay"></div>
   <svg id="tmSvg" viewBox="0 0 1000 780" role="img" aria-label="Carte de roulage avec ton chemin"></svg>
-  <div class="lg"><span><i style="background:#C8102E"></i>Ton chemin</span><span><i style="background:#3B4660"></i>Pistes</span><span><i style="background:#C9D2E3"></i>Taxiways</span><span>Molette : zoom · glisser : déplacer</span></div>
+  <div class="lg"><span><i style="background:#C8102E"></i>Ton chemin</span><span><i style="background:#3B4660"></i>Pistes</span><span><i style="background:#C9D2E3"></i>Taxiways</span><span><i style="background:#fff;border:2px solid #C8102E;width:8px;height:8px;border-radius:50%"></i>Points de passage</span><span>Molette : zoom · glisser : déplacer</span></div>
 </div>
 <div class="col">
   <div class="bubs hit" id="bubs" aria-live="polite"></div>

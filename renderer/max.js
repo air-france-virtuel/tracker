@@ -142,7 +142,17 @@ $('guy').addEventListener('pointerup', () => { if (drag) { drag = null; afv.maxA
 }
 
 // ---------- carte de roulage (chemin tracé par le tracker, l'avion avance en direct) ----------
-let tm = null; let tmBig = false;
+let tm = null; let tmBig = false; let tmFollow = false;
+// « Suivre mon avion » : la carte reste centrée sur l'avion (zoom d'environ 900 m de large), jusqu'à ce qu'on la déplace à la main
+function followMe(first) {
+  if (!tm || !tm.me) return;
+  const v = tm.vb, w = first ? Math.min(v[2], 900) : v[2], h = w * (v[3] / v[2]); // garde le zoom choisi à la molette
+  tm.vb = [tm.me[0] - w / 2, tm.me[1] - h / 2, w, h];
+}
+function setFollow(on) {
+  tmFollow = on; $('tmFollow').setAttribute('aria-pressed', String(on));
+  if (on && tm) { followMe(true); $('tmSvg').setAttribute('viewBox', tm.vb.join(' ')); }
+}
 function taxiShow(t) {
   if (!t) { if (tm) { tm = null; $('tmap').hidden = true; afv.maxAction({ type: 'taxiSize', on: false }); } return; }
   if (!tm || tm.key !== t.key) {
@@ -156,6 +166,8 @@ function taxiShow(t) {
   const svg = $('tmSvg');
   svg.innerHTML = t.svg; // dessin fait par le tracker (données OpenStreetMap, textes échappés)
   if (tm.fresh !== false) { tm.vb = fitBox(tm.vb, svg); tm.fresh = false; } // la carte remplit le cadre, centrée sur le chemin
+  tm.me = t.me || null;
+  if (tmFollow) followMe();
   svg.setAttribute('viewBox', tm.vb.join(' '));
 }
 // cadre de la carte : même centre que le chemin, proportions de la zone d'affichage (pas de bandes vides)
@@ -176,12 +188,13 @@ function fitBox(vb, svg) {
     tm.vb = [mx - (mx - v[0]) * (w / v[2]), my - (my - v[1]) * (h / v[3]), w, h]; svg.setAttribute('viewBox', tm.vb.join(' '));
   }, { passive: false });
   let dr = null;
-  svg.addEventListener('pointerdown', (ev) => { if (!tm) return; dr = { x: ev.clientX, y: ev.clientY, vb: tm.vb.slice() }; svg.setPointerCapture(ev.pointerId); });
+  svg.addEventListener('pointerdown', (ev) => { if (!tm) return; if (tmFollow) setFollow(false); /* déplacée à la main : on ne suit plus */ dr = { x: ev.clientX, y: ev.clientY, vb: tm.vb.slice() }; svg.setPointerCapture(ev.pointerId); });
   svg.addEventListener('pointermove', (ev) => { if (!dr || !tm) return; const r = svg.getBoundingClientRect(); tm.vb = [dr.vb[0] - ((ev.clientX - dr.x) / r.width) * dr.vb[2], dr.vb[1] - ((ev.clientY - dr.y) / r.height) * dr.vb[3], dr.vb[2], dr.vb[3]]; svg.setAttribute('viewBox', tm.vb.join(' ')); });
   svg.addEventListener('pointerup', () => { dr = null; });
 })();
 $('tmX').addEventListener('click', () => afv.maxAction({ type: 'taxiClose' }));
 $('tmTr').addEventListener('click', () => afv.maxAction({ type: 'taxiBig' }));
+$('tmFollow').addEventListener('click', () => setFollow(!tmFollow));
 $('tmBig').addEventListener('click', () => {
   tmBig = !tmBig; $('tmBig').setAttribute('aria-pressed', String(tmBig)); afv.maxAction({ type: 'taxiSize', on: true, big: tmBig });
   setTimeout(() => { if (tm) { tm.vb = fitBox(tm.base, $('tmSvg')); $('tmSvg').setAttribute('viewBox', tm.vb.join(' ')); } }, 400);

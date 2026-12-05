@@ -3090,6 +3090,15 @@ afv.on('mcdu:offer', (m) => {
 });
 // Descente donnée par BeyondATC : Max demande avant de descendre
 afv.on('auto:askDescent', (m) => {
+  // TOD : Max demande s'il appuie sur ALT ; sans réponse au bout de 30 secondes, il le fait
+  if (m && m.kind === 'tod') {
+    maxSays(m.text);
+    const p = { text: m.text, yes: 'Oui, appuie', no: 'Non, je le fais', onYes: () => { clearTimeout(t); afv.autoTodPush(); }, onNo: () => { clearTimeout(t); maxSays('D’accord, je te laisse lancer la descente.'); },
+      voice: (q) => /\b(oui|vas-y|vas y|appuie|ok|d.accord)\b/.test(q) ? 'yes' : /\bnon\b/.test(q) ? 'no' : null };
+    const t = setTimeout(() => { if (S.maxPrompt === p) { setPrompt(null); afv.autoTodPush(); } }, m.timeout || 30000);
+    setPrompt(p);
+    return;
+  }
   if (!m || !m.alt) return;
   maxSays(m.text);
   setPrompt({ text: m.text, yes: 'Oui, descends', no: 'Non, je le fais', onYes: () => afv.autoDescent(m.alt), onNo: () => maxSays('D’accord, je te laisse gérer la descente.'),

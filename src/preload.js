@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('afv', {
   metarArr: (m) => ipcRenderer.invoke('copilote:metarArr', m),
   mcduAppr: () => ipcRenderer.invoke('mcdu:appr'),
   autoDescent: (alt) => ipcRenderer.invoke('auto:descent', alt),
+  autoTodPush: () => ipcRenderer.invoke('auto:todPush'),
   autobrakeAdvice: (a) => ipcRenderer.invoke('approche:advice', a),
   approcheConseil: (a) => ipcRenderer.invoke('approche:conseil', a),
   departConseil: (a) => ipcRenderer.invoke('depart:conseil', a),

@@ -1,7 +1,8 @@
 'use strict';
 // Max aux commandes du FCU du Fenix A320 : paliers de montée et descente, pilote automatique engagé.
-// - cible : le plan SimBrief uniquement (palier au point prévu, descente au TOD), à la demande de la direction ;
-//   les altitudes données par BeyondATC ne sont pas suivies
+// - montée : paliers du plan SimBrief et montées autorisées par BeyondATC ;
+// - descente : au TOD, Max demande s'il appuie sur le bouton ALT (descente gérée par l'avion) et le fait tout seul
+//   sans réponse après 30 secondes ; il ne règle pas les altitudes de descente (c'est le pilote, avec BeyondATC)
 // - il règle l'altitude du FCU (bouton tourné cran par cran, 100 ft par cran), puis tire le bouton (montée)
 //   ou le pousse (descente gérée), et vérifie que l'avion part bien vers la cible
 // - sous le FL100, il ne continue la descente qu'en mode géré (le Fenix suit alors les contraintes de la STAR et de
@@ -19,6 +20,7 @@ const MAX_ALT = 41000;
 const CHUNK = 20; // crans par écriture au plus (accélération du bouton du Fenix)
 const WAIT = 600; // ms entre deux écritures
 const START_MS = 45000; // la montée ou la descente doit avoir démarré dans ce délai
+const TOD_ASK_MS = 30000; // au TOD : sans réponse du pilote, Max appuie sur ALT après 30 secondes
 const FINAL_MIN = 1500; // jamais d'altitude FCU plus basse, même si le FAF du simulateur l'est
 const APPR_NM = 20; // Max propose d'armer APPR à moins de 20 NM de la piste…
 const APPR_ALT = 8000; // … et sous 8 000 ft
@@ -81,7 +83,7 @@ class AutoFcu extends EventEmitter {
     this.opts = Object.assign({ wait: WAIT, startMs: START_MS }, opts || {});
   }
   setEnabled(on) { this.on_ = !!on; if (!on) this.cancel = true; }
-  reset() { this.atcSeen = false; this.done.clear(); this.cancel = true; this.final = null; this.todTarget = null; }
+  reset() { this.atcSeen = false; this.done.clear(); this.cancel = true; this.final = null; this.todTarget = null; this.todWait = 0; }
   // Approche prévue à l'arrivée : { alt (FAF, pieds), fix, label, dest:{lat,lon,icao} }
   setFinal(x) { this.final = x && x.alt ? { alt: Math.max(FINAL_MIN, Math.ceil(x.alt / 100) * 100), fix: x.fix || '', label: x.label || '', dest: x.dest || null } : null; }
   say(text, level) { this.emit('say', { text, level: level || '' }); }
@@ -135,14 +137,8 @@ class AutoFcu extends EventEmitter {
   onAtc(c) { // { kind, alt } d'après BeyondATC
     if (!this.on_ || !c) return;
     const f = this.sim.fenix();
-    if (c.kind === 'descend') {
-      // descente du contrôle : Max demande d'abord au pilote (événement « ask »)
-      if (!f || f.onGround || c.alt >= f.alt - 200 || Math.abs(f.fcuAlt - c.alt) < 50) return;
-      if (this.asked && this.asked.alt === c.alt && Date.now() - this.asked.at < 120000) return; // même consigne (collationnement, répétition)
-      this.asked = { alt: c.alt, at: Date.now() };
-      this.emit('ask', { kind: 'descend', alt: c.alt, text: 'Le contrôle demande de descendre ' + (c.alt >= 10000 ? 'au ' + fl(c.alt) : 'à ' + c.alt.toLocaleString('fr-FR') + ' pieds') + '. Je descends ?' });
-      return;
-    }
+    // descentes du contrôle : c'est le pilote qui règle l'altitude ; au TOD, Max propose seulement d'appuyer sur ALT
+    if (c.kind === 'descend') return;
     if (c.kind !== 'climb') return;
     this.atcSeen = true;
     if (f && f.onGround) return this.setOnGround(c.alt); // clairance au sol : altitude initiale au FCU, rien d'autre
@@ -169,26 +165,46 @@ class AutoFcu extends EventEmitter {
     this.done.add('step-' + st.ident);
     this.go(st.alt, 'palier SimBrief à ' + st.ident, phase);
   }
-  onTod(plan) { // TOD atteint
+  // TOD atteint : Max demande s'il appuie sur le bouton ALT (descente gérée : l'avion suit lui-même son profil).
+  // Le pilote répond oui, ou ne répond pas pendant 30 secondes : Max appuie. Il ne règle aucune altitude.
+  onTod() {
     if (!this.on_ || this.done.has('tod')) return;
     this.done.add('tod');
-    this.todTarget = planDescentTarget(plan);
-    this.go(this.todTarget, 'TOD');
+    const f = this.sim.fenix();
+    if (!f || f.onGround || !f.ap) return;
+    this.emit('ask', { kind: 'tod', timeout: TOD_ASK_MS, text: 'On arrive au TOD. J’appuie sur le bouton ALT pour que l’avion gère la descente ? Sans réponse, je le fais dans 30 secondes.' });
+  }
+  // Oui (ou pas de réponse) : bouton ALT poussé, vérifié. FCU encore au niveau de croisière : Max attend que le pilote
+  // règle l'altitude de descente (celle du contrôle), puis appuie tout seul.
+  async todPush() {
+    const f = this.sim.fenix();
+    const no = this.check(f);
+    if (no) { if (no !== 'off') this.say(no); return { ok: false, reason: no }; }
+    if (!(f.fcuAlt < f.alt - 300)) {
+      this.todWait = Date.now();
+      this.say('Le FCU est encore au ' + fl(f.fcuAlt) + ' : règle l’altitude de descente donnée par le contrôle, j’appuie sur ALT dès que c’est fait.');
+      return { ok: false, reason: 'fcu' };
+    }
+    this.todWait = 0;
+    const alt0 = f.alt;
+    this.sim.step('S_FCU_ALTITUDE', -1); // poussé : descente gérée
+    for (let i = 0; i < Math.ceil(this.opts.startMs / this.opts.wait); i++) {
+      await sleep(this.opts.wait);
+      const g = this.sim.fenix();
+      if (g && ((g.vs != null && g.vs < -300) || g.alt < alt0 - 200)) { this.say('J’ai appuyé sur ALT : descente gérée, l’avion suit son profil vers le ' + (g.fcuAlt >= 10000 ? fl(g.fcuAlt) : Math.round(g.fcuAlt).toLocaleString('fr-FR') + ' pieds') + '.'); return { ok: true }; }
+    }
+    this.say('J’ai appuyé sur ALT mais la descente n’a pas démarré : vérifie le FCU.', 'red');
+    return { ok: false, reason: 'start' };
   }
   // Une fois par seconde (lecture du Fenix) : suite de la descente sous le FL100, puis question pour APPR.
   // Renvoie 'appr' quand il faut demander au pilote d'armer l'approche.
   tick(f) {
     if (!this.on_ || !f || f.onGround || !f.ap || !this.done.has('tod')) return null;
     const F = this.final;
-    // descente vers le FAF quand on arrive au niveau de la descente du TOD (ou plus bas)
-    if (F && !this.done.has('final') && !this.busy && this.todTarget && f.alt < this.todTarget + 2000 && F.alt < f.alt - 500) {
-      this.done.add('final');
-      this.go(F.alt, 'approche' + (F.label ? ' ' + F.label : ''), { final: true });
-      return null;
-    }
-    if (!F && !this.done.has('nofinal') && this.todTarget && f.alt < this.todTarget + 1000) {
-      this.done.add('nofinal');
-      this.say('Je n’ai pas l’altitude d’approche finale de cette arrivée : je reste au ' + fl(this.todTarget) + ', la suite de la descente est à toi.');
+    // au TOD, FCU encore au niveau de croisière : dès que le pilote règle l'altitude de descente, Max appuie sur ALT (10 min au plus)
+    if (this.todWait) {
+      if (Date.now() - this.todWait > 10 * 60000) this.todWait = 0;
+      else if (f.fcuAlt < f.alt - 500 && !this.todBusy) { this.todBusy = true; this.todPush().finally(() => { this.todBusy = false; }); }
     }
     // APPR : près de la piste, assez bas, pas encore armé → Max demande (une seule fois)
     if (!this.done.has('appr') && !f.appr && F && F.dest && f.lat != null && f.alt < APPR_ALT) {

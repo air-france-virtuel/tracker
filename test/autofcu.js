@@ -50,10 +50,25 @@ const make = (o) => { const sim = fakeFenix(o); const a = new AutoFcu(sim, { wai
   const plan = { cruiseAlt: 35000, route_points: [{ ident: 'TOC', alt: 35000 }, { ident: 'TOD', alt: 35000 }, { ident: 'MERLU', alt: 7000 }] };
   assert.strictEqual(planDescentTarget(plan), 10000);
   assert.strictEqual(planDescentTarget({ cruiseAlt: 35000, route_points: [{ ident: 'TOD', alt: 35000 }, { ident: 'X', alt: 24500 }] }), 24000);
-  t = make(); t.a.onTod(plan); r = await t.a.busy;
-  assert.ok(r.ok); assert.strictEqual(t.sim.st.fcuAlt, 10000);
-  assert.deepStrictEqual(t.sim.st.writes.filter((w) => w[0] === 'S_FCU_ALTITUDE'), [['S_FCU_ALTITUDE', -1]]);
-  assert.ok(t.sim.st.writes.filter((w) => w[0] === 'E_FCU_ALTITUDE').every((w) => Math.abs(w[1]) <= 20), 'au plus 20 crans par écriture');
+  // TOD : Max demande s'il appuie sur ALT (30 s), il ne règle aucune altitude
+  t = make({ alt: 35000, fcuAlt: 24000 }); let asks = []; t.a.on('ask', (q) => asks.push(q));
+  t.a.onTod(plan);
+  assert.strictEqual(asks.length, 1); assert.strictEqual(asks[0].kind, 'tod'); assert.strictEqual(asks[0].timeout, 30000);
+  assert.ok(/TOD.*bouton ALT.*30 secondes/.test(asks[0].text)); assert.strictEqual(t.sim.st.writes.length, 0, 'rien avant la réponse');
+  t.a.onTod(plan); assert.strictEqual(asks.length, 1, 'une seule fois');
+  r = await t.a.todPush();
+  assert.ok(r.ok, JSON.stringify(r)); assert.deepStrictEqual(t.sim.st.writes, [['S_FCU_ALTITUDE', -1]], 'seulement le bouton poussé');
+  assert.strictEqual(t.sim.st.fcuAlt, 24000, 'altitude non touchée'); assert.ok(/J’ai appuyé sur ALT : descente gérée.*FL240/.test(t.said.join(' ')), t.said.join(' '));
+  // FCU encore au niveau de croisière : Max attend que le pilote règle l'altitude, puis appuie tout seul
+  t = make({ alt: 35000, fcuAlt: 35000 });
+  r = await t.a.todPush(); assert.ok(!r.ok && r.reason === 'fcu'); assert.ok(/règle l’altitude de descente/.test(t.said[0]));
+  assert.strictEqual(t.sim.st.writes.length, 0);
+  t.a.done.add('tod'); t.sim.st.fcuAlt = 20000; t.a.tick(t.sim.fenix());
+  for (let i = 0; i < 40 && !t.sim.st.writes.length; i++) await new Promise((res) => setTimeout(res, 5));
+  await new Promise((res) => setTimeout(res, 30));
+  assert.deepStrictEqual(t.sim.st.writes, [['S_FCU_ALTITUDE', -1]], 'appuyé dès que l’altitude est réglée');
+  // pilote automatique coupé au TOD : pas de question
+  t = make({ ap: false }); asks = []; t.a.on('ask', (q) => asks.push(q)); t.a.onTod(plan); assert.strictEqual(asks.length, 0);
 
   // descente gérée qui ne démarre pas : bouton tiré ensuite (descente sélectionnée)
   t = make({ react: false }); const p = t.a.go(30000, 'contrôle');
@@ -73,31 +88,15 @@ const make = (o) => { const sim = fakeFenix(o); const a = new AutoFcu(sim, { wai
   t = make(); t.a.onStep({ ident: 'CASLU', alt: 37000 }); await t.a.busy; assert.strictEqual(t.sim.st.fcuAlt, 37000);
   t.a.onStep({ ident: 'CASLU', alt: 37000 }); assert.strictEqual(t.a.busy, null, 'pas deux fois le même palier');
 
-  // sous le FL100 : descente vers le FAF seulement en mode géré, puis question pour APPR près de la piste
+  // près de la piste, assez bas : question pour APPR (une fois) ; Max ne descend plus tout seul vers le FAF
   const dest = { lat: 32.69, lon: -16.77, icao: 'LPMA' };
   t = make({ alt: 10000, fcuAlt: 10000, mcdu: true, lat: 33.5, lon: -16.0 });
-  t.a.done.add('tod'); t.a.todTarget = 10000;
-  t.a.setFinal({ alt: 2950, fix: 'MA05F', label: 'RNAV 05', dest });
-  assert.strictEqual(t.a.final.alt, 3000, 'arrondi au-dessus');
-  assert.strictEqual(t.a.tick(t.sim.fenix()), null); await t.a.busy;
-  assert.strictEqual(t.sim.st.fcuAlt, 3000);
-  assert.deepStrictEqual(t.sim.st.writes.slice(-1)[0], ['S_FCU_ALTITUDE', -1], 'bouton poussé, jamais tiré');
-  assert.ok(/mode géré.*RNAV 05.*MCDU/.test(t.said.join(' ')), t.said.join(' '));
-  assert.strictEqual(t.a.tick(t.sim.fenix()), null, 'loin de la piste : pas encore de question');
+  t.a.done.add('tod'); t.a.setFinal({ alt: 2950, fix: 'MA05F', label: 'RNAV 05', dest });
+  assert.strictEqual(t.a.tick(t.sim.fenix()), null); assert.strictEqual(t.sim.st.writes.length, 0, 'pas de descente vers le FAF');
   t.sim.st.alt = 4000; t.sim.st.lat = 32.85; t.sim.st.lon = -16.6;
   assert.strictEqual(t.a.tick(t.sim.fenix()), 'appr');
   assert.strictEqual(t.a.tick(t.sim.fenix()), null, 'une seule fois');
   assert.ok(await t.a.armAppr()); assert.ok(/APPR armé/.test(t.said.slice(-1)[0]));
-  // pas de STAR/approche au MCDU : le mode géré ne s'engage pas → FCU remis à l'altitude actuelle
-  t = make({ alt: 10000, fcuAlt: 10000, mcdu: false });
-  t.a.done.add('tod'); t.a.todTarget = 10000; t.a.setFinal({ alt: 3000, dest });
-  t.a.tick(t.sim.fenix()); await t.a.busy;
-  assert.strictEqual(t.sim.st.fcuAlt, 10000, 'FCU remis');
-  assert.ok(!t.sim.st.writes.some((w) => w[0] === 'S_FCU_ALTITUDE' && w[1] > 0), 'jamais tiré');
-  assert.ok(/ne s’engage pas.*rends la main/.test(t.said.join(' ')));
-  // sans altitude d'approche finale : Max reste au FL100 et le dit
-  t = make({ alt: 10000, fcuAlt: 10000 }); t.a.done.add('tod'); t.a.todTarget = 10000;
-  t.a.tick(t.sim.fenix()); assert.ok(/reste au FL100/.test(t.said[0]));
   // APPR qui ne s'arme pas
   t = make({ apprOk: false }); assert.ok(!(await t.a.armAppr())); assert.ok(/appuie toi-même/.test(t.said[0]));
   // montées données par BeyondATC
@@ -108,15 +107,9 @@ const make = (o) => { const sim = fakeFenix(o); const a = new AutoFcu(sim, { wai
   assert.ok(/Altitude initiale 6 000 pieds réglée au FCU/.test(t.said[0].replace(/\u202f/g, ' ')), t.said[0]);
   t = make({ alt: 6000, fcuAlt: 6000, vs: 0 }); t.a.onAtc({ kind: 'climb', alt: 9000 }); await t.a.busy;
   assert.strictEqual(t.sim.st.fcuAlt, 9000); assert.deepStrictEqual(t.sim.st.writes.slice(-1)[0], ['S_FCU_ALTITUDE', -1], 'montée gérée (bouton poussé) pour la SID');
-  // descente du contrôle : Max demande d'abord, descend seulement si le pilote dit oui
-  t = make({ alt: 30000, fcuAlt: 30000 }); const asks = []; t.a.on('ask', (q) => asks.push(q));
-  t.a.onAtc({ kind: 'descend', alt: 20000 }); assert.strictEqual(t.a.busy, null, 'rien sans l’accord du pilote');
-  assert.strictEqual(asks.length, 1); assert.strictEqual(asks[0].text, 'Le contrôle demande de descendre au FL200. Je descends ?');
-  t.a.onAtc({ kind: 'descend', alt: 20000 }); assert.strictEqual(asks.length, 1, 'collationnement : pas deux fois');
-  await t.a.atcDescent(20000); assert.strictEqual(t.sim.st.fcuAlt, 20000); assert.deepStrictEqual(t.sim.st.writes.slice(-1)[0], ['S_FCU_ALTITUDE', -1]);
-  // sous le FL100 : descente gérée seulement
-  t = make({ alt: 10000, fcuAlt: 10000, mcdu: true }); await t.a.atcDescent(5000);
-  assert.strictEqual(t.sim.st.fcuAlt, 5000); assert.ok(!t.sim.st.writes.some((w) => w[0] === 'S_FCU_ALTITUDE' && w[1] > 0), 'jamais tiré sous le FL100');
+  // descente du contrôle : Max ne fait rien (c'est le pilote qui règle l'altitude)
+  t = make({ alt: 30000, fcuAlt: 30000 }); asks = []; t.a.on('ask', (q) => asks.push(q));
+  t.a.onAtc({ kind: 'descend', alt: 20000 }); assert.strictEqual(asks.length, 0); assert.strictEqual(t.sim.st.writes.length, 0);
     // VITESSE donnée par BeyondATC
   assert.deepStrictEqual(parseAtcSpeed('[Instruction] LFV 2211, descend FL235, increase speed 280 kts.'), { kind: 'speed', kt: 280, text: 'LFV 2211, descend FL235, increase speed 280 kts.' });
   assert.strictEqual(parseAtcSpeed('[Instruction] LFV 2211, reduce speed to 220 knots.').kt, 220);

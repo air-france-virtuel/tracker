@@ -28,7 +28,9 @@ const XVARS = [
   ['PUSHBACK STATE:0', 'enum'],
   // déclinaison magnétique (cap vrai − cap magnétique) : vent magnétique pour le MCDU
   ['PLANE HEADING DEGREES TRUE', 'degrees'],
-  ['PLANE HEADING DEGREES MAGNETIC', 'degrees']
+  ['PLANE HEADING DEGREES MAGNETIC', 'degrees'],
+  // heure UTC du simulateur (secondes depuis 0 h) : temps restant avant le TOD lu dans le F-PLN du Fenix
+  ['ZULU TIME', 'seconds']
 ];
 
 // FCU du Fenix A320 (variables « L: » de l'avion, lues une fois par seconde ; sur un autre avion elles valent 0)
@@ -138,7 +140,7 @@ class SimLink extends EventEmitter {
           try {
             const d = r.data; const v = XVARS.map(() => d.readFloat64());
             if (v.every((x) => typeof x === 'number' && Number.isFinite(x))) {
-              this.extra = { flapsIdx: Math.round(v[0]), landLt: v[1] > 0.5, beacon: v[2] > 0.5, strobe: v[3] > 0.5, baroMb: v[4], spoilers: v[5], ap: v[6] > 0.5, pushback: v[10] < 2.5, magVar: ((v[11] - v[12] + 540) % 360) - 180 };
+              this.extra = { flapsIdx: Math.round(v[0]), landLt: v[1] > 0.5, beacon: v[2] > 0.5, strobe: v[3] > 0.5, baroMb: v[4], spoilers: v[5], ap: v[6] > 0.5, pushback: v[10] < 2.5, magVar: ((v[11] - v[12] + 540) % 360) - 180, zuluSec: v[13] };
               // Écart entre l'altitude affichée par l'avion et l'altitude géométrique : au-dessus de 18 000 ft on montre
               // le niveau de vol (altitude pression, 1013), en dessous l'altitude indiquée (calage du pilote).
               const shown = v[9] >= 18000 ? v[9] : v[8];

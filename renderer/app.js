@@ -581,7 +581,7 @@ function renderTod(tod, phase) {
   if (phase != null && phase >= 5) { el.textContent = 'TOD passé : descente en cours.'; return; }
   if (!tod) { el.textContent = 'Le calcul commence après le décollage.'; return; }
   if (tod.passed) { el.textContent = 'TOD passé : commence la descente.'; return; }
-  el.textContent = 'TOD dans ' + fmt(tod.distNm) + ' NM' + (tod.minutes != null ? ' (environ ' + fmt(tod.minutes) + ' min)' : '') + '.';
+  el.textContent = 'TOD dans ' + fmt(tod.distNm) + ' NM' + (tod.minutes != null ? ' (environ ' + fmt(tod.minutes) + ' min)' : '') + (tod.fms ? ', calculé par le Fenix.' : '.');
 }
 
 // ---------------- préparation ----------------
@@ -2247,7 +2247,7 @@ function volTodBlock() {
   if (!tod || tod.distNm == null) return ['TOD', '—', 'Le calcul commence après le décollage.', true];
   const m = tod.minutes != null ? Math.max(0, Math.round(tod.minutes)) : null;
   const v = m == null ? fmt(tod.distNm) + ' NM' : m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : m + ' min';
-  return ['AVANT LE TOD', v, fmt(tod.distNm) + ' NM avant le début de la descente', false];
+  return ['AVANT LE TOD', v, fmt(tod.distNm) + ' NM avant le début de la descente' + (tod.fms ? ' · TOD du Fenix' : ' · TOD SimBrief'), false];
 }
 function pushVol(force) {
   if (!S.volDetached) return;

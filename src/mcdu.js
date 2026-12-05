@@ -122,6 +122,52 @@ class FenixMcdu {
       return { ok: false, done, failed, reason: (e && e.message) || String(e) };
     } finally { this.close(); }
   }
+
+  // TOD calculé par le Fenix : pseudo-point « (T/D) » de la page F-PLN (MCDU de droite, côté copilote).
+  // Renvoie { ok, found, hhmm: minutes depuis 0 h UTC } ; found:false si le F-PLN n'a plus de (T/D) (TOD passé)
+  async readTod() {
+    try {
+      await this.open();
+      if (this.screen.scratchpad) return { ok: false, reason: 'MCDU en cours d’utilisation' };
+      await this.press('FPLN');
+      await this.until((s) => /FROM|F-PLN|TMPY/.test(s.title + s.lines.join(' ')), 2500);
+      const seen = new Set();
+      let keys = SCROLL.slice();
+      for (let i = 0; i < 30; i++) {
+        const td = findTod(this.screen);
+        if (td != null) { await this.press('FPLN'); return { ok: true, found: true, hhmm: td }; }
+        const sig = this.screen.lines.join('|');
+        if (seen.has(sig) && i > 1) break; // fait le tour du plan de vol
+        seen.add(sig);
+        let moved = false;
+        while (keys.length && !moved) {
+          await this.press(keys[0]);
+          moved = await this.until((s) => s.lines.join('|') !== sig, 1200);
+          if (!moved) keys.shift(); // nom de touche inconnu : on essaie le suivant
+        }
+        if (!moved) return { ok: false, reason: 'je n’arrive pas à faire défiler le F-PLN' };
+      }
+      await this.press('FPLN');
+      return { ok: true, found: false };
+    } catch (e) {
+      return { ok: false, reason: (e && e.message) || String(e) };
+    } finally { this.close(); }
+  }
+}
+const SCROLL = ['ARROW_UP', 'UP', 'SLEW_UP'];
+// heure (minutes depuis 0 h UTC) écrite à côté de « (T/D) » sur l'écran F-PLN
+function findTod(scr) {
+  for (const l of scr.lines) {
+    const m = /\(T\/D\)\D{0,14}?(\d{2}):?(\d{2})\b/.exec(l || '');
+    if (m && +m[1] < 24 && +m[2] < 60) return +m[1] * 60 + +m[2];
+  }
+  return null;
+}
+// minutes avant le TOD, d'après l'heure UTC du simulateur (secondes depuis 0 h)
+function todMinutes(hhmm, zuluSec) {
+  let d = hhmm - zuluSec / 60;
+  if (d < -720) d += 1440; else if (d > 720) d -= 1440;
+  return d;
 }
 
-module.exports = { FenixMcdu, parseScreen, rowOf, apprValues };
+module.exports = { FenixMcdu, parseScreen, rowOf, apprValues, findTod, todMinutes };

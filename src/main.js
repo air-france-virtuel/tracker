@@ -80,6 +80,30 @@ function mcduValues() {
   const x = sim.extra || {};
   return M.apprValues(A.wxOf(metar), Number.isFinite(x.magVar) ? x.magVar : 0);
 }
+// TOD du Fenix : Max le lit dans le F-PLN du MCDU de droite (côté copilote), en montée et en croisière.
+// Plus souvent quand le TOD approche ; sans Fenix ou sans réponse, le tracker garde le TOD de SimBrief.
+let fmsTodAt = 0, fmsTodBusy = false, fmsTodSeen = false;
+function fmsTodPoll() {
+  if (!flight || flight.mode === 'demo' || fmsTodBusy || store.settings.autoApproach !== true || !sim.fenix()) return;
+  const e = flight.engine, ph = e.phase, t = sim.lastData;
+  if (e.todPassed || !(ph === PHASES.indexOf('Montée') || ph === PHASES.indexOf('Croisière')) || !t || t.onGround || (t.alt || 0) < 15000) return;
+  const z = sim.extra && sim.extra.zuluSec; if (!Number.isFinite(z)) return;
+  const m = e.todInfo && e.todInfo.minutes;
+  const every = m == null || m > 25 ? 180000 : m > 8 ? 60000 : 30000;
+  if (Date.now() - fmsTodAt < every) return;
+  fmsTodAt = Date.now(); fmsTodBusy = true;
+  const fl = flight;
+  new (require('./mcdu').FenixMcdu)({ side: 2 }).readTod().then((r) => {
+    if (fl !== flight || !r || !r.ok) return;
+    const at = Date.now() / 1000;
+    if (r.found) {
+      const min = require('./mcdu').todMinutes(r.hhmm, sim.extra.zuluSec);
+      if (min > -3 && min < 600) { fl.engine.fmsTod = { minutes: min, at }; fmsTodSeen = true; }
+    } else if (fmsTodSeen && fl.engine.fmsTod && !fl.engine.fmsTod.gone && fl.engine.fmsTod.minutes - (at - fl.engine.fmsTod.at) / 60 < 5) {
+      fl.engine.fmsTod = { gone: true, at }; // le (T/D) a disparu du F-PLN juste après l'heure prévue : TOD passé
+    }
+  }).catch(() => {}).finally(() => { fmsTodBusy = false; });
+}
 // Avant la descente (10 min avant le TOD) : Max entre tout seul la météo d'arrivée dans PERF APPR ;
 // s'il n'y arrive pas, il réessaie 1 minute après (jusqu'au début de l'approche)
 let mcduRetry = null;
@@ -324,6 +348,7 @@ function handleTelemetry(t) {
   }
   if (flight.mode !== 'demo' && sim.fenix()) {
     const d = flight.plan && flight.plan.destination;
+    try { fmsTodPoll(); } catch (err) { /* rien */ }
     try { approche.tick({ phase: flight.engine.phase, dest: d && d.lat != null ? { lat: +d.lat, lon: +d.lon } : null }); } catch (err) { console.error('copilote d’approche :', err); }
     // Max aux commandes : descente vers l'approche finale (mode géré) et question pour armer APPR
     try { if (!auto.final) applyFinal(); if (auto.tick(sim.fenix()) === 'appr') { const F = auto.final || {}; send('auto:askAppr', { label: F.label || '', icao: (d && d.icao) || '' }); } } catch (err) { console.error('Max au FCU :', err); }
@@ -461,7 +486,7 @@ function finishFlight() {
 function stopFlight(keep) {
   flightPaused = false;
   if (!keep) { copilote.reset(); copiloteLineup = false; copiloteTakeoff = false; alignedSince = 0; holdSince = 0; }
-  auto.reset(); approche.reset(); mcduOffered = false; mcduStopRetry();
+  auto.reset(); approche.reset(); mcduOffered = false; mcduStopRetry(); fmsTodAt = 0; fmsTodSeen = false;
   if (flight && flight.timer) clearInterval(flight.timer);
   if (keep) saveFlightState(true); else clearFlightState();
   if (live) live.update(null);

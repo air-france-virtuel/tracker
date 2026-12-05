@@ -24,7 +24,7 @@ class FlightEngine {
       fuelStart: null, fuelEnd: null, distanceNm: 0, maxAlt: 0, landingRate: null, landingG: null,
       bounces: 0, maxTaxiSpeed: 0, overspeed250: 0
     };
-    this.todInfo = null; this.todMin = null; this.todPassed = false;
+    this.todInfo = null; this.todMin = null; this.todPassed = false; this.fmsTod = null;
   }
 
   // Vrai si la condition reste vraie pendant `sec` secondes.
@@ -144,7 +144,15 @@ class FlightEngine {
     if (plan && dst && dst.lat != null && air && (cur === P.CLIMB || cur === P.CRUISE)) {
       const toDest = distanceNm(t.lat, t.lon, dst.lat, dst.lon);
       let dist, passed;
-      if (plan.tod && plan.tod.lat != null) {
+      const fms = this.fmsTod && now - this.fmsTod.at < 480 ? this.fmsTod : null; // TOD lu dans le F-PLN du Fenix (moins de 8 min)
+      if (fms) {
+        // TOD du Fenix : c'est celui de l'avion (STAR, piste, vents, masse du MCDU), il passe avant celui de SimBrief
+        if (fms.gone) { dist = 0; passed = true; } else {
+          const m = fms.minutes - (now - fms.at) / 60;
+          dist = t.gs > 50 ? Math.max(0, m) * t.gs / 60 : Math.max(0, m) * 7;
+          passed = m <= 0;
+        }
+      } else if (plan.tod && plan.tod.lat != null) {
         dist = distanceNm(t.lat, t.lon, plan.tod.lat, plan.tod.lon);
         const todToDest = distanceNm(plan.tod.lat, plan.tod.lon, dst.lat, dst.lon);
         // dépassé : on s'éloigne du point TOD après s'en être approché (route qui ne passe pas pile dessus),
@@ -160,7 +168,7 @@ class FlightEngine {
       if (passed) this.todPassed = true; // une fois passé, le TOD reste passé (plus de « TOD dans 2 min »)
       const before = !this.todPassed;
       const mins = t.gs > 50 ? (dist / t.gs) * 60 : null;
-      this.todInfo = before ? { distNm: dist, minutes: mins } : { distNm: 0, minutes: 0, passed: true };
+      this.todInfo = before ? { distNm: dist, minutes: mins, fms: !!fms } : { distNm: 0, minutes: 0, passed: true, fms: !!fms };
       if (before && mins != null && mins <= 10 && !this.flags.tod10) {
         this.flags.tod10 = true;
         ev.push({ type: 'tod10', distNm: dist, minutes: mins });

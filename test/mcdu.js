@@ -1,7 +1,7 @@
 'use strict';
 // MCDU du Fenix : météo d'arrivée dans la page PERF APPR (faux service du Fenix)
 const assert = require('assert');
-const { FenixMcdu, parseScreen, rowOf, apprValues } = require('../src/mcdu');
+const { FenixMcdu, parseScreen, rowOf, apprValues, findTod, todMinutes } = require('../src/mcdu');
 const A = require('../src/approches');
 
 // valeurs : vent magnétique (déclinaison ouest de 5° → +5), température négative
@@ -51,6 +51,36 @@ function fakeFenix(opts) {
   f = fakeFenix({ reject: 'LSK2L' });
   r = await new FenixMcdu({ WebSocket: f.WS, http: f.http, keyMs: 0, waitMs: 300 }).enterAppr({ qnh: '1018', temp: '-2', wind: '050/12' });
   assert.deepStrictEqual([r.done, r.failed], [['QNH', 'vent'], ['température']]);
+  // TOD du Fenix : (T/D) dans le F-PLN du MCDU de droite, trouvé en faisant défiler (touche inconnue → suivante)
+  assert.strictEqual(findTod({ lines: ['', '(T/D)     1452   .78/FL370'] }), 14 * 60 + 52);
+  assert.strictEqual(findTod({ lines: ['LMG       1440   .78/FL370'] }), null);
+  assert.strictEqual(todMinutes(14 * 60 + 52, (14 * 60 + 30) * 60), 22);
+  assert.strictEqual(todMinutes(5, (23 * 60 + 55) * 60), 10); // passage de minuit
+  const plan = ['EDDF', 'LMG', 'BALAN', '(T/D)', 'MEN', 'LFMN'];
+  function fakePlan(opts) {
+    const st = { top: 0, keys: [], hasTod: !(opts && opts.noTod) };
+    const wps = st.hasTod ? plan : plan.filter((w) => w !== '(T/D)');
+    let ws;
+    const xml = () => '<root><title> FROM</title>' + [0, 1, 2].map((i) => { const w = wps[(st.top + i) % wps.length]; return '<line>' + w.padEnd(10) + '14' + String(30 + (st.top + i) % wps.length * 7).padStart(2, '0') + '</line><line></line>'; }).join('') + '<line></line>'.repeat(6) + '<scratchpad></scratchpad></root>';
+    const push = () => ws && ws.onmessage({ data: JSON.stringify({ type: 'next', payload: { data: { dataRefs: { name: 'aircraft.mcdu2.display', value: xml() } } } }) });
+    class WS { constructor() { ws = this; setImmediate(() => this.onopen()); } send(t) { const m = JSON.parse(t); if (m.type === 'connection_init') setImmediate(() => this.onmessage({ data: JSON.stringify({ type: 'connection_ack' }) })); if (m.type === 'subscribe') setImmediate(push); } close() {} }
+    const http = async (u, init) => {
+      const v = JSON.parse(init.body).variables; if (v.value !== 1) return { ok: true };
+      assert.ok(v.keyName.startsWith('system.switches.S_CDU2_KEY_'));
+      const k = v.keyName.replace('system.switches.S_CDU2_KEY_', ''); st.keys.push(k);
+      if (k === 'FPLN') st.top = 0; else if (k === 'UP') { st.top++; setImmediate(push); } // ARROW_UP : sans effet
+      setImmediate(push);
+      return { ok: true };
+    };
+    return { st, WS, http };
+  }
+  let fp = fakePlan();
+  r = await new FenixMcdu({ side: 2, WebSocket: fp.WS, http: fp.http, keyMs: 0, waitMs: 300 }).readTod();
+  assert.deepStrictEqual(r, { ok: true, found: true, hhmm: 14 * 60 + 51 }, JSON.stringify(r)); // (T/D) au 4e rang : 14h(30+3*7)
+  assert.ok(fp.st.keys.includes('ARROW_UP') && fp.st.keys[fp.st.keys.length - 1] === 'FPLN');
+  fp = fakePlan({ noTod: true });
+  r = await new FenixMcdu({ side: 2, WebSocket: fp.WS, http: fp.http, keyMs: 0, waitMs: 300 }).readTod();
+  assert.deepStrictEqual(r, { ok: true, found: false });
   // service du Fenix absent
   class Dead { constructor() { setImmediate(() => this.onerror()); } close() {} }
   r = await new FenixMcdu({ WebSocket: Dead, http: f.http, keyMs: 0, waitMs: 300 }).enterAppr({ qnh: '1018' });

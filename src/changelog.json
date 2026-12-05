@@ -210,7 +210,8 @@
       "Max sort le train comme en vrai : en volets 2, vers 2 000 ft sol (environ 6 NM de la piste), et plus dès que les volets 2 sont sortis",
       "Carte de roulage : les plans des aéroports de départ et d’arrivée sont chargés dès le début du vol (nouvel essai toutes les 3 minutes), avec 4 serveurs OpenStreetMap au lieu de 2. Moins de « Plan de l’aéroport indisponible » quand OpenStreetMap est saturé",
       "Simulateur fermé : Max se tait. Sa voix est coupée, ses questions en attente sont annulées, il arrête de réessayer au MCDU, et le message « vol en pause » reste seulement écrit dans le tracker",
-      "Vol quitté dans MSFS (retour au menu, avion déplacé d’un coup) : le tracker ignore les données de l’avion du menu, et Max ne règle plus les volets ni le reste"
+      "Vol quitté dans MSFS (retour au menu, avion déplacé d’un coup) : le tracker ignore les données de l’avion du menu, et Max ne règle plus les volets ni le reste",
+      "APU au départ : Max le démarre aussi quand GSX annonce la fin du plein, de l’embarquement et des bagages (le « point avant le départ »), même si GSX est encore en train de finir ou si le tracker est passé en phase roulage à la porte"
     ]
   },
   {

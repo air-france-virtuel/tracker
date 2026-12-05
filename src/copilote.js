@@ -45,9 +45,12 @@ class Copilote extends EventEmitter {
       const fuelOk = fuelDone || f.engOn;
       // plein fait, passagers à bord et bagages chargés (GSX), moteurs coupés : APU master puis APU start (si l'APU n'est pas déjà en route)
       // bagages : pourcentage de GSX à 100 % (0 = pas d'information de GSX : on se fie à la fin de l'embarquement)
-      const fuelReady = f.gsxRefuel === 6 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97);
+      // GSX : 6 = terminé, 7 = en train de finir ; ou le « point avant le départ » de GSX déjà fait (ctx.gsxReady)
+      const fuelReady = f.gsxRefuel === 6 || f.gsxRefuel === 7 || (f.gsxRefuel !== 5 && ctx.planFuel && f.fuelKg >= ctx.planFuel * 0.97);
       const bagsReady = !(f.gsxCargo > 0 && f.gsxCargo < 100);
-      if (f.gsxBoarding === 6 && bagsReady && fuelReady && !f.engOn && ph === P.BOARDING) {
+      const boarded = f.gsxBoarding === 6 || f.gsxBoarding === 7;
+      const atGate = ph === P.BOARDING || (ph === P.TAXI && f.gs < 1 && !f.pushback && !ctx.gsxPush); // à la porte, pas encore repoussé
+      if ((ctx.gsxReady || (boarded && bagsReady && fuelReady)) && !f.engOn && atGate) {
         add('apu-master-dep', !f.apuMaster && !f.apuAvail, (g) => g.apuMaster, set('S_OH_ELEC_APU_MASTER', 1), 'Refueling, boarding and baggage complete, APU master on.');
         add('apu-start-dep', this.did.has('apu-master-dep') && f.apuMaster && !f.apuAvail, () => true, () => this.sim.press('S_OH_ELEC_APU_START'), 'APU start.');
       }

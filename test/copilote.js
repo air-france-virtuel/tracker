@@ -112,6 +112,18 @@ fv.st.fuelKg = 7450; for (let i = 0; i < 5; i++) { t5 += 1000; c5.tick({ phase: 
   assert.ok(sm.st.acts.includes('S_OH_ELEC_APU_MASTER=1') && sm.st.acts.includes('press S_OH_ELEC_APU_START'));
   const n = s2.length; go({}, 20); assert.strictEqual(s2.filter((x) => /APU/.test(x)).length, 2, 'une seule fois'); void n;
 }
+// états GSX inattendus (7 = en train de finir) ou phase déjà « roulage » à la porte : le point GSX suffit
+{
+  const sm = fake(); Object.assign(sm.st, { apuMaster: false, apuAvail: false, gsxBoarding: 0, gsxRefuel: 0, gsxCargo: 0, gs: 0 });
+  const c2 = new Copilote(sm, { gap: 1000, check: 3000 }); c2.setEnabled(true); const s2 = []; c2.on('say', (m) => s2.push(m.text));
+  let t2 = 0; const go = (x, n) => { for (let i = 0; i < n; i++) { t2 += 1000; c2.tick(Object.assign({ phase: 1 }, ctx, x), t2); } };
+  go({}, 5); assert.ok(!s2.some((x) => /APU/.test(x)));
+  go({ gsxReady: true }, 10); assert.ok(s2.includes('Refueling, boarding and baggage complete, APU master on.'), s2.join(' | '));
+  const s7 = fake(); Object.assign(s7.st, { apuMaster: false, apuAvail: false, gsxBoarding: 7, gsxRefuel: 7, gsxCargo: 100 });
+  const c7 = new Copilote(s7, { gap: 1000, check: 3000 }); c7.setEnabled(true); const o7 = []; c7.on('say', (m) => o7.push(m.text));
+  for (let i = 0, t = 0; i < 10; i++) { t += 1000; c7.tick(Object.assign({ phase: 0 }, ctx), t); }
+  assert.ok(o7.some((x) => /APU master on/.test(x)), o7.join(' | '));
+}
 // GSX parti (repoussage terminé), moteurs tournants, avion encore arrêté : feux de roulage tout de suite
 {
   const sm = fake(); Object.assign(sm.st, { engOn: true, engBoth: true, parkBrake: true, gs: 0, nose: 0, turnoff: false });

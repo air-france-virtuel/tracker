@@ -195,7 +195,7 @@ function copiloteTick() {
   try { gateWatch(flight && flight.mode !== 'demo' ? flight.engine.phase : null); } catch (e) { /* rien */ }
   const ph = flight && flight.mode !== 'demo' ? flight.engine.phase : (copilote.phase >= 7 ? 8 : null); // après la fin du vol : gestes de la porte
   const p = flight && flight.plan;
-  try { copilote.tick({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup, takeoffClr: copiloteTakeoff, atGate: copiloteGate, planFuel: p && p.fuelPlanKg, gsxPush: gsxWatch.pushing(sim.gsx()), gsxPushDone: gsxWatch.pushDone(sim.gsx()) }); } catch (err) { console.error('copilote :', err); }
+  try { copilote.tick({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup, takeoffClr: copiloteTakeoff, atGate: copiloteGate, planFuel: p && p.fuelPlanKg, gsxPush: gsxWatch.pushing(sim.gsx()), gsxPushDone: gsxWatch.pushDone(sim.gsx()), gsxReady: gsxWatch.said.has('point') }); } catch (err) { console.error('copilote :', err); }
 }
 
 // ---------- sauvegarde locale (dossier de l'utilisateur) ----------

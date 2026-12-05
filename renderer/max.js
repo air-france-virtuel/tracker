@@ -132,11 +132,26 @@ $('guy').addEventListener('pointerup', () => { if (drag) { drag = null; afv.maxA
 let tm = null; let tmBig = false;
 function taxiShow(t) {
   if (!t) { if (tm) { tm = null; $('tmap').hidden = true; afv.maxAction({ type: 'taxiSize', on: false }); } return; }
-  if (!tm || tm.key !== t.key) { tm = { key: t.key, vb: t.vb.slice() }; $('tmap').hidden = false; afv.maxAction({ type: 'taxiSize', on: true, big: tmBig }); }
+  if (!tm || tm.key !== t.key) {
+    tm = { key: t.key, vb: t.vb.slice(), base: t.vb.slice(), fresh: true }; $('tmap').hidden = false; afv.maxAction({ type: 'taxiSize', on: true, big: tmBig });
+    setTimeout(() => { if (tm) { tm.vb = fitBox(tm.base, $('tmSvg')); $('tmSvg').setAttribute('viewBox', tm.vb.join(' ')); } }, 500); // une fois la fenêtre agrandie
+  }
   $('tmT').textContent = t.title || 'Carte de roulage'; $('tmS').textContent = t.sub || '';
+  // le chemin en gros, dans l'ordre : W → B → Q → piste
+  $('tmLegs').innerHTML = (t.legs || []).map((l) => '<b>' + esc(l) + '</b>').join('<i>→</i>');
+  $('tmSay').textContent = t.say || '';
   const svg = $('tmSvg');
   svg.innerHTML = t.svg; // dessin fait par le tracker (données OpenStreetMap, textes échappés)
+  if (tm.fresh !== false) { tm.vb = fitBox(tm.vb, svg); tm.fresh = false; } // la carte remplit le cadre, centrée sur le chemin
   svg.setAttribute('viewBox', tm.vb.join(' '));
+}
+// cadre de la carte : même centre que le chemin, proportions de la zone d'affichage (pas de bandes vides)
+function fitBox(vb, svg) {
+  const w = svg.clientWidth, h = svg.clientHeight; if (!w || !h) return vb;
+  const r = h / w, cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2;
+  let W = vb[2], H = vb[3];
+  if (H / W < r) H = W * r; else W = H / r;
+  return [cx - W / 2, cy - H / 2, W, H];
 }
 (function () {
   const svg = $('tmSvg');
@@ -154,7 +169,10 @@ function taxiShow(t) {
 })();
 $('tmX').addEventListener('click', () => afv.maxAction({ type: 'taxiClose' }));
 $('tmTr').addEventListener('click', () => afv.maxAction({ type: 'taxiBig' }));
-$('tmBig').addEventListener('click', () => { tmBig = !tmBig; $('tmBig').setAttribute('aria-pressed', String(tmBig)); afv.maxAction({ type: 'taxiSize', on: true, big: tmBig }); });
+$('tmBig').addEventListener('click', () => {
+  tmBig = !tmBig; $('tmBig').setAttribute('aria-pressed', String(tmBig)); afv.maxAction({ type: 'taxiSize', on: true, big: tmBig });
+  setTimeout(() => { if (tm) { tm.vb = fitBox(tm.base, $('tmSvg')); $('tmSvg').setAttribute('viewBox', tm.vb.join(' ')); } }, 400);
+});
 $('prY').addEventListener('click', () => afv.maxAction({ type: 'prompt', answer: 'yes' }));
 $('prN').addEventListener('click', () => afv.maxAction({ type: 'prompt', answer: 'no' }));
 $('mute').addEventListener('click', () => afv.maxAction({ type: 'mute' }));

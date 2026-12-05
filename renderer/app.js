@@ -3027,7 +3027,8 @@ function renderTaxi() {
   svg.innerHTML = taxiMarkup(d, S.taxi.vb, svg.clientWidth || 1000);
 }
 // Dessin de la carte (même dessin dans le tracker et dans la fenêtre de Max par-dessus le simulateur)
-function taxiMarkup(d, vb, widthPx) {
+function taxiMarkup(d, vb, widthPx, opts) {
+  const routeOnly = !!(opts && opts.routeOnly); // carte du copilote : seulement les noms du chemin et des pistes (lisible en petit)
   const P = taxiProj(d), r = d.route;
   const [vx, vy, vw, vh] = vb;
   const px = vw / (widthPx || 1000); // mètres par pixel écran
@@ -3045,6 +3046,7 @@ function taxiMarkup(d, vb, widthPx) {
   const onRoute = new Set(r ? r.legs.join(', ').split(/, | à /) : []);
   for (const w of d.ways.slice().sort((a, b) => (onRoute.has(b.ref) - onRoute.has(a.ref)))) {
     if (!w.ref || seen.has(w.ref) || w.g.length < 2) continue;
+    if (routeOnly && w.k !== 'rwy' && !onRoute.has(w.ref)) continue;
     const m = w.g[Math.floor(w.g.length / 2)], [x, y] = P(m[0], m[1]).map(Number);
     if (x < vx || x > vx + vw || y < vy || y > vy + vh) continue;
     seen.add(w.ref);
@@ -3085,7 +3087,8 @@ async function showTaxiMap(o) {
 function taxiForMax() {
   const d = S.taxi.data, m = S.taxiMax;
   if (!m || !d || !d.ok) return null;
-  return { key: m.key, title: $('taxiTitle').textContent, sub: $('taxiSub').textContent, vb: m.vb, svg: taxiMarkup(d, [m.vb[0] - m.vb[2], m.vb[1] - m.vb[3], m.vb[2] * 3, m.vb[3] * 3], TAXI_MAX_W * 3) };
+  return { key: m.key, title: $('taxiTitle').textContent, sub: $('taxiSub').textContent, vb: m.vb, legs: (d.route && d.route.legs) || [], say: d.say || '',
+    svg: taxiMarkup(d, [m.vb[0] - m.vb[2], m.vb[1] - m.vb[3], m.vb[2] * 3, m.vb[3] * 3], TAXI_MAX_W * 3, { routeOnly: true }) };
 }
 // pendant le roulage : l'avion avance sur la carte de Max ; elle se ferme au décollage ou une fois au parking
 setInterval(() => {

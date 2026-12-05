@@ -850,8 +850,14 @@ app.whenReady().then(() => {
     // le pilote déplace le copilote en le faisant glisser
     if (a.type === 'moveBy' && maxWin && !maxWin.isDestroyed()) {
       const b = maxWin.getBounds(); const dx = Math.round(+a.dx || 0), dy = Math.round(+a.dy || 0);
-      if (Math.abs(dx) < 4000 && Math.abs(dy) < 4000) maxWin.setPosition(b.x + dx, b.y + dy);
-      if (a.end) maxWin.savePos();
+      if (Math.abs(dx) < 4000 && Math.abs(dy) < 4000) {
+        maxWin.setPosition(b.x + dx, b.y + dy);
+        // carte de roulage ouverte : la taille d'avant suit le déplacement (le copilote reste là où on l'a mis après le roulage)
+        if (maxWin.taxiPrev) maxWin.taxiPrev = Object.assign({}, maxWin.taxiPrev, { x: maxWin.taxiPrev.x + dx, y: maxWin.taxiPrev.y + dy });
+      }
+      if (a.end) {
+        if (maxWin.taxiPrev) { store.settings.maxPos = { v: 2, x: maxWin.taxiPrev.x, y: maxWin.taxiPrev.y }; saveStore(); } else maxWin.savePos();
+      }
       return;
     }
     // carte de roulage à côté du copilote : la fenêtre grandit le temps du roulage (vers le haut et la gauche), puis reprend sa taille

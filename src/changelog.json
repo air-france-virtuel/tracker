@@ -134,7 +134,8 @@
       "Fenix : Max entre tout seul la météo d’arrivée (QNH, température, vent) dans le MCDU, page PERF APPR, 10 minutes avant le TOD, sans te le demander. S’il n’y arrive pas, il réessaie 1 minute après, jusqu’au début de l’approche",
       "Fenix : le TOD vient maintenant du Fenix lui-même. Max le lit dans le F-PLN du MCDU de droite (côté copilote) en montée et en croisière, de plus en plus souvent quand il approche. Le tracker, la fenêtre détachée et la demande d’appuyer sur ALT suivent ce TOD, et plus celui de SimBrief (qui pouvait avoir 20 à 30 NM d’écart). Sans Fenix, le TOD de SimBrief reste utilisé",
       "Briefing de Max : Max calcule le BARO d’approche à entrer dans le MCDU (PERF APPR) : altitude de la piste d’arrivée lue dans le simulateur (sinon celle de l’aéroport, SimBrief) + la hauteur de décision du type d’approche (ILS +200 ft, RNAV +250 ft, VOR/LOC +400 ft, NDB +450 ft). À vérifier sur la carte d’approche",
-      "En arrivant à la porte (l’avion roule doucement à moins de 60 m d’une place de parking), Max éteint les phares d’atterrissage, le feu de nez et les turnoff pour ne pas éblouir le personnel au sol"
+      "En arrivant à la porte (l’avion roule doucement à moins de 60 m d’une place de parking), Max éteint les phares d’atterrissage, le feu de nez et les turnoff pour ne pas éblouir le personnel au sol",
+      "Carte de roulage par-dessus le simulateur : elle se déplace en glissant sa barre de titre (le copilote suit), et la position est gardée après le roulage"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

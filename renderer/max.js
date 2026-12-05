@@ -127,6 +127,19 @@ $('guy').addEventListener('pointermove', (e) => {
   if (dx || dy) { drag = { x: e.screenX, y: e.screenY }; afv.maxAction({ type: 'moveBy', dx, dy }); }
 });
 $('guy').addEventListener('pointerup', () => { if (drag) { drag = null; afv.maxAction({ type: 'moveBy', dx: 0, dy: 0, end: true }); } });
+// la carte de roulage se déplace aussi : glisser sa barre de titre (avec le copilote, qui reste à côté)
+{
+  const bar = document.querySelector('#tmap .tt');
+  bar.style.cursor = 'grab'; bar.title = 'Glisse pour déplacer la carte';
+  bar.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; drag = { x: e.screenX, y: e.screenY }; bar.setPointerCapture(e.pointerId); bar.style.cursor = 'grabbing'; });
+  bar.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.screenX - drag.x, dy = e.screenY - drag.y;
+    if (dx || dy) { drag = { x: e.screenX, y: e.screenY }; afv.maxAction({ type: 'moveBy', dx, dy }); }
+  });
+  const end = () => { if (drag) { drag = null; bar.style.cursor = 'grab'; afv.maxAction({ type: 'moveBy', dx: 0, dy: 0, end: true }); } };
+  bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+}
 
 // ---------- carte de roulage (chemin tracé par le tracker, l'avion avance en direct) ----------
 let tm = null; let tmBig = false;

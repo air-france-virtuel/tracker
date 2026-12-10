@@ -120,6 +120,17 @@ class TaxiGuide {
     if (left <= 25 || (left < 60 && (t.gs || 0) < 2)) { this.done = true; out.push('Tu es arrivé ' + this.dest() + '. Avance doucement jusqu’au marquage.'); }
     return out;
   }
+  // prochaine consigne pour l'affichage (bandeau de la carte) : { text, dist, side, rwy, then, left }
+  nextInfo() {
+    if (!this.path.length) return null;
+    if (this.done) return { text: 'Tu es arrivé ' + this.dest() + '.', dist: 0, side: '', arrived: true, left: 0 };
+    const m = this.man.find((x) => x.at > this.s - 10);
+    const left = Math.max(0, Math.round(this.total - this.s));
+    const r10 = (d) => Math.max(0, Math.round(d / 10) * 10);
+    if (!m) return { text: (this.park ? (this.park.gate ? 'Porte ' : 'Place ') + this.park.ref : 'Parking') + this.side(), dist: r10(left), side: '', gate: true, left };
+    const then = this.man.find((x) => x.at > m.at && x.at - m.at < 150);
+    return { text: cap(m.text), dist: r10(m.at - this.s), side: m.turn.side || '', rwy: m.rwy, straight: !!m.turn.straight, then: then ? then.text : '', left };
+  }
   dest() { return this.park ? (this.park.gate ? 'à la porte ' : 'au parking ') + this.park.ref : 'au parking'; }
   // côté de la place par rapport au dernier tronçon du chemin
   side() {

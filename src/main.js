@@ -66,8 +66,10 @@ function taxiGuideTick(t) {
   let lines = [];
   try { lines = taxiGuide.update({ lat: t.lat, lon: t.lon, gs: t.gs }); } catch (e) { taxiGuide = null; return; }
   for (const text of lines) { send('auto:say', { text, level: '' }); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'roulage', text }); }
+  try { taxiGuideOut(taxiGuide && taxiGuide.nextInfo()); } catch (e) { /* rien */ }
   if (taxiGuide && taxiGuide.done) taxiGuide = null;
 }
+let taxiGuideOut = () => {}; // prochaine consigne vers la fenêtre de la carte (branché au démarrage)
 let airportsPrefetch = () => {};
 
 // ---------- sauvegarde locale (dossier de l'utilisateur) ----------
@@ -698,6 +700,7 @@ app.whenReady().then(() => {
     taxiWin.on('moved', savePos); taxiWin.on('resized', savePos);
     taxiWin.on('closed', () => { taxiWin = null; });
   }
+  taxiGuideOut = (g) => { if (taxiWin && !taxiWin.isDestroyed()) taxiWin.webContents.send('taxi:guide', g || null); };
   ipcMain.on('max:push', (_e, d) => {
     try { taxiUpdate(d && d.taxi); } catch (e) { /* rien */ }
     if (maxWin && !maxWin.isDestroyed()) maxWin.webContents.send('max:data', Object.assign({}, d, { taxi: null })); // la carte n'est plus collée à Max

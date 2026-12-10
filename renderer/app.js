@@ -801,7 +801,7 @@ afv.on('scenes:changed', (d) => {
 // GSX : Max annonce l'embarquement, le plein, le catering, le repoussage et le débarquement
 afv.on('gsx:event', (e) => {
   if (!e || !e.text) return;
-  if (e.quiet) { addAlert('GSX', e.text); return; }
+  if (e.quiet) return; // étapes secondaires (passerelle, repoussage demandé, avancement de l'embarquement) : plus affichées, seulement dans le journal de bugs
   maxSays(e.text);
 });
 // Simulateur fermé ou revenu au menu pendant le vol : vol en pause, Max demande s'il faut l'arrêter

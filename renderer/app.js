@@ -371,6 +371,25 @@ function sayProfile(p) {
   return parts.map((x) => x.startsWith('.') ? 'Mach 0,' + x.slice(1) : +x < 100 ? 'Mach 0,' + x : x + ' nœuds').join(', puis ');
 }
 // Ce que dit Max à chaque phase : uniquement ce qui vient du plan SimBrief (pistes, SID, STAR, niveaux, profils, carburant)
+// Fin du vol (les deux moteurs coupés) : Max juge l'atterrissage, puis le tracker de vol détaché et la carte se ferment
+function landingVerdict(e) {
+  if (!e || e.rate == null) return 'Vol terminé, moteurs coupés.';
+  const r = Math.abs(e.rate), st = S.store && S.store.settings || {}, h1 = st.hard1 || 600, h2 = st.hard2 || 900;
+  if (r > h2) return 'Vol terminé. Atterrissage très dur, ' + r + ' pieds par minute : l’avion part au hangar pour vérification. Pense à arrondir plus tôt la prochaine fois.';
+  if (r > h1) return 'Vol terminé. Atterrissage dur, ' + r + ' pieds par minute. Pas de félicitations cette fois : arrondis un peu plus tôt et plus doucement.';
+  if (r > 400) return 'Vol terminé. Atterrissage un peu ferme, ' + r + ' pieds par minute. Correct, mais tu peux faire plus doux.';
+  if (r > 150) return 'Vol terminé. Bon atterrissage, ' + r + ' pieds par minute. Bien joué !';
+  return 'Vol terminé. Bravo, superbe atterrissage, ' + r + ' pieds par minute, tout en douceur !';
+}
+function flightOver() {
+  maxStop();
+  maxSays(landingVerdict(S.lastLanding));
+  S.lastLanding = null;
+  setTimeout(() => {
+    if (S.volDetached) afv.briefAction({ kind: 'vol', type: 'close' }); // le tracker de vol détaché s'éteint
+    if (S.taxiMax) { S.taxiMax = null; pushMax(); } // et la carte de roulage
+  }, 15000);
+}
 function adviceFor(p) {
   const pl = S.plan;
   const dep = pl ? pl.origin.icao : 'le départ';
@@ -396,7 +415,7 @@ function adviceFor(p) {
       (pl.descentProfile ? ' Profil de descente : ' + sayProfile(pl.descentProfile) + '.' : '') + (pl.transLevel ? ' Niveau de transition à ' + arr + ' : ' + ft(pl.transLevel) + ', passe au QNH.' : '');
     case 6: return 'Approche ' + rwy('destination') + ' à ' + arr + '.' + (pl.alternate && pl.alternate.icao ? ' Dégagement prévu : ' + pl.alternate.icao + '.' : '');
     case 7: return 'Atterrissage ' + rwy('destination') + ' à ' + arr + '.';
-    case 8: return 'Au parking à ' + arr + ' : ton rapport de vol est enregistré.';
+    case 8: return landingVerdict(S.lastLanding);
     default: return 'Prêt quand tu l’es.';
   }
 }
@@ -887,7 +906,8 @@ afv.on('flight:event', (e) => {
     renderPhases(e.phase);
     pushVol(true);
     $('maxPhase').textContent = 'Phase : ' + e.name;
-    { const t = adviceFor(e.phase); if (t) maxSays(t); } // roulage : Max ne dit rien
+    if (e.phase === 8) flightOver(); // moteurs coupés : fin du vol, félicitations (ou pas) pour l'atterrissage
+    else { const t = adviceFor(e.phase); if (t) maxSays(t); } // roulage : Max ne dit rien
     pushMax();
     if (e.phase === 4 && S.plan && !S.plan.demo) refreshPistes(true, false).then((P) => { if (P && P.arr) setTimeout(() => askArrRunway(P.arr), 9000); });
     if (e.phase === 7) setTimeout(() => playPhaseAnnouncements(7), 12000); else playPhaseAnnouncements(e.phase);
@@ -917,7 +937,7 @@ afv.on('flight:event', (e) => {
     const lvl = e.level === 'normal' ? '' : (e.level === 'dur' ? 'red' : 'red');
     const txt = e.level === 'normal' ? 'Bel atterrissage : ' + e.rate + ' ft/min.' : 'Atterrissage dur : ' + e.rate + ' ft/min.';
     addAlert('Atterrissage', txt, lvl || 'ok');
-    maxSays(txt);
+    S.lastLanding = e; // Max en parle à la fin du vol, moteurs coupés
   } else if (e.type === 'hangar') {
     addAlert('Hangar', e.reg + ' part en maintenance pour ' + e.days + ' jours.', 'red');
   }

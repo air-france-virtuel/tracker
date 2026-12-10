@@ -1,5 +1,5 @@
 'use strict';
-// Fin du vol à la porte : frein de parking ou moteurs coupés, sinon avion immobile 3 minutes après l'atterrissage
+// Fin du vol à la porte : les deux moteurs coupés, sinon avion immobile 15 minutes après l'atterrissage
 const assert = require('assert');
 const { FlightEngine } = require('../src/flight');
 function land(o) {
@@ -11,8 +11,8 @@ function land(o) {
   for (let i = 0; i < (o.stop || 0); i++) feed(Object.assign({ gs: 0 }, o.at || {}));
   return { e, phases };
 }
-assert.ok(land({ stop: 10, at: { parkBrake: true } }).phases.includes(8), 'frein de parking');
+assert.ok(!land({ stop: 10, at: { parkBrake: true } }).phases.includes(8), 'frein de parking seul, moteurs tournants : pas encore fini');
 assert.ok(land({ stop: 10, at: { engOn: false } }).phases.includes(8), 'moteurs coupés');
-assert.ok(!land({ stop: 120 }).phases.includes(8), 'arrêt de 2 minutes au roulage : pas encore fini');
-assert.ok(land({ stop: 190 }).phases.includes(8), 'immobile 3 minutes : arrivé');
+assert.ok(!land({ stop: 600 }).phases.includes(8), 'arrêt de 10 minutes moteurs tournants : pas encore fini');
+assert.ok(land({ stop: 910 }).phases.includes(8), 'immobile 15 minutes : arrivé');
 console.log('FIN DU VOL AU PARKING : TOUS LES TESTS PASSENT');

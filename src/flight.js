@@ -112,8 +112,8 @@ class FlightEngine {
         this.setPhase(ev, P.CLIMB, now);
       }
     } else if (ph === P.LANDING) {
-      // au parking : frein de parking serré ou moteurs coupés ; à défaut, avion immobile 3 minutes après l'atterrissage
-      if (this.hold('park', t.onGround && t.gs < 1 && (t.parkBrake || !t.engOn), now, 5) || this.hold('stopped', t.onGround && t.gs < 1, now, 180)) {
+      // vol terminé quand les deux moteurs sont coupés à l'arrêt ; à défaut, avion immobile 15 minutes après l'atterrissage
+      if (this.hold('park', t.onGround && t.gs < 1 && !t.engOn, now, 5) || this.hold('stopped', t.onGround && t.gs < 1, now, 900)) {
         s.blockOn = now;
         this.setPhase(ev, P.PARKING, now);
       }

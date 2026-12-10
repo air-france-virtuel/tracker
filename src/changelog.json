@@ -143,7 +143,8 @@
       "Nettoyage du tracker : le code des anciennes commandes de Max sur l’avion (FCU, MCDU, copilote, transpondeur), de l’écoute au micro et de l’ancienne carte collée à Max est retiré. Le tracker est plus léger, rien ne change pour toi",
       "Les petites cases GSX secondaires (passerelle branchée ou retirée, repoussage demandé, avancement de l’embarquement, catering en cours) ne s’affichent plus dans le tracker",
       "La case « Pose une question à Max » est retirée du tracker",
-      "Max ne dit plus « Roulage vers la piste…, départ … » au début du roulage"
+      "Max ne dit plus « Roulage vers la piste…, départ … » au début du roulage",
+      "Max ne dit plus « Repoussage terminé, tracteur parti »"
     ],
     "fixed": [
       "Altitude : le tracker affiche maintenant la même altitude que l’écran de vol de l’avion (niveau de vol standard au-dessus de 18 000 ft, altitude au calage du pilote en dessous). Avant, il montrait l’altitude géométrique, qui pouvait différer de plus de 1 000 ft (ex. FL298 au lieu de FL310)",

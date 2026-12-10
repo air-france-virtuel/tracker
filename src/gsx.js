@@ -61,7 +61,7 @@ class GsxWatch {
     // fin du repoussage : état « terminé » de GSX, ou tracteur qui a fini de pousser (GSX garde parfois le départ « en cours »)
     if (g.pushStatus >= 3) this.sawPush = true;
     if (done('departure') || (this.sawPush && !(g.pushStatus >= 3))) this.pushEnded = true;
-    if (this.pushEnded) once('push-done', { type: 'gsx', key: 'push-done', text: 'Repoussage terminé, tracteur parti.' });
+    if (this.pushEnded) once('push-done', { type: 'gsx', key: 'push-done', quiet: true /* plus dit par Max */, text: 'Repoussage terminé, tracteur parti.' });
     // passerelle / escaliers
     const docked = g.jetway === S.ACTIVE || g.stairs === S.ACTIVE, wasDocked = p.jetway === S.ACTIVE || p.stairs === S.ACTIVE;
     if (docked && !wasDocked && this.prev) ev.push({ type: 'gsx', key: 'docked', quiet: true, text: g.jetway === S.ACTIVE ? 'Passerelle branchée.' : 'Escaliers en place.' });

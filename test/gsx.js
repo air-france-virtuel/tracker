@@ -26,7 +26,7 @@ step({ deboarding: 5, jetway: 5 }, 120); step({ deboarding: 6, paxDeboarded: 165
 assert.deepStrictEqual(said, [
   '(discret) Passerelle branchée.', 'Plein en cours : 7,6 t prévues.', 'Plein terminé : 7,6 t à bord.', '(discret) Catering en cours.', 'Catering terminé.',
   'Embarquement commencé : 165 passagers prévus.', '(discret) Embarquement : 45 passagers sur 165.', 'Chargement des bagages commencé.', '(discret) Embarquement : 90 passagers sur 165.', '(discret) Embarquement : 130 passagers sur 165.',
-  'Embarquement terminé, 165 passagers à bord en 18 minutes.', 'Bagages chargés.', 'Point avant le départ : carburant 7,6 t à bord, 165 passagers à bord, bagages chargés. Tout est prêt, tu peux demander le repoussage.', '(discret) Repoussage demandé.', 'Repoussage en cours.', '(discret) Passerelle retirée.', 'Repoussage terminé, tracteur parti.',
+  'Embarquement terminé, 165 passagers à bord en 18 minutes.', 'Bagages chargés.', 'Point avant le départ : carburant 7,6 t à bord, 165 passagers à bord, bagages chargés. Tout est prêt, tu peux demander le repoussage.', '(discret) Repoussage demandé.', 'Repoussage en cours.', '(discret) Passerelle retirée.', '(discret) Repoussage terminé, tracteur parti.',
   'Passerelle branchée.'.replace(/^/, '(discret) '), 'Débarquement commencé.', 'Débarquement terminé, 165 passagers descendus en 9 minutes.'], said.join('\n'));
 assert.strictEqual(stats.pax, 165); assert.strictEqual(stats.boardingMin, 18); assert.strictEqual(stats.refuelMin, 6);
 // vol suivant : plein puis embarquement annoncés de nouveau

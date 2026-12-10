@@ -191,7 +191,8 @@
       "Max ne peut plus se cacher hors de l’écran : sa fenêtre reste toujours dans l’écran, et le bouton « Retrouver Max » (Tracker de vol, à côté de « Max par-dessus le simu ») le remet en bas à droite",
       "Phase du vol : un changement de niveau en croisière (descendre de 1 000 ou 2 000 ft) n’est plus pris pour la descente vers l’arrivée. La descente commence près de l’arrivée ou après plus de 4 000 ft perdus, et le tracker repasse en croisière si tu te stabilises loin de l’arrivée",
       "Max par-dessus le simulateur : un même message n’apparaît plus deux fois dans les bulles (il était écrit deux fois mais dit une seule fois)",
-      "Voix de Max : les masses comme « 9,7 t » sont dites « 9,7 tonnes » (et plus la lettre T)"
+      "Voix de Max : les masses comme « 9,7 t » sont dites « 9,7 tonnes » (et plus la lettre T)",
+      "GSX : Max annonce seulement le début et la fin de l’embarquement des passagers ; l’avancement (25 %, 50 %, 75 %) reste dans les alertes, sans voix ni bulle"
     ]
   },
   {

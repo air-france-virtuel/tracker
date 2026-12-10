@@ -31,7 +31,7 @@ class GsxWatch {
     if (started('boarding')) { this.t.boarding = now; this.lastPct = 0; /* nouveau vol */ once('board-start', { type: 'gsx', key: 'boarding-start', text: 'Embarquement commencé' + (pax(g.paxTarget) ? ' : ' + pax(g.paxTarget) + ' passagers prévus.' : '.') }); }
     if (g.boarding === S.ACTIVE && pax(g.paxTarget) && pax(g.paxBoarded)) {
       const pct = Math.floor((g.paxBoarded / g.paxTarget) * 4) * 25;
-      if (pct >= 25 && pct < 100 && pct > this.lastPct) { this.lastPct = pct; ev.push({ type: 'gsx', key: 'boarding-progress', quiet: pct !== 50, text: 'Embarquement : ' + pax(g.paxBoarded) + ' passagers sur ' + pax(g.paxTarget) + '.' }); }
+      if (pct >= 25 && pct < 100 && pct > this.lastPct) { this.lastPct = pct; ev.push({ type: 'gsx', key: 'boarding-progress', quiet: true, /* au milieu : seulement dans les alertes, Max ne le dit pas (début et fin seulement) */ text: 'Embarquement : ' + pax(g.paxBoarded) + ' passagers sur ' + pax(g.paxTarget) + '.' }); }
     }
     if (done('boarding')) {
       this.stats.pax = pax(g.paxBoarded) || pax(g.paxTarget); this.stats.boardingMin = min('boarding');

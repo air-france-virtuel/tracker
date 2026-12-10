@@ -397,6 +397,15 @@
           </div>
           <label class="check"><input type="checkbox" id="sScenes"> Scènes des aéroports de ma journée activées toutes seules dans le Community (comme MSFS Addons Linker), puis retirées quand la journée est finie ou annulée</label>
           <div class="row wrap" style="margin:-2px 0 8px 26px"><button class="btn small ghost" id="btnScenesLib" type="button">Choisir ma bibliothèque de scènes</button><button class="btn small ghost" id="btnScenesCheck" type="button">Vérifier les conflits</button><span class="muted small" id="scenesMsg"></span></div>
+          <details class="small" style="margin:-4px 0 10px 26px"><summary class="muted">Pas d’Addons Linker ? Comment ça marche</summary>
+            <div class="muted" style="margin-top:4px;line-height:1.45">
+              Le tracker n’a pas besoin d’Addons Linker : il fait la même chose (un lien dans le dossier Community vers la scène). Il faut juste savoir où sont tes scènes :<br>
+              • <b>Tu as Addons Linker</b> : rien à faire, le tracker retrouve ta bibliothèque tout seul.<br>
+              • <b>Tes scènes sont rangées dans un dossier à part</b> (ex. D:\Scènes MSFS) : clique sur « Choisir ma bibliothèque de scènes » et indique ce dossier.<br>
+              • <b>Tes scènes sont directement dans Community</b> : elles sont déjà toutes chargées par MSFS, le tracker n’a rien à faire et ne les touche jamais.<br>
+              Une scène est trouvée si le code OACI de l’aéroport (ex. LFPG) est dans le nom de son dossier ou dans son titre. Le tracker ne retire que les liens qu’il a créés lui-même, jamais tes vrais dossiers.
+            </div>
+          </details>
           <label class="check"><input type="checkbox" id="sBatc"> Synchroniser Max avec BeyondATC : quand le contrôle te donne ton roulage, Max ouvre la carte avec ce chemin</label>
           <label class="check"><input type="checkbox" id="sDiscord"> Afficher mon vol sur Discord (« Joue à Les Ailes Tricolores »)</label>
           <label class="check"><input type="checkbox" id="sTray"> Quand je ferme la fenêtre, garder le tracker près de l’horloge de Windows</label>

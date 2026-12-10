@@ -114,7 +114,8 @@
       "Briefing de Max : Max calcule le BARO d’approche à entrer dans le MCDU (PERF APPR) : altitude de la piste d’arrivée lue dans le simulateur (sinon celle de l’aéroport, SimBrief) + la hauteur de décision du type d’approche (ILS +200 ft, RNAV +250 ft, VOR/LOC +400 ft, NDB +450 ft). À vérifier sur la carte d’approche",
       "Carte de roulage par-dessus le simulateur : les points de passage sont marqués et numérotés sur le chemin (1 · W, 2 · B…), et un bouton « Suivre » garde la carte centrée sur ton avion (il s’arrête si tu déplaces la carte à la main)",
       "Carte de roulage dans sa propre fenêtre, séparée du petit Max : tu la déplaces par sa barre de titre, tu l’agrandis par ses bords, avec une transparence réglable ; sa place et sa taille sont gardées pour les vols suivants",
-      "Journal de bugs : le tracker note les erreurs, ce que Max dit et fait, et l’état de l’avion, du Fenix et de GSX pendant le vol. Onglet « Donner mon avis » › « Exporter le journal de bugs » pour l’envoyer (sans mot de passe ni adresse privée)"
+      "Journal de bugs : le tracker note les erreurs, ce que Max dit et fait, et l’état de l’avion, du Fenix et de GSX pendant le vol. Onglet « Donner mon avis » › « Exporter le journal de bugs » pour l’envoyer (sans mot de passe ni adresse privée)",
+      "Réglages › Scènes des aéroports : explication pour les pilotes sans Addons Linker (scènes rangées dans un dossier à part ou directement dans Community)"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

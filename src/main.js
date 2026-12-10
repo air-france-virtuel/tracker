@@ -363,7 +363,7 @@ function handleTelemetry(t) {
   if (flightPaused) setPaused(false);
   const gx = sim.gsx();
   if (gx && !(flight && flight.mode === 'demo')) for (const e of gsxWatch.update(gx, Date.now(), { planFuel: flight && flight.plan && flight.plan.fuelPlanKg })) { send('gsx:event', e); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'gsx', text: e.text }); }
-  copiloteTick();
+  // Max ne touche plus à l'avion (demande du chef pilote) : plus de gestes du copilote, ni de FCU, ni de MCDU
   if (!(flight && flight.mode === 'demo')) taxiGuideTick(t);
   if (!flight) {
     const now = Date.now();
@@ -374,21 +374,9 @@ function handleTelemetry(t) {
   for (const e of evs) {
     flight.log.push({ time: new Date().toISOString(), ...e });
     if (e.type === 'landing') onLanding(e);
-    if (flight.mode !== 'demo') {
-      if (e.type === 'step') auto.onStep({ ident: e.ident, alt: e.alt });
-      if (e.type === 'todNow') auto.onTod(flight.plan);
-      if (e.type === 'tod10' || e.type === 'todNow') mcduOffer(); // météo d'arrivée dans le MCDU : Max l'entre tout seul
-    }
     send('flight:event', e);
     if (e.type === 'phase' && e.phase === PHASES.length - 1) finishFlight();
     if (e.type === 'phase' && e.phase === 2) discordTakeoff(); // décollage : message sur le Discord de la compagnie
-  }
-  if (flight.mode !== 'demo' && sim.fenix()) {
-    const d = flight.plan && flight.plan.destination;
-    try { fmsTodPoll(); } catch (err) { /* rien */ }
-    try { approche.tick({ phase: flight.engine.phase, weightKg: sim.extra && sim.extra.weightKg, dest: d && d.lat != null ? { lat: +d.lat, lon: +d.lon } : null }); } catch (err) { console.error('copilote d’approche :', err); }
-    // Max aux commandes : descente vers l'approche finale (mode géré) et question pour armer APPR
-    try { if (!auto.final) applyFinal(); if (auto.tick(sim.fenix()) === 'appr') { const F = auto.final || {}; send('auto:askAppr', { label: F.label || '', icao: (d && d.icao) || '' }); } } catch (err) { console.error('Max au FCU :', err); }
   }
   saveFlightState(evs.some((e) => e.type === 'phase'));
   if (live && !flight.demo && flight.mode !== 'demo') {
@@ -1289,30 +1277,16 @@ app.whenReady().then(() => {
   batc.on('taxi', (t) => send('batc:taxi', t));
   batc.on('push', (p) => send('batc:push', p));
   batc.on('clearance', (c) => send('batc:clearance', c)); // SID donnée par le contrôle
-  // Transpondeur : dès que BeyondATC donne un code, Max l'affiche (XPNDR_SET), vérifie sur le Fenix et l'annonce
-  let squawkDone = '', squawkAt = 0, squawkBusy = false;
-  batc.on('squawk', (code) => {
-    if ((code === squawkDone && Date.now() - squawkAt < 30 * 60000) || squawkBusy || !sim.handle) return; // collationnement du même code : déjà fait
-    squawkBusy = true;
-    const say = (text, level) => { send('auto:say', { text, level: level || '' }); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'copilote', text }); };
-    const check = (left) => setTimeout(() => {
-      const shown = sim.fenixSquawk();
-      if (shown == null || shown === code) { squawkDone = code; squawkAt = Date.now(); squawkBusy = false; say('Squawk ' + code + ' set.'); return; }
-      if (left > 0) { sim.setSquawk(code); check(left - 1); return; }
-      squawkBusy = false; say('Je n’ai pas réussi à mettre le transpondeur sur ' + code + ', fais-le toi-même.', 'red');
-    }, 2500);
-    if (sim.setSquawk(code)) check(1); else squawkBusy = false;
-  });
+  // (Max ne règle plus le transpondeur : il ne touche plus à l'avion)
   batc.on('line', (l) => {
     if (flight && /^\[Instruction\]/.test(l)) auto.batcSeen = true; // le pilote vole avec BeyondATC : c'est lui qui règle les altitudes
     // alignement (« line up ») puis décollage autorisé (« cleared for takeoff ») donnés par BeyondATC
     if (/^\[Instruction\]\s*[^,]+,.*\b(line up|cleared for take-?off)\b/i.test(l)) copiloteLineup = true;
     if (/^\[Instruction\]\s*[^,]+,.*\bcleared for take-?off\b/i.test(l)) copiloteTakeoff = true;
-    // montée donnée par le contrôle : Max la règle au FCU ; descente : il demande d'abord au pilote
-    if (flight && flight.mode !== 'demo') { const c = parseAtcAltitude(l); if (c) auto.onAtc(c); const v = parseAtcSpeed(l); if (v) auto.onAtcSpeed(v); }
   });
   // Max aux commandes du FCU : réglage, messages, essai de la liaison avec le Fenix (lecture seule)
-  const autoApply = () => { auto.setEnabled(store.settings.autoFcu === true); approche.setEnabled(store.settings.autoApproach === true); copilote.setEnabled(store.settings.autoApproach === true); approche.opts.autobrake = ['LO', 'MED'].includes(store.settings.autobrake) ? store.settings.autobrake : 'AUTO'; };
+  // Max ne touche plus à l'avion : copilote, approche et FCU toujours coupés, quels que soient les anciens réglages
+  const autoApply = () => { auto.setEnabled(false); approche.setEnabled(false); copilote.setEnabled(false); };
   // autobrake conseillé : calculé ici d'après la piste choisie et le METAR d'arrivée envoyés par le tracker
   ipcMain.handle('approche:advice', (_e, x) => { const a = require('./approche').autobrakeAdvice(x || {}); approche.setAdvice(a); return a; });
   copilote.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'copilote', text: m.text }); });
@@ -1327,11 +1301,11 @@ app.whenReady().then(() => {
     applyFinal();
     return { adv, text: A.phrase(adv, x.say || x.icao), body: A.phrase(adv, '', { body: true }), sim: !!procs };
   });
-  ipcMain.handle('auto:appr', () => auto.armAppr());
+  ipcMain.handle('auto:appr', () => false); // Max ne touche plus au FCU
   auto.on('ask', (q) => send('auto:askDescent', q));
-  ipcMain.handle('auto:descent', (_e, alt) => { auto.atcDescent(+alt); return true; });
-  ipcMain.handle('auto:todPush', () => { auto.todPush(); return true; });
-  ipcMain.handle('auto:climb', (_e, alt) => { auto.cruiseClimb(+alt); return true; });
+  ipcMain.handle('auto:descent', () => false);
+  ipcMain.handle('auto:todPush', () => false);
+  ipcMain.handle('auto:climb', () => false);
   // Départ : SID qui part de la piste conseillée, QNH réel
   ipcMain.handle('depart:conseil', async (_e, x) => {
     x = x || {};
@@ -1341,7 +1315,7 @@ app.whenReady().then(() => {
     return { adv, body: A.phraseDep(adv), sim: !!procs };
   });
   ipcMain.handle('copilote:metarArr', (_e, m) => { metarArrLive = String(m || '').slice(0, 400); return true; });
-  ipcMain.handle('mcdu:appr', () => mcduEnter());
+  ipcMain.handle('mcdu:appr', () => false); // Max ne touche plus au MCDU
   ipcMain.handle('copilote:qnh', (_e, q) => { copiloteQnh = Number.isFinite(+q) && +q > 900 && +q < 1100 ? Math.round(+q) : null; return true; });
   approche.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'approche', text: m.text }); });
   auto.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'auto', text: m.text }); });

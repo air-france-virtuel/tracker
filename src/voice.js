@@ -54,6 +54,8 @@ function speakable(text) {
   return EN_CALLS.reduce((s, [re, by]) => s.replace(re, by), String(text || ''))
     .replace(/<[^>]+>/g, ' ')
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    // masses : « 9,7 t » → « 9,7 tonnes » (et pas la lettre T)
+    .replace(/(\d) ?t\b(?![-'’])/g, '$1 tonnes')
     // heures : « 15h », « 12h28 UTC », « 11:45Z », durées « 4 h 15 » → « 15 heures », « 12 heures 28 UTC »…
     .replace(/\b(\d{1,2}):(\d{2})\s?Z\b/g, (_m, h, m) => heures(h, m) + ' UTC')
     .replace(/\b(\d{1,2})\s?[hH]\s?(\d{2})\b/g, (_m, h, m) => heures(h, m))

@@ -19,9 +19,14 @@ function parseLine(line) {
   if (/\b(taxi|runway|via)\b/i.test(callsign)) return null; // collationnement
   let rest = m[2];
   const out = { callsign, kind: 'dep', rwy: '', holding: '', stand: '', gate: false, via: [], crossings: [], holdShort: [] };
-  const st = /^(stand|gate|parking)\s+([A-Z0-9]+)\s*(?:,\s*)?(?:via\s+)?(.*)$/i.exec(rest);
+  // arrivée : « Stand 30 », « gate K45 », « gate K 45 », « parking stand F23 », « parking position 12 »,
+  // « terminal 2, gate F23 », ou sans numéro : « your gate », « the gate », « the ramp », « the apron », « parking »
+  const st = /^(?:(?:the\s+)?terminal\s+\w+\s*,?\s*)?(?:parking\s+)?(stand|gate|position|parking)\s+([A-Z]{0,2}\s?\d{1,3}[A-Z]?|[A-Z]\d*)\b\s*(?:,\s*)?(?:via\s+)?(.*)$/i.exec(rest);
+  const noNum = !st && /^(?:(?:your|the)\s+)?(?:gate|stand|parking|ramp|apron)\b\s*(?:,\s*)?(?:via\s+)?(.*)$/i.exec(rest);
   if (st) {
-    out.kind = 'arr'; out.stand = st[2].toUpperCase(); out.gate = /gate/i.test(st[1]); rest = st[3];
+    out.kind = 'arr'; out.stand = st[2].toUpperCase().replace(/\s+/g, ''); out.gate = /gate/i.test(st[1]); rest = st[3];
+  } else if (noNum) {
+    out.kind = 'arr'; out.gate = /gate/i.test(rest); rest = noNum[1];
   } else {
     const hp = /^holding point\s+([A-Z0-9]+)\s*,\s*/i.exec(rest);
     if (hp) { out.holding = hp[1].toUpperCase(); rest = rest.slice(hp[0].length); }
@@ -37,7 +42,7 @@ function parseLine(line) {
     else if (/^[A-Z]{1,3}\d{0,3}$/i.test(part)) out.via.push(part.toUpperCase());
     // le reste (« expect … », phrases libres) est ignoré
   }
-  if (!out.via.length && !out.stand) return null;
+  if (!out.via.length && !out.stand && out.kind !== 'arr') return null;
   return out;
 }
 

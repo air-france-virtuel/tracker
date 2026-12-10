@@ -13,6 +13,18 @@ assert.strictEqual(d1.rwy, '09R'); assert.deepStrictEqual(d1.via, ['A', 'B', 'BD
 const arr = B.parseLine('[Instruction] LFV 2211, taxi to Stand 30 via M, F, A2, cross runway 16R.');
 assert.deepStrictEqual([arr.kind, arr.stand, arr.via.join(' '), arr.crossings.join(' ')], ['arr', '30', 'M F A2', '16R']);
 const g = B.parseLine('[Instruction] AFR123, taxi to gate K45 via N, NB1, hold short of runway 27R.');
+// variantes de BeyondATC à l'arrivée
+{
+  const P = (l) => B.parseLine('[Instruction] AFR123, ' + l);
+  let x = P('taxi to parking stand F23 via A, B.'); assert.deepStrictEqual([x.kind, x.stand, x.via.join(' ')], ['arr', 'F23', 'A B']);
+  x = P('taxi to gate K 45 via N.'); assert.deepStrictEqual([x.kind, x.stand, x.gate], ['arr', 'K45', true]);
+  x = P('taxi to terminal 2, gate F23, via B, W.'); assert.deepStrictEqual([x.kind, x.stand, x.via.join(' ')], ['arr', 'F23', 'B W']);
+  x = P('taxi to gate K45.'); assert.deepStrictEqual([x.kind, x.stand, x.via.length], ['arr', 'K45', 0]);
+  x = P('taxi to your gate via A, B.'); assert.deepStrictEqual([x.kind, x.stand, x.gate, x.via.join(' ')], ['arr', '', true, 'A B']);
+  x = P('taxi to the ramp.'); assert.deepStrictEqual([x.kind, x.stand], ['arr', '']);
+  x = P('Charles de Gaulle Ground, taxi to stand 30 via M.'); assert.deepStrictEqual([x.kind, x.stand], ['arr', '30']);
+  assert.strictEqual(B.parseLine('[Instruction] Taxi to gate K45 via N, AFR123.'), null, 'collationnement du pilote ignoré');
+}
 assert.ok(g.gate && g.stand === 'K45' && g.holdShort[0] === '27R');
 assert.strictEqual(B.parseLine('[Instruction] Taxi to holding point R1, runway 26R, via G4, G, Lebanese Air 6537.'), null, 'collationnement ignoré');
 assert.strictEqual(B.parseLine('[Instruction] LFV 2211, taxi for departure.'), null, 'demande du pilote ignorée');

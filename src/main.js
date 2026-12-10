@@ -1057,17 +1057,20 @@ app.whenReady().then(() => {
       const data = await roulage.airport(ap.icao, +ap.lat, +ap.lon);
       if (opts && opts.to === 'park') {
         const base = { ok: true, icao: ap.icao, rwy: '', thr: null, toPark: true, ways: data.ways.map((w) => ({ k: w.k, ref: w.ref, g: w.g })), center: { lat: +ap.lat, lon: +ap.lon } };
-        if (opts.atc && opts.atc.kind === 'arr') {
-          const park = opts.atc.stand ? roulageMod.findPark(data, opts.atc.stand, null) : null;
+        if (opts.atc && opts.atc.kind === 'arr' && (opts.atc.via || []).length) {
+          const park = opts.atc.stand ? roulageMod.findPark(data, opts.atc.stand, null) : roulageMod.findPark(data, opts.park, { lat: +ap.lat, lon: +ap.lon }); // « your gate via … » : place prévue
           if (park) park.gate = park.gate || !!opts.atc.gate;
           base.park = park || null;
-          if (!pos || !isFinite(pos.lat)) return Object.assign(base, { route: null, say: 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’au ' + (opts.atc.gate ? 'gate ' : 'stand ') + opts.atc.stand + '.' });
+          if (!pos || !isFinite(pos.lat)) return Object.assign(base, { route: null, say: 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’' + (opts.atc.stand ? 'au ' + (opts.atc.gate ? 'gate ' : 'stand ') + opts.atc.stand : 'à ta place') + '.' });
           const r = roulageMod.routeVia(data, pos, { via: opts.atc.via, crossings: opts.atc.crossings, park: park || null });
-          if (r.ok && !park) r.park = { ref: opts.atc.stand, gate: !!opts.atc.gate };
+          if (r.ok && !park && opts.atc.stand) r.park = { ref: opts.atc.stand, gate: !!opts.atc.gate };
           if (r.ok) startTaxiGuide(r);
-          return Object.assign(base, { route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, '') : 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’au stand ' + opts.atc.stand + '. ' + r.error });
+          return Object.assign(base, { route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, '') : 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’' + (opts.atc.stand ? 'au stand ' + opts.atc.stand : 'à ta place') + '. ' + r.error });
         }
-        const park = roulageMod.findPark(data, opts.park, { lat: +ap.lat, lon: +ap.lon });
+        // contrôle sans chemin (« taxi to gate K45 », « taxi to your gate ») : plus court chemin jusqu'à cette place, sinon celle prévue
+        const want = (opts.atc && opts.atc.kind === 'arr' && opts.atc.stand) || opts.park;
+        const park = roulageMod.findPark(data, want, { lat: +ap.lat, lon: +ap.lon });
+        if (park && opts.atc && opts.atc.gate) park.gate = true;
         if (!park) return Object.assign(base, { route: null, say: opts.park ? 'Je ne trouve pas le parking ' + opts.park + ' sur le plan de ' + ap.icao + '.' : 'OpenStreetMap ne connaît pas les places de parking de ' + ap.icao + '. Voici le plan des taxiways.' });
         base.park = park;
         if (!pos || !isFinite(pos.lat) || roulageMod.distM(pos, { lat: +ap.lat, lon: +ap.lon }) > 6000) {

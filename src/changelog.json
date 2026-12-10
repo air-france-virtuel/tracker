@@ -200,7 +200,8 @@
       "Max par-dessus le simulateur : un même message n’apparaît plus deux fois dans les bulles (il était écrit deux fois mais dit une seule fois)",
       "Voix de Max : les masses comme « 9,7 t » sont dites « 9,7 tonnes » (et plus la lettre T)",
       "GSX : Max annonce seulement le début et la fin de l’embarquement des passagers, plus l’avancement au milieu",
-      "Carte de roulage à l’arrivée avec BeyondATC : le tracker comprend plus de façons de donner la porte (« parking stand F23 », « gate K 45 », « terminal 2, gate F23 », « your gate », « the ramp ») et trace le chemin même quand le contrôle ne donne pas de taxiways (plus court chemin jusqu’à la porte)"
+      "Carte de roulage à l’arrivée avec BeyondATC : le tracker comprend plus de façons de donner la porte (« parking stand F23 », « gate K 45 », « terminal 2, gate F23 », « your gate », « the ramp ») et trace le chemin même quand le contrôle ne donne pas de taxiways (plus court chemin jusqu’à la porte)",
+      "Installateur : le « Le savais-tu ? » pendant l’installation ne parle plus des alertes de Max à chaque palier ; il présente la carte de roulage qui guide comme un GPS"
     ]
   },
   {

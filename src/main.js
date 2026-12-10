@@ -1399,6 +1399,14 @@ app.whenReady().then(() => {
   });
 
   sim.on('status', (s) => send('sim:status', s));
+  // MSFS fermé : REX Atmos fermé aussi (réglage), une fois que MSFS n'est vraiment plus lancé
+  let simWasUp = false;
+  sim.on('status', (st) => {
+    if (st && st.connected) { simWasUp = true; return; }
+    if (!simWasUp || store.settings.closeRex === false) return;
+    simWasUp = false;
+    setTimeout(() => require('./rex').closeRexIfSimGone().then((r) => { if (r.done) jlog('simu', 'MSFS fermé : REX Atmos fermé (' + r.names.join(', ') + ')'); }).catch(() => {}), 8000); // MSFS met quelques secondes à se fermer
+  });
   sim.on('log', (m) => console.warn(m));
   // photo de l'état de l'avion toutes les 30 s pendant un vol (journal de bugs)
   setInterval(() => {

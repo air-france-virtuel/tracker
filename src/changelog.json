@@ -115,7 +115,8 @@
       "Carte de roulage par-dessus le simulateur : les points de passage sont marqués et numérotés sur le chemin (1 · W, 2 · B…), et un bouton « Suivre » garde la carte centrée sur ton avion (il s’arrête si tu déplaces la carte à la main)",
       "Carte de roulage dans sa propre fenêtre, séparée du petit Max : tu la déplaces par sa barre de titre, tu l’agrandis par ses bords, avec une transparence réglable ; sa place et sa taille sont gardées pour les vols suivants",
       "Journal de bugs : le tracker note les erreurs, ce que Max dit et fait, et l’état de l’avion, du Fenix et de GSX pendant le vol. Onglet « Donner mon avis » › « Exporter le journal de bugs » pour l’envoyer (sans mot de passe ni adresse privée)",
-      "Réglages › Scènes des aéroports : explication pour les pilotes sans Addons Linker (scènes rangées dans un dossier à part ou directement dans Community)"
+      "Réglages › Scènes des aéroports : explication pour les pilotes sans Addons Linker (scènes rangées dans un dossier à part ou directement dans Community)",
+      "Réglages › « Fermer REX Atmos quand je ferme MSFS » (activé par défaut) : quand MSFS est fermé, le tracker ferme aussi REX Atmos. Il vérifie d’abord que MSFS n’est vraiment plus lancé"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

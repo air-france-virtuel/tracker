@@ -58,6 +58,9 @@ async function runQueue() {
   playing = false;
 }
 function maxSays(text, quiet) {
+  // même message redemandé juste après (ex. phase envoyée deux fois) : une seule bulle et une seule voix
+  const last = S.maxHist && S.maxHist[S.maxHist.length - 1];
+  if (last && last.text === text && Date.now() - last.at < 120000) return;
   $('maxSay').textContent = text;
   try { afv.journalAdd('max-écran', text); } catch (e) { /* rien */ }
   S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text, at: Date.now() }]).slice(-4);

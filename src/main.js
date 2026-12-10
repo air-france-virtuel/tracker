@@ -10,7 +10,6 @@ const { fetchOfp } = require('./simbrief');
 const { DemoFlight, demoPlan } = require('./demo');
 const { autoUpdater } = require('electron-updater');
 const { MaxVoice } = require('./voice');
-const { MaxEcoute } = require('./ecoute');
 const { Proc } = require('./proc');
 const { Pistes } = require('./pistes');
 const career = require('./career');
@@ -48,17 +47,6 @@ process.on('uncaughtException', (e) => {
 });
 let win = null;
 const sim = new SimLink();
-// Max aux commandes du FCU du Fenix A320 (réglage « Max fait les paliers et la descente »)
-const { AutoFcu } = require('./autofcu'); // paliers et descente du plan SimBrief, montées données par BeyondATC
-const auto = new AutoFcu(sim);
-const { parseAtcAltitude, parseAtcSpeed } = require('./autofcu');
-// Copilote d'approche (Fenix A320) : phares, autobrake, volets, train, spoilers
-const { Approche } = require('./approche');
-const approche = new Approche(sim);
-// Copilote complet (Fenix A320) : gestes du pilote qui ne vole pas, du départ à la porte
-const { Copilote } = require('./copilote');
-const copilote = new Copilote(sim);
-let copiloteQnh = null, copiloteLineup = false, copiloteTakeoff = false;
 // GSX (n'importe quel avion) : étapes annoncées par Max, durées et passagers dans le rapport
 const { GsxWatch } = require('./gsx');
 const gsxWatch = new GsxWatch(); // QNH réel à l'arrivée (envoyé par le tracker), alignement autorisé par BeyondATC
@@ -80,134 +68,7 @@ function taxiGuideTick(t) {
   for (const text of lines) { send('auto:say', { text, level: '' }); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'roulage', text }); }
   if (taxiGuide && taxiGuide.done) taxiGuide = null;
 }
-// Météo d'arrivée dans la page PERF APPR du MCDU (Fenix), entrée par Max avant la descente
-let metarArrLive = '', mcduOffered = false, mcduBusy = false;
 let airportsPrefetch = () => {};
-function mcduValues() {
-  const A = require('./approches'), M = require('./mcdu');
-  const metar = metarArrLive || (flight && flight.plan && flight.plan.metarArr) || '';
-  const x = sim.extra || {};
-  return M.apprValues(A.wxOf(metar), Number.isFinite(x.magVar) ? x.magVar : 0);
-}
-// TOD du Fenix : Max le lit dans le F-PLN du MCDU de droite (côté copilote), en montée et en croisière.
-// Plus souvent quand le TOD approche ; sans Fenix ou sans réponse, le tracker garde le TOD de SimBrief.
-let fmsTodAt = 0, fmsTodBusy = false, fmsTodSeen = false;
-function fmsTodPoll() {
-  if (!flight || flight.mode === 'demo' || fmsTodBusy || store.settings.autoApproach !== true || !sim.fenix()) return;
-  const e = flight.engine, ph = e.phase, t = sim.lastData;
-  if (e.todPassed || !(ph === PHASES.indexOf('Montée') || ph === PHASES.indexOf('Croisière')) || !t || t.onGround || (t.alt || 0) < 15000) return;
-  const z = sim.extra && sim.extra.zuluSec; if (!Number.isFinite(z)) return;
-  const m = e.todInfo && e.todInfo.minutes;
-  const every = m == null || m > 25 ? 180000 : m > 8 ? 60000 : 30000;
-  if (Date.now() - fmsTodAt < every) return;
-  fmsTodAt = Date.now(); fmsTodBusy = true;
-  const fl = flight;
-  new (require('./mcdu').FenixMcdu)({ side: 2 }).readTod().then((r) => {
-    if (fl !== flight || !r || !r.ok) return;
-    const at = Date.now() / 1000;
-    if (r.found) {
-      const min = require('./mcdu').todMinutes(r.hhmm, sim.extra.zuluSec);
-      if (min > -3 && min < 600) { fl.engine.fmsTod = { minutes: min, at }; fmsTodSeen = true; }
-    } else if (fmsTodSeen && fl.engine.fmsTod && !fl.engine.fmsTod.gone && fl.engine.fmsTod.minutes - (at - fl.engine.fmsTod.at) / 60 < 5) {
-      fl.engine.fmsTod = { gone: true, at }; // le (T/D) a disparu du F-PLN juste après l'heure prévue : TOD passé
-    }
-  }).catch(() => {}).finally(() => { fmsTodBusy = false; });
-}
-// Avant la descente (10 min avant le TOD) : Max entre tout seul la météo d'arrivée dans PERF APPR ;
-// s'il n'y arrive pas, il réessaie 1 minute après (jusqu'au début de l'approche)
-let mcduRetry = null;
-function mcduOffer() {
-  if (mcduOffered || !flight || flight.mode === 'demo' || store.settings.autoApproach !== true || !sim.fenix()) return;
-  const v = mcduValues(); if (!v.qnh && !v.temp && !v.wind) return;
-  mcduOffered = true;
-  mcduTry(1);
-}
-function mcduStopRetry() { if (mcduRetry) { clearTimeout(mcduRetry); mcduRetry = null; } }
-async function mcduTry(n) {
-  mcduRetry = null;
-  if (!flight || flight.finished || flight.mode === 'demo' || store.settings.autoApproach !== true || flightPaused) return;
-  const ph = flight.engine.phase;
-  const last = n > 1 && (ph >= PHASES.indexOf('Approche') || (sim.lastData && sim.lastData.onGround)); // trop tard pour réessayer
-  if (n > 1 && last) { send('auto:say', { text: 'Je n’ai pas pu entrer la météo d’arrivée dans le MCDU : fais-le toi-même, page PERF APPR.', level: 'red' }); return; }
-  if (n === 1) send('auto:say', { text: 'J’entre la météo d’arrivée dans le MCDU, page PERF APPR. Ne touche pas au MCDU pendant quelques secondes.', level: '' });
-  const ok = await mcduEnter(true);
-  if (!ok && flight && !flight.finished) {
-    mcduRetry = setTimeout(() => mcduTry(n + 1), 60000);
-  }
-}
-async function mcduEnter(auto) {
-  if (mcduBusy) return false;
-  mcduBusy = true;
-  const say = (text, level) => { send('auto:say', { text, level: level || '' }); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'copilote', text }); };
-  const again = auto ? ' Je réessaie dans 1 minute.' : ' Fais-le toi-même.';
-  try {
-    const v = mcduValues();
-    if (!v.qnh && !v.temp && !v.wind) { if (!auto) say('Je n’ai pas la météo d’arrivée pour le MCDU.', 'red'); return true; }
-    const r = await new (require('./mcdu').FenixMcdu)().enterAppr(v);
-    const names = { QNH: 'QNH ' + v.qnh, 'température': 'température ' + v.temp, vent: 'vent ' + v.wind };
-    if (r.done.length) say('J’ai entré dans la page APPR : ' + r.done.map((k) => names[k] || k).join(', ') + '.' + (r.failed.length ? ' Je n’ai pas pu entrer : ' + r.failed.join(', ') + '.' + again : ' Vérifie-les.'), r.failed.length ? 'red' : '');
-    else say('Je n’ai rien entré dans le MCDU : ' + (r.reason || 'les lignes de la page APPR ne sont pas celles attendues') + '.' + again, 'red');
-    return r.ok;
-  } catch (e) { say('Je n’ai pas pu utiliser le MCDU.' + again, 'red'); return false; } finally { mcduBusy = false; }
-}
-// Approche finale prévue (FAF de l'approche conseillée à l'arrivée) donnée à Max pour la descente sous le FL100
-let lastArrAdv = null;
-function applyFinal() {
-  const fd = flight && flight.plan && flight.plan.destination;
-  if (!fd || !lastArrAdv || String(fd.icao).toUpperCase() !== lastArrAdv.icao) return;
-  const ap = lastArrAdv.adv && lastArrAdv.adv.approach;
-  auto.setFinal(ap && ap.fafFt ? { alt: ap.fafFt, fix: ap.faf, label: ap.label, dest: { lat: +fd.lat, lon: +fd.lon, icao: fd.icao } } : null);
-}
-// Alignement sans BeyondATC : l'avion est sur la piste de départ, dans l'axe, depuis 3 secondes
-let depRunways = null, depRunwaysFor = '', depRunwaysLoad = null, alignedSince = 0, holdSince = 0;
-function lineupWatch(ph) {
-  const o = flight && flight.plan && flight.plan.origin;
-  if (!o || !o.icao || ph == null || ph > 1 || copiloteTakeoff) return;
-  if (depRunwaysFor !== o.icao && depRunwaysLoad) {
-    depRunwaysFor = o.icao; depRunways = null;
-    depRunwaysLoad(o.icao, +o.lat, +o.lon).then((d) => { if (depRunwaysFor === o.icao) depRunways = (d.ways || []).filter((w) => w.k === 'rwy'); }).catch(() => { /* pas de plan : seulement « line up » de BeyondATC */ });
-  }
-  const t = sim.lastData; if (!depRunways || !t || !t.onGround) return;
-  // sans BeyondATC : au point d'attente de la piste de départ (40 à 130 m de son axe, avion arrêté, 3 s),
-  // le copilote allume les feux de décollage avant l'alignement
-  if (!auto.batcSeen && t.engOn && ph === 1) {
-    const num = parseInt(String(o.rwy || ''), 10);
-    const mine = num ? depRunways.filter((w) => String(w.ref || '').split('/').some((r) => parseInt(r, 10) === num)) : [];
-    const d = require('./roulage').distToRunway(mine.length ? mine : depRunways, { lat: t.lat, lon: t.lon });
-    if (d >= 40 && d <= 130 && t.gs < 3) { if (!holdSince) holdSince = Date.now(); if (Date.now() - holdSince > 3000) { copiloteLineup = true; copiloteTakeoff = true; return; } }
-    else holdSince = 0;
-  }
-  if (copiloteLineup) return;
-  const mv = sim.extra && Number.isFinite(sim.extra.magVar) ? sim.extra.magVar : 0, hdg = t.hdg + mv; // cap magnétique → vrai
-  if (require('./roulage').alignedOnRunway(depRunways, { lat: t.lat, lon: t.lon }, hdg)) { if (!alignedSince) alignedSince = Date.now(); if (Date.now() - alignedSince > 3000) copiloteLineup = true; }
-  else alignedSince = 0;
-}
-// Arrivée à la porte : l'avion roule doucement à moins de 60 m d'une place de parking (plan OpenStreetMap de l'arrivée)
-// → Max éteint phares, feu de nez et turnoff pour ne pas éblouir le personnel au sol
-let arrParks = null, arrParksFor = '', gateSince = 0, copiloteGate = false;
-function gateWatch(ph) {
-  if (copiloteGate) return;
-  const t = sim.lastData, d = flight && flight.plan && flight.plan.destination;
-  if (ph !== PHASES.indexOf('Atterrissage') || !t || !t.onGround || !d || !d.icao) { gateSince = 0; return; }
-  if (arrParksFor !== d.icao && depRunwaysLoad) {
-    arrParksFor = d.icao; arrParks = null;
-    depRunwaysLoad(d.icao, +d.lat, +d.lon).then((x) => { if (arrParksFor === d.icao) arrParks = x.parks || []; }).catch(() => { arrParksFor = ''; });
-  }
-  if (!arrParks || !arrParks.length || t.gs > 12) { gateSince = 0; return; }
-  const near = arrParks.some((p) => require('./roulage').distM({ lat: t.lat, lon: t.lon }, p) < 60);
-  if (near) { if (!gateSince) gateSince = Date.now(); if (Date.now() - gateSince > 2000) copiloteGate = true; } else gateSince = 0;
-}
-function copiloteTick() {
-  if (!sim.fenix()) return;
-  try { lineupWatch(flight && flight.mode !== 'demo' ? flight.engine.phase : null); } catch (e) { /* rien */ }
-  try { gateWatch(flight && flight.mode !== 'demo' ? flight.engine.phase : null); } catch (e) { /* rien */ }
-  try { copilote.tick(copiloteCtx()); } catch (err) { console.error('copilote :', err); }
-}
-function copiloteCtx() {
-  const ph = flight && flight.mode !== 'demo' ? flight.engine.phase : (copilote.phase >= 7 ? 8 : null); // après la fin du vol : gestes de la porte
-  const p = flight && flight.plan;
-  return ({ phase: ph, transAlt: p && p.transAlt, transLevel: p && p.transLevel, qnh: copiloteQnh, lineup: copiloteLineup, takeoffClr: copiloteTakeoff, atGate: copiloteGate, planFuel: p && p.fuelPlanKg, gsxPush: gsxWatch.pushing(sim.gsx()), gsxPushDone: gsxWatch.pushDone(sim.gsx()), gsxReady: gsxWatch.said.has('point'), gsxBoarded: gsxWatch.said.has('board-done'), gsxFuelDone: gsxWatch.said.has('fuel-done'), gsxBagsDone: gsxWatch.said.has('bags-done') });
-}
 
 // ---------- sauvegarde locale (dossier de l'utilisateur) ----------
 const dataDir = () => app.getPath('userData');
@@ -231,7 +92,6 @@ function saveStore() {
   fs.writeFileSync(storeFile(), JSON.stringify(store, null, 2));
 }
 const reportsDir = () => path.join(dataDir(), 'rapports');
-const soundsDir = () => path.join(dataDir(), 'sons');
 
 function listReports() {
   try {
@@ -333,7 +193,6 @@ function setPaused(p) {
   flightPaused = p;
   if (p && live) live.update(null);
   if (flight) flight.log.push({ time: new Date().toISOString(), type: 'pause', text: p ? 'Simulateur fermé ou au menu : vol en pause' : 'Simulateur de retour : vol repris' });
-  if (p) mcduStopRetry(); // simulateur fermé : Max arrête de réessayer au MCDU (et de le dire)
   send('flight:paused', { paused: p });
 }
 const trackerStart = Date.now();
@@ -363,7 +222,6 @@ function handleTelemetry(t) {
   if (flightPaused) setPaused(false);
   const gx = sim.gsx();
   if (gx && !(flight && flight.mode === 'demo')) for (const e of gsxWatch.update(gx, Date.now(), { planFuel: flight && flight.plan && flight.plan.fuelPlanKg })) { send('gsx:event', e); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'gsx', text: e.text }); }
-  // Max ne touche plus à l'avion (demande du chef pilote) : plus de gestes du copilote, ni de FCU, ni de MCDU
   if (!(flight && flight.mode === 'demo')) taxiGuideTick(t);
   if (!flight) {
     const now = Date.now();
@@ -511,8 +369,6 @@ function finishFlight() {
 
 function stopFlight(keep) {
   flightPaused = false;
-  if (!keep) { copilote.reset(); copiloteLineup = false; copiloteTakeoff = false; alignedSince = 0; holdSince = 0; copiloteGate = false; gateSince = 0; }
-  auto.reset(); approche.reset(); mcduOffered = false; mcduStopRetry(); fmsTodAt = 0; fmsTodSeen = false;
   if (flight && flight.timer) clearInterval(flight.timer);
   if (keep) saveFlightState(true); else clearFlightState();
   if (live) live.update(null);
@@ -787,7 +643,7 @@ app.whenReady().then(() => {
   ipcMain.handle('max:reset', () => {
     const { screen } = require('electron'); const wa = screen.getPrimaryDisplay().workArea;
     store.settings.maxPos = null; saveStore();
-    if (maxWin && !maxWin.isDestroyed()) { maxWin.taxiPrev = null; maxWin.setBounds({ x: wa.x + wa.width - MAXW - 8, y: wa.y + wa.height - MAXH - 8, width: MAXW, height: MAXH }); maxWin.showInactive(); }
+    if (maxWin && !maxWin.isDestroyed()) { maxWin.setBounds({ x: wa.x + wa.width - MAXW - 8, y: wa.y + wa.height - MAXH - 8, width: MAXW, height: MAXH }); maxWin.showInactive(); }
     return true;
   });
   ipcMain.handle('max:open', () => {
@@ -810,7 +666,7 @@ app.whenReady().then(() => {
     maxWin.loadFile(path.join(__dirname, '..', 'renderer', 'max.html'));
     maxWin.once('ready-to-show', () => maxWin && maxWin.showInactive()); // ne vole pas le focus au simulateur
     maxWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    maxWin.savePos = () => { if (maxWin && !maxWin.isDestroyed() && !maxWin.taxiPrev) { const b = maxWin.getBounds(); store.settings.maxPos = { v: 2, x: b.x, y: b.y }; saveStore(); } };
+    maxWin.savePos = () => { if (maxWin && !maxWin.isDestroyed()) { const b = maxWin.getBounds(); store.settings.maxPos = { v: 2, x: b.x, y: b.y }; saveStore(); } };
     maxWin.on('moved', maxWin.savePos);
     maxWin.on('closed', () => { maxWin = null; send('max:state', false); try { taxiUpdate(null); } catch (e) { /* rien */ } });
     send('max:state', true);
@@ -902,30 +758,10 @@ app.whenReady().then(() => {
     if (a.type === 'moveBy' && maxWin && !maxWin.isDestroyed()) {
       const b = maxWin.getBounds(); const dx = Math.round(+a.dx || 0), dy = Math.round(+a.dy || 0);
       if (Math.abs(dx) < 4000 && Math.abs(dy) < 4000) {
-        const c = maxWin.taxiPrev ? { x: b.x + dx, y: b.y + dy } : maxClamp(b.x + dx, b.y + dy); // jamais hors de l'écran
+        const c = maxClamp(b.x + dx, b.y + dy); // jamais hors de l'écran
         maxWin.setPosition(c.x, c.y);
-        // carte de roulage ouverte : la taille d'avant suit le déplacement (le copilote reste là où on l'a mis après le roulage)
-        if (maxWin.taxiPrev) maxWin.taxiPrev = Object.assign({}, maxWin.taxiPrev, { x: maxWin.taxiPrev.x + dx, y: maxWin.taxiPrev.y + dy });
       }
-      if (a.end) {
-        if (maxWin.taxiPrev) { store.settings.maxPos = { v: 2, x: maxWin.taxiPrev.x, y: maxWin.taxiPrev.y }; saveStore(); } else maxWin.savePos();
-      }
-      return;
-    }
-    // carte de roulage à côté du copilote : la fenêtre grandit le temps du roulage (vers le haut et la gauche), puis reprend sa taille
-    if (a.type === 'taxiSize' && maxWin && !maxWin.isDestroyed()) {
-      const { screen } = require('electron');
-      const b = maxWin.getBounds();
-      if (a.on) {
-        if (!maxWin.taxiPrev) maxWin.taxiPrev = b;
-        const p = maxWin.taxiPrev, wa = screen.getDisplayMatching(b).workArea;
-        const w = Math.min(wa.width - 20, a.big ? 1040 : 820), h = Math.min(wa.height - 20, a.big ? 760 : MAXH);
-        const x = Math.min(Math.max(wa.x, p.x + p.width - w), wa.x + wa.width - w), y = Math.min(Math.max(wa.y, p.y + p.height - h), wa.y + wa.height - h);
-        maxWin.setBounds({ x, y, width: w, height: h });
-      } else if (maxWin.taxiPrev) {
-        const p = maxWin.taxiPrev; maxWin.taxiPrev = null;
-        maxWin.setBounds(p);
-      }
+      if (a.end) maxWin.savePos();
       return;
     }
     send('max:action', a); // la check-list et la voix sont gérées par le tracker principal
@@ -1204,7 +1040,6 @@ app.whenReady().then(() => {
   const roulageMod = require('./roulage');
   const { runwayEnds } = require('./pistes');
   const roulage = new roulageMod.Roulage(path.join(dataDir(), 'roulage'), (u, o) => require('electron').net.fetch(u, o));
-  depRunwaysLoad = (icao, lat, lon) => roulage.airport(icao, lat, lon); // pistes de départ, pour l'alignement sans BeyondATC
   // plans des aéroports de départ et d'arrivée chargés dès le début du vol (gardés 30 jours sur le PC) :
   // la carte de roulage est prête à l'arrivée même si OpenStreetMap est saturé à ce moment-là ; nouvel essai toutes les 3 minutes
   airportsPrefetch = (plan) => {
@@ -1278,34 +1113,16 @@ app.whenReady().then(() => {
   batc.on('push', (p) => send('batc:push', p));
   batc.on('clearance', (c) => send('batc:clearance', c)); // SID donnée par le contrôle
   // (Max ne règle plus le transpondeur : il ne touche plus à l'avion)
-  batc.on('line', (l) => {
-    if (flight && /^\[Instruction\]/.test(l)) auto.batcSeen = true; // le pilote vole avec BeyondATC : c'est lui qui règle les altitudes
-    // alignement (« line up ») puis décollage autorisé (« cleared for takeoff ») donnés par BeyondATC
-    if (/^\[Instruction\]\s*[^,]+,.*\b(line up|cleared for take-?off)\b/i.test(l)) copiloteLineup = true;
-    if (/^\[Instruction\]\s*[^,]+,.*\bcleared for take-?off\b/i.test(l)) copiloteTakeoff = true;
-  });
-  // Max aux commandes du FCU : réglage, messages, essai de la liaison avec le Fenix (lecture seule)
-  // Max ne touche plus à l'avion : copilote, approche et FCU toujours coupés, quels que soient les anciens réglages
-  const autoApply = () => { auto.setEnabled(false); approche.setEnabled(false); copilote.setEnabled(false); };
-  // autobrake conseillé : calculé ici d'après la piste choisie et le METAR d'arrivée envoyés par le tracker
-  ipcMain.handle('approche:advice', (_e, x) => { const a = require('./approche').autobrakeAdvice(x || {}); approche.setAdvice(a); return a; });
-  copilote.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'copilote', text: m.text }); });
+  // autobrake conseillé (briefing) : d'après la piste choisie et le METAR d'arrivée envoyés par le tracker
+  ipcMain.handle('approche:advice', (_e, x) => require('./approches').autobrakeAdvice(x || {}));
   // Approche conseillée à l'arrivée (ILS / RNAV / VOR), STAR vers la piste et QNH réel
   ipcMain.handle('approche:conseil', async (_e, x) => {
     x = x || {};
     const A = require('./approches');
     let procs = null; try { procs = await sim.procedures(x.icao); } catch (e) { procs = null; }
     const adv = A.advise({ procs, rwy: x.rwy, metar: x.metar, plan: { star: x.star, route_points: x.route_points } });
-    // altitude d'approche finale (FAF) de l'approche conseillée, pour la descente de Max sous le FL100
-    lastArrAdv = { icao: String(x.icao || '').toUpperCase(), adv };
-    applyFinal();
     return { adv, text: A.phrase(adv, x.say || x.icao), body: A.phrase(adv, '', { body: true }), sim: !!procs };
   });
-  ipcMain.handle('auto:appr', () => false); // Max ne touche plus au FCU
-  auto.on('ask', (q) => send('auto:askDescent', q));
-  ipcMain.handle('auto:descent', () => false);
-  ipcMain.handle('auto:todPush', () => false);
-  ipcMain.handle('auto:climb', () => false);
   // Départ : SID qui part de la piste conseillée, QNH réel
   ipcMain.handle('depart:conseil', async (_e, x) => {
     x = x || {};
@@ -1314,32 +1131,10 @@ app.whenReady().then(() => {
     const adv = A.adviseDep({ procs, rwy: x.rwy, metar: x.metar, plan: { sid: x.sid, route_points: x.route_points } });
     return { adv, body: A.phraseDep(adv), sim: !!procs };
   });
-  ipcMain.handle('copilote:metarArr', (_e, m) => { metarArrLive = String(m || '').slice(0, 400); return true; });
-  ipcMain.handle('mcdu:appr', () => false); // Max ne touche plus au MCDU
-  ipcMain.handle('copilote:qnh', (_e, q) => { copiloteQnh = Number.isFinite(+q) && +q > 900 && +q < 1100 ? Math.round(+q) : null; return true; });
-  approche.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'approche', text: m.text }); });
-  auto.on('say', (m) => { send('auto:say', m); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'auto', text: m.text }); });
-  ipcMain.handle('auto:test', () => {
-    const f = sim.fenix();
-    let apuWait = null; try { if (f) apuWait = copilote.apuWait(f, copiloteCtx(), store.settings.autoApproach === true); } catch (e) { /* rien */ }
-    return { apuWait, connected: sim.connected, title: sim.title || '', dataAge: sim.dataAge(), fenix: f ? { fcuAlt: Math.round(f.fcuAlt), ap: f.ap, managed: f.managed, alt: Math.round(f.alt), counters: [f.eAlt, f.sAlt], flaps: f.flaps, gearDown: f.gearDown, spoilersArmed: f.spoilersArmed, landingLights: f.landingLights, autobrake: f.autobrake, seatbelts: f.seatbelts, beacon: f.beacon, strobe: f.strobe, nose: f.nose, tcas: f.tcas, apu: f.apuAvail, baro: f.baroStd ? 'STD' : f.baroQnh ? 'QNH ' + f.qnh1 : 'mixte', parkBrake: f.parkBrake } : null, on: store.settings.autoFcu === true };
-  });
-  autoApply();
   ipcMain.handle('batc:status', () => ({ on: store.settings.batcSync !== false, found: batc.exists(), last: batc.last }));
   batcApply();
 
-  // ---------- écoute de Max (micro) ----------
-  const ecoute = new MaxEcoute(path.join(dataDir(), 'ecoute'));
-  // le panneau de Max (fenêtre à part) suit aussi le téléchargement
-  ecoute.on('status', (s) => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('ecoute:status', s); });
-  ipcMain.handle('ecoute:status', () => ecoute.status());
-  ipcMain.handle('ecoute:download', () => ecoute.download());
-  ipcMain.handle('ecoute:remove', () => ecoute.remove());
-  ipcMain.handle('ecoute:warm', () => { ecoute.warm(); return true; });
-  ipcMain.handle('ecoute:text', async (_e, samples, rate) => {
-    try { return { text: await ecoute.recognize(samples, rate) }; } catch (e) { return { error: String((e && e.message) || e) }; }
-  });
-  app.on('will-quit', () => { ecoute.stop(); voiceProc.stop(); });
+  app.on('will-quit', () => { voiceProc.stop(); });
   app.on('before-quit', () => saveFlightState(true));
 
   ipcMain.handle('app:init', () => {
@@ -1384,7 +1179,7 @@ app.whenReady().then(() => {
     store.settings.wallpaper = { kind: 'photo', veil: (store.settings.wallpaper || {}).veil || 0.8 }; saveStore();
     return Object.assign({ ok: true }, store.settings.wallpaper, { photo: wallData(), hasPhoto: true });
   });
-  ipcMain.handle('settings:set', (_e, s) => { const df = store.settings.discordFlights; store.settings = Object.assign({}, store.settings, s); saveStore(); if (store.settings.discordFlights !== df) onDayChanged(); discordApply(); trayRefresh(); chatUpdate(); try { batcApply(); autoApply(); } catch (e) { /* pas encore prêt */ } return store.settings; });
+  ipcMain.handle('settings:set', (_e, s) => { const df = store.settings.discordFlights; store.settings = Object.assign({}, store.settings, s); saveStore(); if (store.settings.discordFlights !== df) onDayChanged(); discordApply(); trayRefresh(); chatUpdate(); try { batcApply(); } catch (e) { /* pas encore prêt */ } return store.settings; });
   ipcMain.handle('fleet:set', (_e, fleet) => { store.fleet = Array.isArray(fleet) ? fleet : []; saveStore(); return store.fleet; });
   ipcMain.handle('simbrief:load', async () => fetchOfp(store.settings.simbrief));
   // vol de démonstration : réservé à la direction (admin du tracker), vérifié auprès du serveur

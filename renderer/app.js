@@ -103,7 +103,7 @@ function tickCallouts(t) {
 function flightInfos(t, d) {
   const I = S.infos = S.infos || {};
   if (!S.flight || t.onGround) { I.lastAlt = t.alt; return; }
-  const prev = I.lastAlt; I.lastAlt = t.alt;
+  I.lastAlt = t.alt;
   const o = S.ops, R = S.route;
   if (o && R && R.total > 150 && o.remaining != null && !I.half && o.remaining < R.total / 2 && S.phase >= 3) {
     I.half = true;
@@ -316,7 +316,7 @@ setInterval(() => {
   if (!S.plan || S.plan.demo) return;
   refreshBriefWx(S.plan, false);
   refreshArrAdvice(false); if (!S.flight || (S.phase != null && S.phase <= 2)) refreshDepAdvice(false);
-  if (S.flight) { refreshAutobrake(); const q = /\bQ(\d{4})\b/.exec(livePlan().metarArr || ''); afv.copiloteQnh(q ? +q[1] : null); afv.metarArr(livePlan().metarArr || ''); } // QNH réel de l'arrivée pour le copilote
+  if (S.flight) { refreshAutobrake(); } // QNH réel de l'arrivée pour le copilote
 }, 30000);
 // Piste d'arrivée choisie par le pilote (entre celle en service et celle du plan SimBrief)
 S.arrChoice = null;
@@ -589,7 +589,7 @@ function renderTod(tod, phase) {
   if (phase != null && phase >= 5) { el.textContent = 'TOD passé : descente en cours.'; return; }
   if (!tod) { el.textContent = 'Le calcul commence après le décollage.'; return; }
   if (tod.passed) { el.textContent = 'TOD passé : commence la descente.'; return; }
-  el.textContent = 'TOD dans ' + fmt(tod.distNm) + ' NM' + (tod.minutes != null ? ' (environ ' + fmt(tod.minutes) + ' min)' : '') + (tod.fms ? ', calculé par le Fenix.' : '.');
+  el.textContent = 'TOD dans ' + fmt(tod.distNm) + ' NM' + (tod.minutes != null ? ' (environ ' + fmt(tod.minutes) + ' min)' : '') + '.';
 }
 
 // ---------------- préparation ----------------
@@ -932,7 +932,7 @@ async function autoHangar(rep) {
     await loadBookings(true);
     const b = (S.plan2.book.list || []).find((x) => x.mine && !x.maint && x.until > Date.now());
     if (!b) return;
-    const d = S.plan2.data, arr = (rep && rep.to) || (S.plan && S.plan.destination && S.plan.destination.icao);
+    const arr = (rep && rep.to) || (S.plan && S.plan.destination && S.plan.destination.icao);
     const next = (S.gen.day || []).filter((f) => !f.doneAt && f.from === arr && !(rep && f.from === rep.from && f.to === rep.to));
     const dur = (m) => m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : m + ' minutes';
     // carnet de l'avion sur le serveur (heures, usure, aéroport) et, s'il rentre, maintenance
@@ -1215,7 +1215,6 @@ async function renderSounds() {
   renderAnnHint();
 }
 $('btnSndRefresh').addEventListener('click', () => { loadUa(); renderSounds(); });
-function alertBox(e) { console.error(e); }
 
 // ---------------- avis ----------------
 const TAGS = ['Annonces sonores', 'Conseils de Max', 'Carte du vol', 'Alerte TOD', 'Détection des phases', 'Hangar', 'Rapport de vol', 'Autre'];
@@ -1247,7 +1246,7 @@ function renderSettings() {
   const s = S.store.settings;
   $('sPilot').value = s.pilot; $('sSimbrief').value = s.simbrief; $('sAnn').checked = s.announcements;
   $('sVol').value = s.volume; $('sHard1').value = s.hard1; $('sHard2').value = s.hard2;
-  $('sMaxVoice').checked = s.maxVoice !== false; $('sDiscord').checked = s.discord !== false; $('sChat').checked = s.chat !== false; $('sMaxOverlay').checked = s.maxOverlay !== false; $('sLive').checked = s.liveShare !== false; $('sDiscordFlights').checked = s.discordFlights !== false; $('sBatc').checked = s.batcSync !== false; $('sScenes').checked = s.scenesAuto !== false; scenesInfo(); $('sAutoFcu').checked = s.autoFcu === true; $('sAutoApproach').checked = s.autoApproach === true; $('sAutobrake').value = ['LO', 'MED'].includes(s.autobrake) ? s.autobrake : 'AUTO'; $('sTray').checked = s.closeToTray !== false; $('sMaxVol').value = s.maxVolume != null ? s.maxVolume : 0.9;
+  $('sMaxVoice').checked = s.maxVoice !== false; $('sDiscord').checked = s.discord !== false; $('sChat').checked = s.chat !== false; $('sMaxOverlay').checked = s.maxOverlay !== false; $('sLive').checked = s.liveShare !== false; $('sDiscordFlights').checked = s.discordFlights !== false; $('sBatc').checked = s.batcSync !== false; $('sScenes').checked = s.scenesAuto !== false; scenesInfo(); $('sTray').checked = s.closeToTray !== false; $('sMaxVol').value = s.maxVolume != null ? s.maxVolume : 0.9;
 }
 
 // ---------------- voix de Max (réglages) ----------------
@@ -1282,7 +1281,7 @@ afv.on('voice:status', (v) => { S.voice = v; renderVoice(); renderMaxVoiceHint()
 $('btnSaveSettings').addEventListener('click', async () => {
   const h1 = Math.max(200, +$('sHard1').value || 600);
   const h2 = Math.max(h1 + 50, +$('sHard2').value || 900);
-  S.store.settings = await afv.setSettings({ pilot: $('sPilot').value.trim(), simbrief: $('sSimbrief').value.trim(), announcements: $('sAnn').checked, volume: +$('sVol').value, hard1: h1, hard2: h2, maxVoice: $('sMaxVoice').checked, maxVolume: +$('sMaxVol').value, discord: $('sDiscord').checked, chat: $('sChat').checked, maxOverlay: $('sMaxOverlay').checked, liveShare: $('sLive').checked, discordFlights: $('sDiscordFlights').checked, batcSync: $('sBatc').checked, scenesAuto: $('sScenes').checked, autoFcu: false, autoApproach: false, autobrake: $('sAutobrake').value, closeToTray: $('sTray').checked });
+  S.store.settings = await afv.setSettings({ pilot: $('sPilot').value.trim(), simbrief: $('sSimbrief').value.trim(), announcements: $('sAnn').checked, volume: +$('sVol').value, hard1: h1, hard2: h2, maxVoice: $('sMaxVoice').checked, maxVolume: +$('sMaxVol').value, discord: $('sDiscord').checked, chat: $('sChat').checked, maxOverlay: $('sMaxOverlay').checked, liveShare: $('sLive').checked, discordFlights: $('sDiscordFlights').checked, batcSync: $('sBatc').checked, scenesAuto: $('sScenes').checked, closeToTray: $('sTray').checked });
   $('setMsg').textContent = 'Réglages enregistrés.';
   if (!S.store.settings.maxVoice) maxStop();
   renderSettings(); renderFleet(); renderMaxVoiceHint();
@@ -1519,7 +1518,6 @@ async function loadMetar() {
 }
 $('btnMetar').addEventListener('click', loadMetar);
 
-const hhmm = (t) => (t ? new Date(t).toISOString().slice(11, 16) + 'Z' : '—');
 document.addEventListener('click', (e) => { const g = e.target.closest('[data-gotab]'); if (g) showTab(g.dataset.gotab); });
 
 // ---------------- carte des vols réels ----------------
@@ -1743,7 +1741,6 @@ setInterval(loadInfosNext, 5 * 60 * 1000);
 
 // ---------------- planning du jour ----------------
 S.plan2 = { cat: 'tous', data: null };
-const CAT = { court: 'Court-courrier', moyen: 'Moyen-courrier', long: 'Long-courrier', 'court-moyen': 'Court / moyen', inconnu: 'Non classé' };
 const hm = (min) => min == null ? '—' : Math.floor(min / 60) + ' h ' + String(min % 60).padStart(2, '0');
 // Avions de la compagnie : un par livrée (catalogue de la rubrique « Livrées »), ex. F-HLAT, A320 « Ruban »
 S.plan2.company = [];
@@ -2057,7 +2054,6 @@ $('btnPlanRefresh').addEventListener('click', () => { S.gen.seed++; genLoad(); }
 setInterval(() => { if ($('tab-planning').classList.contains('on')) genLoad(); }, 10 * 60 * 1000);
 
 // Max, rubrique « Ma journée » : avec l'avion choisi, un seul vol ou toute sa journée à respecter ?
-const MAX_AVATAR = '<svg class="max-avatar" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="#0A1E4A"/><rect x="11" y="15" width="22" height="13" rx="6" fill="#fff"/><circle class="blink" cx="17" cy="21" r="2.4" fill="#0A1E4A"/><circle class="blink" cx="27" cy="21" r="2.4" fill="#0A1E4A"/><path d="M17 31 Q22 34 27 31" stroke="#C8102E" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>';
 const hhZ = (ms) => ms ? new Date(ms).toISOString().slice(11, 16) + 'Z' : 'heure inconnue';
 const sayTime = (ms) => ms ? (+new Date(ms).toISOString().slice(11, 13)) + ' heures ' + new Date(ms).toISOString().slice(14, 16) + ' UTC' : '';
 
@@ -2263,7 +2259,7 @@ function volTodBlock() {
   if (!tod || tod.distNm == null) return ['TOD', '—', 'Le calcul commence après le décollage.', true];
   const m = tod.minutes != null ? Math.max(0, Math.round(tod.minutes)) : null;
   const v = m == null ? fmt(tod.distNm) + ' NM' : m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : m + ' min';
-  return ['AVANT LE TOD', v, fmt(tod.distNm) + ' NM avant le début de la descente' + (tod.fms ? ' · TOD du Fenix' : ' · TOD SimBrief'), false];
+  return ['AVANT LE TOD', v, fmt(tod.distNm) + ' NM avant le début de la descente', false];
 }
 function pushVol(force) {
   if (!S.volDetached) return;
@@ -2725,7 +2721,6 @@ function renderLive() {
   const L = S.live.list || [];
   const b = $('liveBadge'); if (b) { const n = L.filter((x) => !x.mine).length; b.hidden = !n; b.textContent = n; }
   if (!$('tab-infos').classList.contains('on')) return;
-  const others = L.filter((x) => !x.mine).length;
   $('liveSub').textContent = S.live.error ? 'Connexion : ' + S.live.error
     : !S.live.ready ? 'Connexion aux autres pilotes…'
     : L.length ? L.length + ' pilote' + (L.length > 1 ? 's' : '') + ' en vol' + (L.some((x) => x.mine) ? ' (toi compris)' : '') : 'Aucun pilote de la compagnie en vol pour le moment';
@@ -2803,7 +2798,6 @@ setTimeout(loadLive, 4000); // pastille du menu : nombre de pilotes en vol
 S.hg = { fleet: [], log: [], bookings: [], admin: false, error: '', at: 0, sel: null, filter: 'tous', msg: '' };
 // Programme des vols d'un autre jour (mise à jour du matin pas encore faite) : renvoie sa date, sinon ''
 // le programme Les Ailes Tricolores est calculé pour le jour même : il n'est jamais « en retard »
-function planStale() { return ''; }
 async function loadHangar(force) {
   if (!force && Date.now() - S.hg.at < 60000) return;
   S.hg.at = Date.now();
@@ -3203,56 +3197,7 @@ $('btnTaxiListen').addEventListener('click', () => { const d = S.taxi.data; if (
   svg.addEventListener('pointermove', (ev) => { if (!drag) return; const r = svg.getBoundingClientRect(); S.taxi.vb = [drag.vb[0] - ((ev.clientX - drag.x) / r.width) * drag.vb[2], drag.vb[1] - ((ev.clientY - drag.y) / r.height) * drag.vb[3], drag.vb[2], drag.vb[3]]; renderTaxi(); });
   svg.addEventListener('pointerup', () => { drag = null; });
 })();
-// Max aux commandes du FCU du Fenix : ce qu'il fait (montée, descente) ou pourquoi il rend la main
-// Météo d'arrivée dans le MCDU du Fenix : seulement si le pilote dit oui
-afv.on('mcdu:offer', (m) => {
-  if (!m || !m.text) return;
-  maxSays(m.text);
-  setPrompt({ text: m.text, yes: 'Oui, entre-la', no: 'Non, je le fais', onYes: () => { maxSays('J’entre la météo dans le MCDU, ne touche pas au MCDU pendant quelques secondes.'); afv.mcduAppr(); }, onNo: () => maxSays('D’accord, je te laisse l’entrer.'),
-    voice: (q) => /\b(oui|vas-y|vas y|entre|ok|d.accord)\b/.test(q) ? 'yes' : /\bnon\b/.test(q) ? 'no' : null });
-});
-// Descente donnée par BeyondATC : Max demande avant de descendre
-afv.on('auto:askDescent', (m) => {
-  // TOD : Max demande s'il appuie sur ALT ; sans réponse au bout de 30 secondes, il le fait
-  if (m && m.kind === 'tod') {
-    maxSays(m.text);
-    const p = { text: m.text, yes: 'Oui, appuie', no: 'Non, je le fais', onYes: () => { clearTimeout(t); afv.autoTodPush(); }, onNo: () => { clearTimeout(t); maxSays('D’accord, je te laisse lancer la descente.'); },
-      voice: (q) => /\b(oui|vas-y|vas y|appuie|ok|d.accord)\b/.test(q) ? 'yes' : /\bnon\b/.test(q) ? 'no' : null };
-    const t = setTimeout(() => { if (S.maxPrompt === p) { setPrompt(null); afv.autoTodPush(); } }, m.timeout || 30000);
-    setPrompt(p);
-    return;
-  }
-  // montée en croisière (palier SimBrief ou contrôle) : même principe, Max monte après 30 secondes sans réponse
-  if (m && m.kind === 'climb' && m.alt) {
-    maxSays(m.text);
-    const p = { text: m.text, yes: 'Oui, monte', no: 'Non, je le fais', onYes: () => { clearTimeout(t); afv.autoClimb(m.alt); }, onNo: () => { clearTimeout(t); maxSays('D’accord, je te laisse monter.'); },
-      voice: (q) => /\b(oui|vas-y|vas y|monte|ok|d.accord)\b/.test(q) ? 'yes' : /\bnon\b/.test(q) ? 'no' : null };
-    const t = setTimeout(() => { if (S.maxPrompt === p) { setPrompt(null); afv.autoClimb(m.alt); } }, m.timeout || 30000);
-    setPrompt(p);
-    return;
-  }
-  if (!m || !m.alt) return;
-  maxSays(m.text);
-  setPrompt({ text: m.text, yes: 'Oui, descends', no: 'Non, je le fais', onYes: () => afv.autoDescent(m.alt), onNo: () => maxSays('D’accord, je te laisse gérer la descente.'),
-    voice: (q) => /\b(oui|vas-y|vas y|descends|ok|d.accord)\b/.test(q) ? 'yes' : /\bnon\b/.test(q) ? 'no' : null });
-});
-// Max propose d'armer l'approche (APPR) : le pilote décide (bouton ou à la voix)
-afv.on('auto:askAppr', (m) => {
-  const text = 'On approche' + (m.icao ? ' de ' + m.icao : '') + '. J’arme APPR' + (m.label ? ' pour l’approche ' + m.label : '') + ' ?';
-  maxSays(text);
-  setPrompt({ text, yes: 'Oui, arme APPR', no: 'Non, je le fais', onYes: () => afv.autoAppr(), onNo: () => maxSays('D’accord, je te laisse armer APPR.'),
-    voice: (q) => /\b(oui|vas-y|vas y|arme|ok|d.accord)\b/.test(q) ? 'yes' : /\bnon\b/.test(q) ? 'no' : null });
-});
-afv.on('auto:say', (m) => { if (S.paused) return; /* simulateur fermé : Max se tait */ if (m.level === 'red') addAlert('Max au FCU', m.text, 'red'); maxStop(); maxSays(m.text); });
-// Essai sans rien toucher : le tracker lit-il bien le FCU du Fenix ?
-$('btnAutoTest').addEventListener('click', async () => {
-  const r = await afv.autoTest(), el = $('autoTestMsg');
-  if (!r.connected) el.textContent = 'Lance MSFS avec le Fenix A320, puis réessaie.';
-  else if (r.dataAge == null || r.dataAge > 5000) el.textContent = 'MSFS est lancé mais aucun avion n’est chargé (tu es dans le menu ?). Charge ton vol avec le Fenix A320, puis réessaie.';
-  else if (!r.fenix) el.textContent = 'Avion chargé, mais je ne lis pas de FCU de Fenix' + (r.title ? ' (avion : ' + r.title + ')' : '') + '. Vérifie que c’est bien le Fenix A320 et que l’avion est sous tension (batteries), puis réessaie.';
-  else el.textContent = '✓ FCU lu : altitude ' + r.fenix.fcuAlt.toLocaleString('fr-FR') + ' ft · pilote automatique ' + (r.fenix.ap ? 'engagé' : 'coupé') + ' · avion à ' + r.fenix.alt.toLocaleString('fr-FR') + ' ft · volets ' + (['0', '1', '2', '3', 'FULL'][r.fenix.flaps] || r.fenix.flaps) + ' · train ' + (r.fenix.gearDown ? 'sorti' : 'rentré') + ' · spoilers ' + (r.fenix.spoilersArmed ? 'armés' : 'non armés') + ' · phares ' + (r.fenix.landingLights ? 'allumés' : 'éteints') + ' · autobrake ' + (r.fenix.autobrake || 'non armé') + ' · ceintures ' + (r.fenix.seatbelts ? 'ON' : 'OFF') + ' · beacon ' + (r.fenix.beacon ? 'ON' : 'OFF') + ' · strobes ' + (['OFF', 'AUTO', 'ON'][r.fenix.strobe] || '?') + ' · feu de nez ' + (['OFF', 'TAXI', 'TO'][r.fenix.nose] || '?') + ' · TCAS ' + (['STBY', 'TA', 'TA/RA'][r.fenix.tcas] || '?') + ' · APU ' + (r.fenix.apu ? 'disponible' : 'arrêté') + ' · altimètre ' + r.fenix.baro + ' · frein de parking ' + (r.fenix.parkBrake ? 'serré' : 'desserré') + '. Change une de ces commandes dans le cockpit puis reteste : la valeur doit suivre.';
-  if (r.fenix && r.apuWait) el.textContent += ' · APU au départ : ' + (r.apuWait.length ? 'Max attend ' + r.apuWait.join(', ') : 'tout est prêt, Max va le démarrer') + '.';
-});
+afv.on('auto:say', (m) => { if (S.paused) return; /* simulateur fermé : Max se tait */ if (m.level === 'red') addAlert('Max', m.text, 'red'); maxStop(); maxSays(m.text); });
 // Synchro BeyondATC : dès la demande de repoussage, Max affiche la carte de roulage jusqu'à la piste de départ
 // (le chemin exact du contrôle la remplace quand il donne le roulage)
 afv.on('batc:push', async (p) => {

@@ -35,18 +35,10 @@ contextBridge.exposeInMainWorld('afv', {
   getRoulage: (ap, rwy, pos, opts) => ipcRenderer.invoke('roulage:get', ap, rwy, pos, opts),
   showMain: () => ipcRenderer.invoke('app:show'),
   batcStatus: () => ipcRenderer.invoke('batc:status'),
-  autoTest: () => ipcRenderer.invoke('auto:test'),
   launchSim: () => ipcRenderer.invoke('sim:launch'),
   scenesStatus: () => ipcRenderer.invoke('scenes:status'),
   scenesChooseLib: () => ipcRenderer.invoke('scenes:chooseLib'),
   scenesCheck: () => ipcRenderer.invoke('scenes:check'),
-  copiloteQnh: (q) => ipcRenderer.invoke('copilote:qnh', q),
-  autoAppr: () => ipcRenderer.invoke('auto:appr'),
-  metarArr: (m) => ipcRenderer.invoke('copilote:metarArr', m),
-  mcduAppr: () => ipcRenderer.invoke('mcdu:appr'),
-  autoDescent: (alt) => ipcRenderer.invoke('auto:descent', alt),
-  autoTodPush: () => ipcRenderer.invoke('auto:todPush'),
-  autoClimb: (alt) => ipcRenderer.invoke('auto:climb', alt),
   autobrakeAdvice: (a) => ipcRenderer.invoke('approche:advice', a),
   approcheConseil: (a) => ipcRenderer.invoke('approche:conseil', a),
   departConseil: (a) => ipcRenderer.invoke('depart:conseil', a),
@@ -65,11 +57,6 @@ contextBridge.exposeInMainWorld('afv', {
   voiceSpeak: (text, force) => ipcRenderer.invoke('voice:speak', text, !!force),
   voicePreload: () => ipcRenderer.invoke('voice:preload'),
   getPistes: (plan, force) => ipcRenderer.invoke('pistes:get', plan, !!force),
-  ecouteStatus: () => ipcRenderer.invoke('ecoute:status'),
-  ecouteDownload: () => ipcRenderer.invoke('ecoute:download'),
-  ecouteRemove: () => ipcRenderer.invoke('ecoute:remove'),
-  ecouteWarm: () => ipcRenderer.invoke('ecoute:warm'),
-  ecouteText: (samples, rate) => ipcRenderer.invoke('ecoute:text', samples, rate),
   getCareer: () => ipcRenderer.invoke('career:get'),
   acceptMission: (id) => ipcRenderer.invoke('career:accept', id),
   dropMission: (id) => ipcRenderer.invoke('career:drop', id),
@@ -126,7 +113,7 @@ contextBridge.exposeInMainWorld('afv', {
   trayStatus: (st) => ipcRenderer.send('tray:status', st),
   fileUrl: (p) => pathToFileURL(p).href,
   on: (ch, fn) => {
-    const ok = ['sim:status', 'flight:tick', 'flight:event', 'flight:report', 'fleet:changed', 'update:status', 'voice:status', 'ecoute:status', 'career:changed', 'infos:changed', 'compact:state', 'compact:data', 'planning:changed', 'tray:go', 'settings:changed', 'chat:status', 'live:list', 'max:data', 'max:action', 'max:state', 'chat:history', 'chat:message', 'chat:removed', 'livrees:job', 'ua:status', 'ach:new', 'gen:changed', 'batc:taxi', 'auto:say', 'flight:paused', 'batc:push', 'scenes:changed', 'gsx:event', 'auto:askAppr', 'batc:clearance', 'auto:askDescent', 'mcdu:offer', 'brief:data', 'brief:closed', 'brief:listen', 'taxi:data'];
+    const ok = ['sim:status', 'flight:tick', 'flight:event', 'flight:report', 'fleet:changed', 'update:status', 'voice:status', 'career:changed', 'infos:changed', 'compact:state', 'compact:data', 'planning:changed', 'tray:go', 'settings:changed', 'chat:status', 'live:list', 'max:data', 'max:action', 'max:state', 'chat:history', 'chat:message', 'chat:removed', 'livrees:job', 'ua:status', 'ach:new', 'gen:changed', 'batc:taxi', 'auto:say', 'flight:paused', 'batc:push', 'scenes:changed', 'gsx:event', 'auto:askAppr', 'batc:clearance', 'auto:askDescent', 'mcdu:offer', 'brief:data', 'brief:closed', 'brief:listen', 'taxi:data'];
     if (ok.includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d));
   }
 });

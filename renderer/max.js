@@ -32,7 +32,6 @@ afv.on('max:data', (d) => {
   const pr = d.prompt;
   $('pr').hidden = !pr;
   if (pr) { $('prT').textContent = pr.text; $('prY').textContent = pr.yes; $('prN').textContent = pr.no; }
-  taxiShow(d.taxi);
 });
 
 // bulles visibles : le message en cours puis les deux précédents (récents seulement)
@@ -127,78 +126,6 @@ $('guy').addEventListener('pointermove', (e) => {
   if (dx || dy) { drag = { x: e.screenX, y: e.screenY }; afv.maxAction({ type: 'moveBy', dx, dy }); }
 });
 $('guy').addEventListener('pointerup', () => { if (drag) { drag = null; afv.maxAction({ type: 'moveBy', dx: 0, dy: 0, end: true }); } });
-// la carte de roulage se déplace aussi : glisser sa barre de titre (avec le copilote, qui reste à côté)
-{
-  const bar = document.querySelector('#tmap .tt');
-  bar.style.cursor = 'grab'; bar.title = 'Glisse pour déplacer la carte';
-  bar.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; drag = { x: e.screenX, y: e.screenY }; bar.setPointerCapture(e.pointerId); bar.style.cursor = 'grabbing'; });
-  bar.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    const dx = e.screenX - drag.x, dy = e.screenY - drag.y;
-    if (dx || dy) { drag = { x: e.screenX, y: e.screenY }; afv.maxAction({ type: 'moveBy', dx, dy }); }
-  });
-  const end = () => { if (drag) { drag = null; bar.style.cursor = 'grab'; afv.maxAction({ type: 'moveBy', dx: 0, dy: 0, end: true }); } };
-  bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
-}
-
-// ---------- carte de roulage (chemin tracé par le tracker, l'avion avance en direct) ----------
-let tm = null; let tmBig = false; let tmFollow = false;
-// « Suivre mon avion » : la carte reste centrée sur l'avion (zoom d'environ 900 m de large), jusqu'à ce qu'on la déplace à la main
-function followMe(first) {
-  if (!tm || !tm.me) return;
-  const v = tm.vb, w = first ? Math.min(v[2], 900) : v[2], h = w * (v[3] / v[2]); // garde le zoom choisi à la molette
-  tm.vb = [tm.me[0] - w / 2, tm.me[1] - h / 2, w, h];
-}
-function setFollow(on) {
-  tmFollow = on; $('tmFollow').setAttribute('aria-pressed', String(on));
-  if (on && tm) { followMe(true); $('tmSvg').setAttribute('viewBox', tm.vb.join(' ')); }
-}
-function taxiShow(t) {
-  if (!t) { if (tm) { tm = null; $('tmap').hidden = true; afv.maxAction({ type: 'taxiSize', on: false }); } return; }
-  if (!tm || tm.key !== t.key) {
-    tm = { key: t.key, vb: t.vb.slice(), base: t.vb.slice(), fresh: true }; $('tmap').hidden = false; afv.maxAction({ type: 'taxiSize', on: true, big: tmBig });
-    setTimeout(() => { if (tm) { tm.vb = fitBox(tm.base, $('tmSvg')); $('tmSvg').setAttribute('viewBox', tm.vb.join(' ')); } }, 500); // une fois la fenêtre agrandie
-  }
-  $('tmT').textContent = t.title || 'Carte de roulage'; $('tmS').textContent = t.sub || '';
-  // le chemin en gros, dans l'ordre : W → B → Q → piste
-  $('tmLegs').innerHTML = (t.legs || []).map((l) => '<b>' + esc(l) + '</b>').join('<i>→</i>');
-  $('tmSay').textContent = t.say || '';
-  const svg = $('tmSvg');
-  svg.innerHTML = t.svg; // dessin fait par le tracker (données OpenStreetMap, textes échappés)
-  if (tm.fresh !== false) { tm.vb = fitBox(tm.vb, svg); tm.fresh = false; } // la carte remplit le cadre, centrée sur le chemin
-  tm.me = t.me || null;
-  if (tmFollow) followMe();
-  svg.setAttribute('viewBox', tm.vb.join(' '));
-}
-// cadre de la carte : même centre que le chemin, proportions de la zone d'affichage (pas de bandes vides)
-function fitBox(vb, svg) {
-  const w = svg.clientWidth, h = svg.clientHeight; if (!w || !h) return vb;
-  const r = h / w, cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2;
-  let W = vb[2], H = vb[3];
-  if (H / W < r) H = W * r; else W = H / r;
-  return [cx - W / 2, cy - H / 2, W, H];
-}
-(function () {
-  const svg = $('tmSvg');
-  const toMap = (ev) => { const r = svg.getBoundingClientRect(), v = tm.vb; return [v[0] + ((ev.clientX - r.left) / r.width) * v[2], v[1] + ((ev.clientY - r.top) / r.height) * v[3]]; };
-  svg.addEventListener('wheel', (ev) => {
-    if (!tm) return; ev.preventDefault();
-    const [mx, my] = toMap(ev), v = tm.vb, f = ev.deltaY > 0 ? 1.25 : 0.8;
-    const w = Math.min(12000, Math.max(150, v[2] * f)), h = w * (v[3] / v[2]);
-    tm.vb = [mx - (mx - v[0]) * (w / v[2]), my - (my - v[1]) * (h / v[3]), w, h]; svg.setAttribute('viewBox', tm.vb.join(' '));
-  }, { passive: false });
-  let dr = null;
-  svg.addEventListener('pointerdown', (ev) => { if (!tm) return; if (tmFollow) setFollow(false); /* déplacée à la main : on ne suit plus */ dr = { x: ev.clientX, y: ev.clientY, vb: tm.vb.slice() }; svg.setPointerCapture(ev.pointerId); });
-  svg.addEventListener('pointermove', (ev) => { if (!dr || !tm) return; const r = svg.getBoundingClientRect(); tm.vb = [dr.vb[0] - ((ev.clientX - dr.x) / r.width) * dr.vb[2], dr.vb[1] - ((ev.clientY - dr.y) / r.height) * dr.vb[3], dr.vb[2], dr.vb[3]]; svg.setAttribute('viewBox', tm.vb.join(' ')); });
-  svg.addEventListener('pointerup', () => { dr = null; });
-})();
-$('tmX').addEventListener('click', () => afv.maxAction({ type: 'taxiClose' }));
-$('tmTr').addEventListener('click', () => afv.maxAction({ type: 'taxiBig' }));
-$('tmFollow').addEventListener('click', () => setFollow(!tmFollow));
-$('tmBig').addEventListener('click', () => {
-  tmBig = !tmBig; $('tmBig').setAttribute('aria-pressed', String(tmBig)); afv.maxAction({ type: 'taxiSize', on: true, big: tmBig });
-  setTimeout(() => { if (tm) { tm.vb = fitBox(tm.base, $('tmSvg')); $('tmSvg').setAttribute('viewBox', tm.vb.join(' ')); } }, 400);
-});
 $('prY').addEventListener('click', () => afv.maxAction({ type: 'prompt', answer: 'yes' }));
 $('prN').addEventListener('click', () => afv.maxAction({ type: 'prompt', answer: 'no' }));
 $('mute').addEventListener('click', () => afv.maxAction({ type: 'mute' }));

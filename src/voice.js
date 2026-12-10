@@ -1,6 +1,6 @@
 'use strict';
 // Voix de Max : « Pierre 25 ans », synthèse vocale française hors ligne.
-// Voix Piper fr_FR « upmc » (locuteur Pierre), exécutée avec sherpa-onnx (déjà utilisé pour l'écoute).
+// Voix Piper fr_FR « upmc » (locuteur Pierre), exécutée avec sherpa-onnx.
 // L'archive (environ 80 Mo, 92 Mo une fois installée) est téléchargée une seule fois dans le dossier de l'utilisateur.
 
 const fs = require('fs');

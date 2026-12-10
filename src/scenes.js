@@ -6,7 +6,6 @@
 // - le tracker ne retire QUE les liens qu'il a créés lui-même ; il ne supprime jamais un vrai dossier.
 const fs = require('fs');
 const path = require('path');
-const os = require('os');
 
 // Dossier Community de MSFS 2024 (Steam ou Microsoft Store), d'après UserCfg.opt (InstalledPackagesPath)
 function communityDir(env) { const r = packagesRoot(env); return r ? path.join(r, 'Community') : null; }

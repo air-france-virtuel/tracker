@@ -136,4 +136,15 @@ console.log('APPROCHES : TOUS LES TESTS PASSENT');
   const br2 = M.answer('que me conseille tu de faire pour l’arrivée ?', Object.assign({}, ctx, { arrAdv: { rwy: '05', body: 'x', adv: { approach: { kind: 'RNAV' }, star: { name: 'GALD1A' }, qnh: 1018 } } }));
   assert.strictEqual(br2.text, 'Je te conseille la piste 05, approche RNAV conseillée, STAR GALD1A, QNH 1018.');
   console.log('APPROCHES (questions à Max) : TOUS LES TESTS PASSENT');
+// autobrake conseillé (briefing)
+{
+  const { autobrakeAdvice } = A;
+  assert.deepStrictEqual(autobrakeAdvice({ metar: 'GCTS 291630Z 23005KT CAVOK 23/14 Q1025', lengthM: 3200, rwyHdg: 250 }), { level: 'LO', why: 'piste longue et sèche' });
+  assert.strictEqual(autobrakeAdvice({ metar: 'LFPG 291630Z 27012KT 4000 -RA BKN010 08/06 Q1018', lengthM: 4200, rwyHdg: 270 }).why, 'piste mouillée');
+  assert.strictEqual(autobrakeAdvice({ metar: 'X 05008KT 9999 FEW030 15/08 Q1020', lengthM: 2200, rwyHdg: 40 }).why, 'piste courte, 2200 m');
+  assert.strictEqual(autobrakeAdvice({ metar: 'X 07010KT 9999 FEW030 15/08 Q1020', lengthM: 3200, rwyHdg: 250 }).why, 'vent arrière 10 kt');
+  assert.strictEqual(autobrakeAdvice({ metar: 'X 25018G30KT 9999 15/08 Q1020', lengthM: 3200, rwyHdg: 250 }).why, 'rafales 30 kt');
+  assert.ok(/glissante/.test(autobrakeAdvice({ metar: 'X 36005KT 2000 -SN OVC005 M02/M03 Q1010', lengthM: 3000, rwyHdg: 360 }).why));
+  assert.strictEqual(autobrakeAdvice({ metar: 'X 27005KT 0800 FG VV002 10/10 Q1020', lengthM: 3500, rwyHdg: 270 }).why, 'visibilité 800 m');
+}
 }

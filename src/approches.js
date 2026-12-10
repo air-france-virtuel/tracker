@@ -150,4 +150,19 @@ function phrase(a, icao, opts) {
   return body ? t : (p.length === 1 ? '' : t);
 }
 
-module.exports = { baroFor, advise, phrase, adviseDep, phraseDep, sidFor, wxOf, approachesFor, starFor, rwyId, serves, TYPE };
+// Autobrake conseillé pour l'arrivée (affiché dans le briefing) : MEDIUM si piste courte, mouillée ou glissante,
+// vent arrière, fortes rafales ou mauvaise visibilité ; sinon LOW
+function autobrakeAdvice(o) {
+  const why = [];
+  const raw = String((o && o.metar) || '');
+  if (o && o.lengthM && o.lengthM < 2500) why.push('piste courte, ' + Math.round(o.lengthM) + ' m');
+  if (/(^|\s)[-+]?(VC)?(TS|SH)?(RA|DZ|SN|SG|PL|GR|GS|UP)\b|(^|\s)[-+]?(TS|FZ)[A-Z]*/.test(raw)) why.push(/SN|SG|PL|FZ/.test(raw) ? 'piste glissante' : 'piste mouillée');
+  const w = /\b(\d{3})(\d{2,3})(?:G(\d{2,3}))?KT\b/.exec(raw);
+  if (w && o.rwyHdg != null) { const head = Math.round(+w[2] * Math.cos((+w[1] - o.rwyHdg) * Math.PI / 180)); if (head <= -5) why.push('vent arrière ' + (-head) + ' kt'); }
+  if (w && w[3] && +w[3] >= 25) why.push('rafales ' + +w[3] + ' kt');
+  const vis = /\s(\d{4})\s/.exec(' ' + raw + ' ');
+  if (vis && +vis[1] < 1500) why.push('visibilité ' + +vis[1] + ' m');
+  return why.length ? { level: 'MED', why: why.join(', ') } : { level: 'LO', why: 'piste longue et sèche' };
+}
+
+module.exports = { autobrakeAdvice, baroFor, advise, phrase, adviseDep, phraseDep, sidFor, wxOf, approachesFor, starFor, rwyId, serves, TYPE };

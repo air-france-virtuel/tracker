@@ -141,7 +141,6 @@ async function askMax(q) {
   }
   maxSays(r.text);
 }
-$('maxAskForm').addEventListener('submit', (e) => { e.preventDefault(); const q = $('maxAsk').value.trim(); if (q) { askMax(q); $('maxAsk').value = ''; } });
 afv.on('max:state', (on) => { S.maxWin = !!on; $('btnMaxOverlay').textContent = on ? 'Fermer Max par-dessus le simu' : 'Max par-dessus le simu'; if (on) pushMax(); });
 afv.on('max:action', (a) => {
   if (a.type === 'ready') pushMax();

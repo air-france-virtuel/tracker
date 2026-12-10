@@ -140,7 +140,8 @@
       "Le conseil de Max sur l’arrivée ne liste plus les autres approches possibles (« Aussi possibles : … ») : il donne seulement l’approche conseillée",
       "Max ne touche plus à l’avion : plus de gestes du copilote (lumières, APU, ceintures, transpondeur, spoilers, autobrake, volets, train), plus de réglages au FCU (paliers, montées, descente, vitesse, APPR), plus d’entrée dans le MCDU ni de lecture du TOD dans le F-PLN, et plus aucune annonce vocale sur ces gestes. Les réglages correspondants sont retirés. Le TOD vient de nouveau de SimBrief",
       "Nettoyage du tracker : le code des anciennes commandes de Max sur l’avion (FCU, MCDU, copilote, transpondeur), de l’écoute au micro et de l’ancienne carte collée à Max est retiré. Le tracker est plus léger, rien ne change pour toi",
-      "Les petites cases GSX secondaires (passerelle branchée ou retirée, repoussage demandé, avancement de l’embarquement, catering en cours) ne s’affichent plus dans le tracker"
+      "Les petites cases GSX secondaires (passerelle branchée ou retirée, repoussage demandé, avancement de l’embarquement, catering en cours) ne s’affichent plus dans le tracker",
+      "La case « Pose une question à Max » est retirée du tracker"
     ],
     "fixed": [
       "Altitude : le tracker affiche maintenant la même altitude que l’écran de vol de l’avion (niveau de vol standard au-dessus de 18 000 ft, altitude au calage du pilote en dessous). Avant, il montrait l’altitude géométrique, qui pouvait différer de plus de 1 000 ft (ex. FL298 au lieu de FL310)",

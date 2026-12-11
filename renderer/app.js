@@ -676,7 +676,10 @@ function renderAircraftSelect() {
 $('btnSimbrief').addEventListener('click', async () => {
   $('sbMsg').textContent = 'Chargement…';
   try {
-    S.plan = await afv.loadSimbrief();
+    const p = await afv.loadSimbrief();
+    const fit = planFitsPlanning(p);
+    if (!fit.ok) { $('sbMsg').textContent = fit.why; return; }
+    S.plan = p;
     $('sbMsg').textContent = 'Plan chargé.';
     renderPlan(); renderDayNext(false);
     renderMissionHint();
@@ -1077,6 +1080,7 @@ async function autoSimbrief() {
     if (S.flight) return;
     const same = S.plan && !S.plan.demo && planKey(S.plan) === planKey(p) && S.plan.generatedAt === p.generatedAt;
     if (same) return; // déjà chargé (bouton, journée de vols…)
+    if (!planFitsPlanning(p).ok) return; // pas le vol choisi dans le Planning du jour : pas chargé
     // au lancement du tracker : seulement un plan récent (moins de 3 h) et s'il n'y en a pas déjà un
     if (first && (S.plan || !p.generatedAt || Date.now() - p.generatedAt > 3 * 3600000)) return;
     S.plan = p; renderPlan(); renderMissionHint(); renderDayNext(false); try { renderPlanning(); } catch (e) { /* rien */ }
@@ -1742,7 +1746,7 @@ function pushCompact() {
 // ---------------- infos du jour : ton prochain vol (pris dans le Planning du jour) ----------------
 async function loadInfosNext() {
   if (!$('infoNext')) return;
-  try { if (!S.gen.flight) S.gen.flight = (await afv.genGet()).flight; } catch (e) { /* rien */ }
+  try { if (!S.gen.flight) S.gen.flight = (await afv.genGet()).flight; S.gen.known = true; } catch (e) { /* rien */ }
   const g = S.gen.flight, pl = S.plan;
   // vol en cours (suivi par le tracker, hors démo) : « Ton vol en cours » au lieu de « Ton prochain vol »
   const flying = S.flight && S.flight.mode !== 'demo';
@@ -1831,6 +1835,22 @@ function legDone(f) {
   return (S.reports || []).some((r) => r.mode !== 'demo' && r.from === f.from && r.to === f.to && new Date(r.date).toDateString() === today && (!f.depEst || Date.parse(r.date) > f.depEst - 3 * 3600000));
 }
 // Prochain vol de « Ma journée » (premier vol pas encore fait)
+// Le tracker de vol suit le Planning du jour : un plan SimBrief n'est chargé que s'il correspond au vol choisi
+function planFitsPlanning(p) {
+  const nx = nextDayLeg();
+  if (!nx) return { ok: false, why: 'Choisis d’abord ton vol dans « Planning du jour » : le tracker chargera alors ton plan SimBrief.' };
+  if (!p || !p.origin || !p.destination || p.origin.icao !== nx.f.from || p.destination.icao !== nx.f.to) {
+    return { ok: false, why: 'Ton dernier plan SimBrief' + (p && p.origin ? ' (' + p.origin.icao + ' → ' + p.destination.icao + ')' : '') + ' ne correspond pas à ton vol ' + (nx.f.number || '') + ' ' + nx.f.from + ' → ' + nx.f.to + '. Prépare ce vol dans SimBrief.' };
+  }
+  return { ok: true };
+}
+// hors vol : un plan qui ne correspond plus au vol choisi (ou plus de vol choisi) est retiré du tracker
+function dropPlanIfNotPlanned() {
+  if (S.flight || !S.plan || S.plan.demo || !(S.gen && S.gen.known)) return false; // planning pas encore lu : on ne retire rien
+  if (planFitsPlanning(S.plan).ok) return false;
+  S.plan = null; renderPlan(); renderMissionHint();
+  return true;
+}
 function nextDayLeg() {
   if (S.gen && S.gen.flight && !S.gen.flight.doneAt) {
     const i = S.gen.day ? Math.max(0, S.gen.day.findIndex((l) => l.key === S.gen.flight.key)) : 0;
@@ -1846,6 +1866,7 @@ function nextDayLeg() {
 async function renderDayNext(load) {
   const box = $('dayNext'); if (!box) return;
   if (load && !S.plan2.data) { try { S.plan2.data = await afv.getPlanning(false); } catch (e) { /* hors ligne */ } }
+  dropPlanIfNotPlanned();
   const nx = nextDayLeg();
   if (!nx || S.flight) { box.hidden = true; return; }
   const f = nx.f, own = companyPlane(S.plan2.myReg);
@@ -1874,7 +1895,7 @@ const GEN_CAT = { court: ['Court-courrier', 'moins de 1 500 km'], moyen: ['Moyen
 const GEN_CATS = { A320: ['court', 'moyen'], B77W: ['moyen', 'long'] };
 async function loadPlanning(refresh) {
   if (!S.plan2.company.length) await loadCompanyFleet();
-  if (!S.gen.airports) { try { const g = await afv.genGet(); S.gen.flight = g.flight; S.gen.day = g.day; S.gen.airports = g.airports; S.gen.hub = g.hub; S.gen.hubName = g.hubName; } catch (e) { /* rien */ } }
+  if (!S.gen.airports) { try { const g = await afv.genGet(); S.gen.flight = g.flight; S.gen.day = g.day; S.gen.known = true; S.gen.airports = g.airports; S.gen.hub = g.hub; S.gen.hubName = g.hubName; } catch (e) { /* rien */ } }
   if (!S.hg.fleet || !S.hg.fleet.length) await loadHangar(true);
   if (refresh) S.gen.seed++;
   await genLoad();
@@ -2378,6 +2399,8 @@ async function loadPlanForStart() {
   $('sbMsg').textContent = 'Chargement de ton dernier plan SimBrief…';
   try {
     const p = await afv.loadSimbrief();
+    const fit = planFitsPlanning(p);
+    if (!fit.ok) { $('sbMsg').textContent = fit.why; dropPlanIfNotPlanned(); return false; }
     const changed = !S.plan || planKey(S.plan) !== planKey(p) || S.plan.callsign !== p.callsign;
     S.plan = p;
     $('sbMsg').textContent = 'Plan chargé : ' + (p.callsign ? p.callsign + ' · ' : '') + p.origin.icao + ' → ' + p.destination.icao + '.';
@@ -2951,7 +2974,7 @@ document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-dayload]')) {
     const b = e.target.closest('[data-dayload]'); b.disabled = true; b.textContent = 'Chargement…';
     S.plan2.dayErr = '';
-    try { S.plan = await afv.loadSimbrief(); renderPlan(); renderMissionHint(); } catch (err) { S.plan2.dayErr = String((err && err.message) || err).replace(/^Error:\s*/, ''); }
+    try { const p = await afv.loadSimbrief(); const fit = planFitsPlanning(p); if (!fit.ok) throw new Error(fit.why); S.plan = p; renderPlan(); renderMissionHint(); } catch (err) { S.plan2.dayErr = String((err && err.message) || err).replace(/^Error:\s*/, ''); }
     renderPlanning(); return;
   }
   if (e.target.closest('[data-daygo]')) showTab('vol');

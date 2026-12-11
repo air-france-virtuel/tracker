@@ -119,7 +119,8 @@
       "Réglages › « Fermer REX Atmos quand je ferme MSFS » (activé par défaut) : quand MSFS est fermé, le tracker ferme aussi REX Atmos. Il vérifie d’abord que MSFS n’est vraiment plus lancé",
       "Carte de roulage plus claire : bandeau « prochaine consigne » comme un GPS (flèche, « Tourne à droite sur B dans 120 m », puis la suivante, distance restante), flèches blanches qui montrent le sens du chemin, noms de tous les taxiways autour, étiquettes qui gardent la même taille quand tu zoomes, points de passage trop proches regroupés, et la carte suit ton avion dès l’ouverture",
       "Fin du vol quand tu coupes les deux moteurs (plus avec le seul frein de parking) : Max te félicite ou pas selon ton atterrissage (superbe, bon, un peu ferme, dur, très dur), puis le tracker de vol détaché et la carte de roulage se ferment",
-      "Simulateur fermé ou retour au menu de MSFS : le vol en cours est annulé tout seul (pas de rapport) et le tracker revient à la préparation du vol. Une simple pause (Échap) n’annule rien, et si tu es déjà posé et arrêté à l’arrivée, le vol est terminé normalement avec son rapport"
+      "Simulateur fermé ou retour au menu de MSFS : le vol en cours est annulé tout seul (pas de rapport) et le tracker revient à la préparation du vol. Une simple pause (Échap) n’annule rien, et si tu es déjà posé et arrêté à l’arrivée, le vol est terminé normalement avec son rapport",
+      "Le Tracker de vol suit le Planning du jour : ton plan SimBrief n’est chargé que s’il correspond au vol choisi dans le Planning. Sans vol choisi, ou avec un plan qui ne correspond pas, le tracker ne le charge pas et te dit quoi faire"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

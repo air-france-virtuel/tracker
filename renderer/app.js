@@ -758,8 +758,20 @@ async function refreshDemoAccess() {
   S.isAdmin = a; const b = $('demoBox'); if (b) b.hidden = !a;
 }
 refreshDemoAccess();
+// simulateur fermé ou retour au menu : le tracker a annulé le vol
+afv.on('flight:cancelled', (d) => {
+  if (!S.flight) return;
+  resetFlightUi();
+  if (S.volDetached) afv.briefAction({ kind: 'vol', type: 'close' }); // tracker de vol détaché fermé aussi
+  const txt = 'Vol annulé : ' + ((d && d.why) || 'simulateur fermé') + '. Aucun rapport n’est enregistré.';
+  addAlert('Vol annulé', txt, 'red');
+  $('flightSub').textContent = txt;
+});
 $('btnStop').addEventListener('click', async () => {
   await afv.stopFlight();
+  resetFlightUi();
+});
+function resetFlightUi() {
   if (curAudio) curAudio.pause();
   maxStop();
   queue.length = 0;
@@ -771,7 +783,7 @@ $('btnStop').addEventListener('click', async () => {
   $('prep').hidden = false; $('live').hidden = true; $('btnStop').hidden = true;
   $('flightSub').textContent = 'Prépare ton vol pour commencer';
   renderPlan(); renderAircraftSelect();
-});
+}
 // Bouton « Lancer MSFS » : Microsoft Flight Simulator 2024 par Steam ou le Microsoft Store
 async function launchSim(btn) {
   if (btn) { btn.disabled = true; btn.textContent = 'Lancement…'; }

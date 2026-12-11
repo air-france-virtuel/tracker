@@ -118,7 +118,8 @@
       "Réglages › Scènes des aéroports : explication pour les pilotes sans Addons Linker (scènes rangées dans un dossier à part ou directement dans Community)",
       "Réglages › « Fermer REX Atmos quand je ferme MSFS » (activé par défaut) : quand MSFS est fermé, le tracker ferme aussi REX Atmos. Il vérifie d’abord que MSFS n’est vraiment plus lancé",
       "Carte de roulage plus claire : bandeau « prochaine consigne » comme un GPS (flèche, « Tourne à droite sur B dans 120 m », puis la suivante, distance restante), flèches blanches qui montrent le sens du chemin, noms de tous les taxiways autour, étiquettes qui gardent la même taille quand tu zoomes, points de passage trop proches regroupés, et la carte suit ton avion dès l’ouverture",
-      "Fin du vol quand tu coupes les deux moteurs (plus avec le seul frein de parking) : Max te félicite ou pas selon ton atterrissage (superbe, bon, un peu ferme, dur, très dur), puis le tracker de vol détaché et la carte de roulage se ferment"
+      "Fin du vol quand tu coupes les deux moteurs (plus avec le seul frein de parking) : Max te félicite ou pas selon ton atterrissage (superbe, bon, un peu ferme, dur, très dur), puis le tracker de vol détaché et la carte de roulage se ferment",
+      "Simulateur fermé ou retour au menu de MSFS : le vol en cours est annulé tout seul (pas de rapport) et le tracker revient à la préparation du vol. Une simple pause (Échap) n’annule rien, et si tu es déjà posé et arrêté à l’arrivée, le vol est terminé normalement avec son rapport"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",
@@ -192,7 +193,6 @@
       "Rapport de vol sur Discord : les vols terminés n’étaient pas enregistrés par le serveur, donc aucun rapport n’était posté dans #rapports-de-vol. C’est réparé (les vols en attente dans le tracker partent tout seuls)",
       "Briefing de Max : « Écouter » le lit une seule fois. Pendant la lecture, le bouton devient « Arrêter » (dans le tracker et dans la fenêtre détachée) pour couper la voix, et une lecture arrêtée ne repart plus toute seule",
       "Carte de roulage : les plans des aéroports de départ et d’arrivée sont chargés dès le début du vol (nouvel essai toutes les 3 minutes), avec 4 serveurs OpenStreetMap au lieu de 2. Moins de « Plan de l’aéroport indisponible » quand OpenStreetMap est saturé",
-      "Simulateur fermé : Max se tait. Sa voix est coupée, ses questions en attente sont annulées, il arrête de réessayer au MCDU, et le message « vol en pause » reste seulement écrit dans le tracker",
       "Vol quitté dans MSFS (retour au menu, avion déplacé d’un coup) : le tracker ignore les données de l’avion du menu, et Max ne règle plus les volets ni le reste",
       "GSX : Max ne dit plus « Repoussage en cours » pendant que tu choisis la direction du repoussage dans le menu GSX, seulement quand le tracteur pousse vraiment",
       "Max ne peut plus se cacher hors de l’écran : sa fenêtre reste toujours dans l’écran, et le bouton « Retrouver Max » (Tracker de vol, à côté de « Max par-dessus le simu ») le remet en bas à droite",

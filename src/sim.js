@@ -142,7 +142,7 @@ class SimLink extends EventEmitter {
       this.inSim = true;
       try {
         handle.subscribeToSystemEvent(EV_SIM, 'Sim');
-        handle.on('event', (e) => { if (e && e.clientEventId === EV_SIM) { this.inSim = e.data === 1; this.emit('log', 'MSFS : ' + (this.inSim ? 'vol chargé' : 'vol quitté (menu)')); if (!this.inSim) { this.lastData = null; this.fx = null; } } });
+        handle.on('event', (e) => { if (e && e.clientEventId === EV_SIM) { this.inSim = e.data === 1; this.emit('insim', this.inSim); this.emit('log', 'MSFS : ' + (this.inSim ? 'vol chargé' : 'vol quitté (menu)')); if (!this.inSim) { this.lastData = null; this.fx = null; } } });
       } catch (e) { /* ancienne version de SimConnect : on se fie aux données */ }
       handle.on('simObjectData', (r) => {
         if (r.requestID === REQ2) {

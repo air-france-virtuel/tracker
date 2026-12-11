@@ -218,6 +218,18 @@ function finishOnGround(why) {
   finishFlight();
 }
 
+// Simulateur fermé ou retour au menu de MSFS : le vol en cours est annulé (pas de rapport).
+// Déjà posé et arrêté à l'arrivée : c'est la fin normale du vol (rapport enregistré).
+// Une simple pause de MSFS (Échap) n'annule rien : seulement la vraie fermeture ou le retour au menu.
+function cancelFlight(why) {
+  if (!flight || flight.mode === 'demo' || flight.finished) return;
+  const e = flight.engine, last = e && e.last;
+  if (e && e.phase === PHASES.length - 2 && last && last.onGround && (last.gs || 0) < 5) { finishOnGround(why + ' après l’arrivée : vol terminé'); return; }
+  jlog('vol', 'Vol annulé : ' + why);
+  stopFlight();
+  send('flight:cancelled', { why });
+}
+
 function handleTelemetry(t) {
   lastTelemetry = Date.now();
   if (flight && flight.mode !== 'demo') { const fx = sim.fenix(); if (fx && fx.parkBrake) t.parkBrake = true; } // frein de parking du Fenix
@@ -1405,6 +1417,8 @@ app.whenReady().then(() => {
   });
 
   sim.on('status', (s) => send('sim:status', s));
+  sim.on('status', (st) => { if (st && st.connected === false) cancelFlight('simulateur fermé'); });
+  sim.on('insim', (v) => { if (v === false) cancelFlight('retour au menu de MSFS'); });
   // MSFS fermé : REX Atmos fermé aussi (réglage), une fois que MSFS n'est vraiment plus lancé
   let simWasUp = false;
   sim.on('status', (st) => {

@@ -60,7 +60,9 @@ function buf(n, bytes) {
   handle.emit('simObjectData', { requestID: 1, data: pos(48) }); // 180 NM plus loin d'un coup
   assert.strictEqual(got.length, n0 + 2, 'saut de position : ignoré'); assert.strictEqual(s.lastData, null);
   s.jumpUntil = 0; handle.emit('simObjectData', { requestID: 1, data: pos(48) }); assert.strictEqual(got.length, n0 + 3);
+  const ins = []; s.on('insim', (v) => ins.push(v));
   handle.emit('event', { clientEventId: 801, data: 0 }); assert.strictEqual(s.lastData, null);
+  assert.deepStrictEqual(ins, [false], 'retour au menu signalé (le tracker annule le vol)');
   handle.emit('simObjectData', { requestID: 1, data: pos(48) }); assert.strictEqual(got.length, n0 + 3, 'au menu : ignoré');
   handle.emit('event', { clientEventId: 801, data: 1 }); handle.emit('simObjectData', { requestID: 1, data: pos(48) }); assert.strictEqual(got.length, n0 + 4);
   // transpondeur : XPNDR_SET en BCD (4521 → 0x4521)

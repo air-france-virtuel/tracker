@@ -28,6 +28,7 @@ function parseLine(line) {
   } else if (noNum) {
     out.kind = 'arr'; out.gate = /gate/i.test(rest); rest = noNum[1];
   } else {
+    rest = rest.replace(/^holding point\s+(?=runway\b)/i, ''); // « holding point runway 26R » (ATC Les Ailes Tricolores)
     const hp = /^holding point\s+([A-Z0-9]+)\s*,\s*/i.exec(rest);
     if (hp) { out.holding = hp[1].toUpperCase(); rest = rest.slice(hp[0].length); }
     const rw = /^runway\s+(\d{1,2}[LRC]?)\s*,?\s*(?:via\s+)?/i.exec(rest);
@@ -42,7 +43,7 @@ function parseLine(line) {
     else if (/^[A-Z]{1,3}\d{0,3}$/i.test(part)) out.via.push(part.toUpperCase());
     // le reste (« expect … », phrases libres) est ignoré
   }
-  if (!out.via.length && !out.stand && out.kind !== 'arr') return null;
+  if (!out.via.length && !out.stand && out.kind !== 'arr' && !out.rwy) return null;
   return out;
 }
 
@@ -120,4 +121,6 @@ class BeyondAtc extends EventEmitter {
   }
 }
 
-module.exports = { BeyondAtc, parseLine, parsePush, parseSquawk, parseClearance, lastTaxi, LOG };
+// ATC Les Ailes Tricolores : il écrit ses roulages dans ce fichier, au même format que BeyondATC
+const LAT_ATC_LOG = path.join(os.homedir(), 'AppData', 'Local', 'LesAilesTricolores', 'atc-instructions.log');
+module.exports = { BeyondAtc, parseLine, parsePush, parseSquawk, parseClearance, lastTaxi, LOG, LAT_ATC_LOG };

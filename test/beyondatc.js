@@ -13,6 +13,14 @@ assert.strictEqual(d1.rwy, '09R'); assert.deepStrictEqual(d1.via, ['A', 'B', 'BD
 const arr = B.parseLine('[Instruction] LFV 2211, taxi to Stand 30 via M, F, A2, cross runway 16R.');
 assert.deepStrictEqual([arr.kind, arr.stand, arr.via.join(' '), arr.crossings.join(' ')], ['arr', '30', 'M F A2', '16R']);
 const g = B.parseLine('[Instruction] AFR123, taxi to gate K45 via N, NB1, hold short of runway 27R.');
+// ATC Les Ailes Tricolores : « taxi to holding point runway 26R » (sans taxiways) et « taxi to your stand »
+{
+  let x = B.parseLine('[Instruction] LAT1204, taxi to holding point runway 26R');
+  assert.deepStrictEqual([x.kind, x.rwy, x.via.length, x.holding], ['dep', '26R', 0, '']);
+  x = B.parseLine('[Instruction] LAT1204, taxi to your stand');
+  assert.deepStrictEqual([x.kind, x.stand], ['arr', '']);
+  assert.ok(/LesAilesTricolores/.test(B.LAT_ATC_LOG));
+}
 // variantes de BeyondATC à l'arrivée
 {
   const P = (l) => B.parseLine('[Instruction] AFR123, ' + l);

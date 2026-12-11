@@ -1109,7 +1109,7 @@ app.whenReady().then(() => {
         }
       }
       const base = { ok: true, icao: ap.icao, rwy, thr, ways: data.ways.map((w) => ({ k: w.k, ref: w.ref, g: w.g })), center: { lat: +ap.lat, lon: +ap.lon } };
-      if (opts && opts.atc && opts.atc.kind === 'dep') {
+      if (opts && opts.atc && opts.atc.kind === 'dep' && (opts.atc.via || []).length) { // sans taxiways donnés : plus court chemin (plus bas)
         const said = 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’au point d’arrêt ' + (opts.atc.holding || '') + ' de la piste ' + rwy + '.';
         if (!pos || !isFinite(pos.lat)) return Object.assign(base, { route: null, atc: opts.atc, say: said });
         const r = roulageMod.routeVia(data, pos, { via: opts.atc.via, crossings: opts.atc.crossings, holding: opts.atc.holding, thr });
@@ -1126,8 +1126,11 @@ app.whenReady().then(() => {
 
   // ---------- synchro BeyondATC : roulage donné par le contrôle ----------
   const batc = new (require('./beyondatc').BeyondAtc)();
-  const batcApply = () => { if (store.settings.batcSync === false) batc.stop(); else batc.start(); };
+  // ATC Les Ailes Tricolores : même lecture, depuis son propre fichier de roulages
+  const latAtc = new (require('./beyondatc').BeyondAtc)(require('./beyondatc').LAT_ATC_LOG);
+  const batcApply = () => { if (store.settings.batcSync === false) { batc.stop(); latAtc.stop(); } else { batc.start(); latAtc.start(); } };
   batc.on('taxi', (t) => send('batc:taxi', t));
+  latAtc.on('taxi', (t) => send('batc:taxi', Object.assign(t, { from: 'atc-lat' })));
   batc.on('push', (p) => send('batc:push', p));
   batc.on('clearance', (c) => send('batc:clearance', c)); // SID donnée par le contrôle
   // (Max ne règle plus le transpondeur : il ne touche plus à l'avion)

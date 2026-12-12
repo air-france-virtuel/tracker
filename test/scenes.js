@@ -57,6 +57,8 @@ fs.rmdirSync(path.join(community, 'aerosoft-lfpg-paris'));
 const m3 = []; S.activate(['LFPG'], community, pkgs, m3);
 const autre = pkg('Portugal/lpma-autre', { title: 'Madeira autre', content_type: 'SCENERY' });
 fs.symlinkSync(autre, path.join(community, 'lpma-autre'), 'junction');
+// un correctif de scène (fix StaleXCorps) à côté de la scène LFPG : pas un doublon
+fs.symlinkSync(pkg('Europe/stalexcorps-lfpg-fix', { title: 'LFPG Fix by StaleXCorps', content_type: 'SCENERY' }), path.join(community, 'stalexcorps-lfpg-fix'), 'junction');
 const cf = S.conflicts(['LFPG', 'LPMA', 'GCTS'], path.join(root, 'Packages'));
 assert.deepStrictEqual(cf.find((c) => c.icao === 'LFPG'), { icao: 'LFPG', kind: 'jeu', deactivate: ['LFPG base', 'Paris CDG (Marketplace)'], keep: ['Paris Charles de Gaulle'] }, 'scènes du jeu à désactiver, base Asobo comprise');
 off('asobo-airport-gcts', { title: 'Tenerife Sur (base)', content_type: 'SCENERY', creator: 'Asobo Studio' });

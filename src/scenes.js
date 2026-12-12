@@ -114,9 +114,11 @@ function conflicts(icaos, root, cache) {
   // toutes les scènes du jeu, y compris les aéroports de base d'Asobo / Microsoft (à la demande de la direction)
   const oPkgs = (cache && cache.official) || scan(officialDirs(root), 3);
   const base = (p) => /asobo|microsoft/i.test(p.creator) || /^(asobo|microsoft|fs-base|fs2024)/i.test(p.name);
+  // un correctif (« fix », « patch »…) complète une scène, il ne la remplace pas : ce n'est pas un doublon
+  const fix = (p) => /(^|[^a-z])(fix|fixes|hotfix|patch|correctif)([^a-z]|$)/i.test(p.name + ' ' + p.title);
   const out = [];
   for (const icao of [...new Set(icaos.filter(Boolean).map((x) => x.toUpperCase()))]) {
-    const c = forIcao(cPkgs, icao), o = forIcao(oPkgs, icao);
+    const c = forIcao(cPkgs, icao).filter((p) => !fix(p)), o = forIcao(oPkgs, icao).filter((p) => !fix(p));
     if (c.length && o.length) out.push({ icao, kind: o.every(base) ? 'base' : 'jeu', deactivate: o.map((p) => p.title || p.name), keep: c.map((p) => p.title || p.name) });
     else if (c.length > 1) out.push({ icao, kind: 'community', deactivate: c.slice(1).map((p) => p.title || p.name), keep: [c[0].title || c[0].name] });
   }

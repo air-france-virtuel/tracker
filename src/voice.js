@@ -65,6 +65,7 @@ function speakable(text, neural) {
     .replace(/\b(\d{1,2})\s?[hH]\b(?!\d)/g, (_m, h) => heures(h))
     .replace(/\bFL\s?(\d{2,3})\b/g, (_m, n) => 'niveau ' + spellDigits(n))
     .replace(/\b(?:piste|RWY)\s+(\d{2})([LRC]?)\b/gi, (_m, n, s) => 'piste ' + spellDigits(n) + (s ? { L: ' gauche', R: ' droite', C: ' centre' }[s.toUpperCase()] : ''))
+    .replace(/\b(0[1-9]|[12]\d|3[0-6])([LRC])\b/g, (_m, n, s) => n + { L: ' gauche', R: ' droite', C: ' centre' }[s]) // « la 27L » sans le mot piste
     // taxiways et portes en alphabet aéronautique : « sur B » → « sur Bravo », « porte A12 » → « porte Alfa 12 »
     .replace(/\b(sur|via|porte|place|parking|stand|arrêt|taxiway)\s+([A-Z]{1,3}\d{0,3}(?:(?:\s*,\s*|\s+(?:et|puis|à)\s+)[A-Z]{1,3}\d{0,3})*)(?![\w’'])/g, (_m, w, list) => w + ' ' + list.replace(/[A-Z]{1,3}\d{0,3}/g, nato))
     .replace(/(\d)\s?ft\/min\b/g, '$1 pieds par minute')
@@ -104,6 +105,7 @@ function speakNeural(raw) {
     .replace(/\b(\d{1,2}):(\d{2})\s?Z\b/g, (_m, h, m) => heures(h, m) + ' UTC')
     .replace(/\bFL\s?(\d{2,3})\b/g, (_m, n) => 'niveau ' + spellDigits(n))
     .replace(/\b(?:piste|RWY)\s+(\d{2})([LRC]?)\b/gi, (_m, n, s) => 'piste ' + spellDigits(n) + (s ? { L: ' gauche', R: ' droite', C: ' centre' }[s.toUpperCase()] : ''))
+    .replace(/\b(0[1-9]|[12]\d|3[0-6])([LRC])\b/g, (_m, n, s) => n + { L: ' gauche', R: ' droite', C: ' centre' }[s]) // « la 27L » sans le mot piste
     .replace(/(\d)\s?ft\/min\b/g, '$1 pieds par minute').replace(/(\d)\s?ft\b/g, '$1 pieds')
     .replace(/(\d)\s?kt\b/g, '$1 nœuds').replace(/(\d)\s?NM\b/g, '$1 nautiques')
     .replace(/\b(\d+)\s?min\b(?!\s*\/)/g, (_m, n) => n + (+n <= 1 ? ' minute' : ' minutes'))

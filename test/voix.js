@@ -9,6 +9,7 @@ assert.strictEqual(speakable('Il est 1h05 UTC.'), 'Il est 1 heure 5 UTC.');
 assert.strictEqual(speakable('vers 15h00 UTC'), 'vers 15 heures UTC');
 assert.strictEqual(speakable('Palier : monte au FL370.'), 'Palier : monte au niveau trois sept zéro.');
 assert.strictEqual(speakable('piste 27L'), 'piste deux sept gauche');
+assert.strictEqual(speakable('on garde la 27L (sur la 26R)', true), 'on garde la 27 gauche (sur la 26 droite)');
 assert.strictEqual(speakable('METAR de LFMN : CAVOK.'), 'métar de LFMN : CAVOK.');
 assert.strictEqual(speakable('Charge ton plan SimBrief.'), 'Charge ton plan simebrif.');
 // taxiways et portes en alphabet aéronautique

@@ -2837,9 +2837,22 @@ function renderLiveMap() {
       '<g transform="rotate(' + (p.hdg || 0) + ') scale(' + sz + ')"><circle r="7" fill="transparent"/><path d="' + PLANE + '" style="fill:' + col + ';stroke:' + halo + ';stroke-width:.6"/></g>' +
       '<text x="' + (2.6 * k) + '" y="' + (-1.6 * k) + '" font-size="' + (2.6 * k) + '" font-weight="700" fill="' + ink + '" paint-order="stroke" stroke="' + halo + '" stroke-width="' + (0.7 * k) + '">' + esc(p.pseudo) + (p.cs ? ' · ' + esc(p.cs) : '') + '</text></g>';
   }
+  // trafic de l'ATC Les Ailes Tricolores : avions LAT pilotés par l'ordinateur (bleu clair, « IA »)
+  for (const a of S.atcTraffic || []) {
+    const sz = 0.34 * k;
+    h2 += '<g transform="translate(' + MX(a.lon).toFixed(3) + ' ' + MY(a.lat).toFixed(3) + ')"><title>' + esc(a.callsign + ' · trafic de l’ATC' + (a.from ? ' · ' + a.from + ' → ' + a.to : '') + (a.onGround ? ' · au sol' : ' · ' + (a.alt >= 18000 ? 'FL' + Math.round(a.alt / 100) : a.alt + ' ft'))) + '</title>' +
+      '<g transform="rotate(' + (a.hdg || 0) + ') scale(' + sz + ')"><path d="' + PLANE + '" style="fill:#5B9BD5;stroke:' + halo + ';stroke-width:.6;opacity:.9"/></g>' +
+      (w < 60 ? '<text x="' + (2.2 * k) + '" y="' + (-1.3 * k) + '" font-size="' + (2.1 * k) + '" font-weight="600" fill="' + ink + '" opacity=".8" paint-order="stroke" stroke="' + halo + '" stroke-width="' + (0.6 * k) + '">' + esc(a.callsign) + ' · IA</text>' : '') + '</g>';
+  }
   svg.querySelector('.fg').innerHTML = h2;
   $('liveCredit').textContent = svg.dataset.credit || '';
 }
+afv.on('atc:traffic', (list) => {
+  S.atcTraffic = Array.isArray(list) ? list : [];
+  const n = S.atcTraffic.length, sub = $('liveTrafic');
+  if (sub) sub.textContent = n ? '+ ' + n + ' avion' + (n > 1 ? 's' : '') + ' LAT du trafic de l’ATC (bleu clair)' : '';
+  renderLiveMap();
+});
 function setLiveView(vb) {
   liveVB = vb;
   document.querySelectorAll('[data-liveview]').forEach((b) => b.classList.toggle('on', VIEWS[b.dataset.liveview].join() === vb.join()));

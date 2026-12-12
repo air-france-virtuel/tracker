@@ -1146,6 +1146,18 @@ app.whenReady().then(() => {
   const batcApply = () => { if (store.settings.batcSync === false) { batc.stop(); latAtc.stop(); } else { batc.start(); latAtc.start(); } };
   batc.on('taxi', (t) => send('batc:taxi', t));
   latAtc.on('taxi', (t) => send('batc:taxi', Object.assign(t, { from: 'atc-lat' })));
+  // avions LAT du trafic de l'ATC Les Ailes Tricolores : position lue toutes les 5 s (fichier écrit par l'ATC)
+  const ATC_TRAFFIC = path.join(require('os').homedir(), 'AppData', 'Local', 'LesAilesTricolores', 'atc-traffic.json');
+  let atcTrafficSent = false;
+  setInterval(() => {
+    let list = [];
+    try {
+      const d = JSON.parse(fs.readFileSync(ATC_TRAFFIC, 'utf8'));
+      if (d && Date.now() - d.at < 30000 && Array.isArray(d.aircraft)) list = d.aircraft.slice(0, 60);
+    } catch (e) { /* ATC pas lancé */ }
+    if (list.length || atcTrafficSent) send('atc:traffic', list);
+    atcTrafficSent = list.length > 0;
+  }, 5000);
   batc.on('push', (p) => send('batc:push', p));
   batc.on('clearance', (c) => send('batc:clearance', c)); // SID donnée par le contrôle
   // (Max ne règle plus le transpondeur : il ne touche plus à l'avion)

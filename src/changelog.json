@@ -123,7 +123,8 @@
       "Le Tracker de vol suit le Planning du jour : ton plan SimBrief n’est chargé que s’il correspond au vol choisi dans le Planning. Sans vol choisi, ou avec un plan qui ne correspond pas, le tracker ne le charge pas et te dit quoi faire",
       "Lien avec l’ATC Les Ailes Tricolores : quand ton ATC donne le roulage (vers la piste ou vers ton poste), Max affiche la carte de roulage avec le chemin, comme avec BeyondATC. Sans taxiways donnés, le tracker trace le plus court chemin",
       "Bouton « Annuler le vol » pendant le suivi (à la place de « Arrêter le suivi ») : un deuxième clic confirme, le vol est annulé sans rapport",
-      "Annuler le vol (bouton, simulateur fermé ou retour au menu) annule aussi le vol ou la journée choisis dans le Planning du jour, et libère l’avion réservé"
+      "Annuler le vol (bouton, simulateur fermé ou retour au menu) annule aussi le vol ou la journée choisis dans le Planning du jour, et libère l’avion réservé",
+      "Voix Azure pour Max (Réglages › Voix de Max) : avec une clé Microsoft Azure Speech, Max parle avec une voix bien plus naturelle (Henri, Rémy, Denise…), et ses lèvres bougent toujours avec la voix. Sans clé ou si Azure ne répond pas, il reprend la voix installée sur le PC"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

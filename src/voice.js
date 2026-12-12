@@ -50,8 +50,11 @@ const EN_CALLS = [
   [/\bFlaps (zero|one|two|three|full)\b/g, (_m, w) => 'flapse ' + ({ zero: 'ziro', one: 'ouane', two: 'tou', three: 'tri', full: 'foule' })[w]],
   [/\bGear down\b/g, 'guire daoune']
 ];
-function speakable(text) {
-  return EN_CALLS.reduce((s, [re, by]) => s.replace(re, by), String(text || ''))
+// neural : voix Azure (elle lit bien l'anglais) → sans les prononciations « à la française » prévues pour Pierre
+function speakable(text, neural) {
+  const raw = String(text || '');
+  if (neural) return speakNeural(raw);
+  return EN_CALLS.reduce((s, [re, by]) => s.replace(re, by), raw)
     .replace(/<[^>]+>/g, ' ')
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
     // masses : « 9,7 t » → « 9,7 tonnes » (et pas la lettre T)
@@ -92,6 +95,22 @@ function speakable(text) {
     .replace(/[’‘]/g, "'")
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function speakNeural(raw) {
+  return raw.replace(/<[^>]+>/g, ' ')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+    .replace(/(\d) ?t\b(?![-'’])/g, '$1 tonnes')
+    .replace(/\b(\d{1,2}):(\d{2})\s?Z\b/g, (_m, h, m) => heures(h, m) + ' UTC')
+    .replace(/\bFL\s?(\d{2,3})\b/g, (_m, n) => 'niveau ' + spellDigits(n))
+    .replace(/\b(?:piste|RWY)\s+(\d{2})([LRC]?)\b/gi, (_m, n, s) => 'piste ' + spellDigits(n) + (s ? { L: ' gauche', R: ' droite', C: ' centre' }[s.toUpperCase()] : ''))
+    .replace(/(\d)\s?ft\/min\b/g, '$1 pieds par minute').replace(/(\d)\s?ft\b/g, '$1 pieds')
+    .replace(/(\d)\s?kt\b/g, '$1 nœuds').replace(/(\d)\s?NM\b/g, '$1 nautiques')
+    .replace(/\b(\d+)\s?min\b(?!\s*\/)/g, (_m, n) => n + (+n <= 1 ? ' minute' : ' minutes'))
+    .replace(/(\d)\s?km(?![\wÀ-ÿ])/g, '$1 kilomètres').replace(/(\d)\s?m(?![\wÀ-ÿ²³])/g, '$1 mètres')
+    .replace(/(\d)\s?°/g, '$1 degrés').replace(/(\d)\s?%/g, '$1 pour cent')
+    .replace(/\bTOD\b/g, 'T O D')
+    .replace(/[→·•]/g, ',').replace(/\s+/g, ' ').trim();
 }
 
 // ---------- installation : archive .tar.bz2 lue en flux, vérifiée, extraite dans le dossier de la voix ----------

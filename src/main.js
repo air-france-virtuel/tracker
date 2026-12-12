@@ -991,8 +991,23 @@ app.whenReady().then(() => {
   ipcMain.handle('voice:download', () => voice.download());
   // La voix tourne dans son propre processus, fermé après 3 minutes sans parler : la mémoire est rendue à Windows.
   const voiceProc = new Proc(path.join(__dirname, 'voice-worker.js'), [path.join(dataDir(), 'voix')], 3 * 60000, 'Voix de Max');
+  // voix Azure (si une clé est réglée), sinon la voix installée sur le PC
+  let azureVoice = null, azureFail = '';
   ipcMain.handle('voice:speak', async (_e, text, force) => {
     if (!force && !store.settings.maxVoice) return null;
+    const st = store.settings;
+    if (st.azureKey && st.voiceEngine !== 'piper') {
+      try {
+        if (!azureVoice) azureVoice = new (require('./azure-voice').AzureVoice)(app.getPath('userData'));
+        const r = await azureVoice.speak(require('./voice').speakable(String(text || '').slice(0, 600), true), { key: st.azureKey, region: st.azureRegion, voice: st.azureVoice });
+        azureFail = '';
+        return r;
+      } catch (e) {
+        const msg = String((e && e.message) || e);
+        if (msg !== azureFail) { azureFail = msg; jlog('alerte', 'voix Azure : ' + msg + ' (voix du PC à la place)'); }
+        if (!voice.status().installed) return force ? { error: 'voix Azure : ' + msg } : null;
+      }
+    }
     if (!voice.status().installed) return null;
     try { return await voiceProc.call({ text: String(text || '').slice(0, 600) }); } catch (e) {
       const msg = String((e && e.message) || e);

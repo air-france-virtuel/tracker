@@ -409,6 +409,18 @@
         <div class="card settings">
           <h2>Voix de Max</h2>
           <div id="voiceCard"></div>
+          <h3 style="margin-top:14px">Voix Azure (meilleure qualité, internet)</h3>
+          <p class="muted small">Avec une clé Microsoft Azure Speech (gratuite jusqu’à 500 000 caractères par mois), Max parle avec une voix bien plus naturelle. La clé reste sur ton PC. Sans clé ou si Azure ne répond pas, Max reprend la voix installée ci-dessus.</p>
+          <div>
+            <label class="field">Clé Azure Speech <input type="password" id="sAzKey" autocomplete="off" placeholder="colle ta clé ici"></label>
+            <label class="field">Région <input id="sAzRegion" placeholder="francecentral"></label>
+            <label class="field">Voix de Max <select id="sAzVoice">
+              <option value="fr-FR-HenriNeural">Henri (homme)</option><option value="fr-FR-RemyMultilingualNeural">Rémy (homme, multilingue)</option>
+              <option value="fr-FR-AlainNeural">Alain (homme)</option><option value="fr-FR-ClaudeNeural">Claude (homme)</option>
+              <option value="fr-FR-JeromeNeural">Jérôme (homme)</option><option value="fr-FR-DeniseNeural">Denise (femme)</option>
+              <option value="fr-FR-VivienneMultilingualNeural">Vivienne (femme, multilingue)</option></select></label>
+          </div>
+          <div class="row wrap"><button class="btn ghost" id="btnAzTest">Écouter la voix Azure</button><span class="muted small" id="azMsg"></span></div>
         </div>
         <p class="muted small">Les Ailes Tricolores est un projet de loisir non officiel, gratuit, sans lien avec Air France ni avec une autre compagnie aérienne réelle. Les vols réels et l’actualité affichés servent uniquement à informer.</p>
       </div>

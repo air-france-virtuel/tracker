@@ -76,7 +76,7 @@ function pushMax() {
     route: S.flight ? ((pl && pl.callsign) || 'Vol libre') + (pl ? ' · ' + pl.origin.icao + ' → ' + pl.destination.icao : '') : '',
     phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '',
     msg: $('maxSay').textContent, msgAt: S.maxHist && S.maxHist.length ? S.maxHist[S.maxHist.length - 1].at : 0, hist: (S.maxHist || []).slice(0, -1).reverse(), muted: !!S.maxMuted,
-    voice: !S.maxMuted && !!(S.store && S.store.settings.maxVoice) && !!(S.voice && S.voice.installed), // Max va parler : le copilote attend sa voix pour écrire
+    voice: !S.maxMuted && !!(S.store && S.store.settings.maxVoice) && voiceReady(), // Max va parler : le copilote attend sa voix pour écrire
     speech: S.maxSpeech || null, // voix en cours : texte et volume toutes les 40 ms, pour les lèvres du copilote
     prompt: S.maxPrompt ? { text: S.maxPrompt.text, yes: S.maxPrompt.yes, no: S.maxPrompt.no } : null,
     tod: todLine(),
@@ -162,7 +162,7 @@ let maxSrc = null;
 let audioCtx = null;
 S.maxMuted = false;
 function maxSpeak(text, force, onEnd) {
-  if (!force && (S.maxMuted || !S.store || !S.store.settings.maxVoice || !S.voice || !S.voice.installed)) { if (onEnd) onEnd(); return Promise.resolve(false); }
+  if (!force && (S.maxMuted || !S.store || !S.store.settings.maxVoice || !voiceReady())) { if (onEnd) onEnd(); return Promise.resolve(false); }
   maxQueue.push({ text, force, onEnd });
   while (maxQueue.length > 2) { const old = maxQueue.shift(); if (old.onEnd) old.onEnd(); } // on garde les messages les plus récents
   return runMaxQueue();
@@ -895,9 +895,9 @@ $('btnMaxReset').addEventListener('click', async () => { if (!S.maxWin) openMax(
 $('btnMaxOverlay').addEventListener('click', () => { if (S.maxWin) afv.maxClose(); else openMax(); });
 function renderMaxVoiceHint() {
   const s = S.store ? S.store.settings : {};
-  const show = !!s.maxVoice && !(S.voice && S.voice.installed);
+  const show = !!s.maxVoice && !voiceReady();
   $('maxVoiceHint').hidden = !show;
-  $('btnMaxMute').hidden = !s.maxVoice || !(S.voice && S.voice.installed);
+  $('btnMaxMute').hidden = !s.maxVoice || !voiceReady();
 }
 
 // ---------------- événements du tracker ----------------
@@ -1298,10 +1298,13 @@ $('btnCopyFb').addEventListener('click', async () => {
 });
 
 // ---------------- réglages ----------------
+// Max peut parler : voix installée sur le PC, ou voix Azure (clé réglée)
+function voiceReady() { return !!((S.voice && S.voice.installed) || (S.store && S.store.settings && S.store.settings.azureKey)); }
 function renderSettings() {
   const s = S.store.settings;
   $('sPilot').value = s.pilot; $('sSimbrief').value = s.simbrief; $('sAnn').checked = s.announcements;
   $('sVol').value = s.volume; $('sHard1').value = s.hard1; $('sHard2').value = s.hard2;
+  $('sAzKey').value = s.azureKey || ''; $('sAzRegion').value = s.azureRegion || 'francecentral'; $('sAzVoice').value = s.azureVoice || 'fr-FR-HenriNeural';
   $('sMaxVoice').checked = s.maxVoice !== false; $('sDiscord').checked = s.discord !== false; $('sChat').checked = s.chat !== false; $('sMaxOverlay').checked = s.maxOverlay !== false; $('sLive').checked = s.liveShare !== false; $('sDiscordFlights').checked = s.discordFlights !== false; $('sBatc').checked = s.batcSync !== false; $('sScenes').checked = s.scenesAuto !== false; $('sCloseRex').checked = s.closeRex !== false; scenesInfo(); $('sTray').checked = s.closeToTray !== false; $('sMaxVol').value = s.maxVolume != null ? s.maxVolume : 0.9;
 }
 
@@ -1337,12 +1340,21 @@ afv.on('voice:status', (v) => { S.voice = v; renderVoice(); renderMaxVoiceHint()
 $('btnSaveSettings').addEventListener('click', async () => {
   const h1 = Math.max(200, +$('sHard1').value || 600);
   const h2 = Math.max(h1 + 50, +$('sHard2').value || 900);
-  S.store.settings = await afv.setSettings({ pilot: $('sPilot').value.trim(), simbrief: $('sSimbrief').value.trim(), announcements: $('sAnn').checked, volume: +$('sVol').value, hard1: h1, hard2: h2, maxVoice: $('sMaxVoice').checked, maxVolume: +$('sMaxVol').value, discord: $('sDiscord').checked, chat: $('sChat').checked, maxOverlay: $('sMaxOverlay').checked, liveShare: $('sLive').checked, discordFlights: $('sDiscordFlights').checked, batcSync: $('sBatc').checked, scenesAuto: $('sScenes').checked, closeRex: $('sCloseRex').checked, closeToTray: $('sTray').checked });
+  S.store.settings = await afv.setSettings({ azureKey: $('sAzKey').value.trim(), azureRegion: $('sAzRegion').value.trim() || 'francecentral', azureVoice: $('sAzVoice').value, pilot: $('sPilot').value.trim(), simbrief: $('sSimbrief').value.trim(), announcements: $('sAnn').checked, volume: +$('sVol').value, hard1: h1, hard2: h2, maxVoice: $('sMaxVoice').checked, maxVolume: +$('sMaxVol').value, discord: $('sDiscord').checked, chat: $('sChat').checked, maxOverlay: $('sMaxOverlay').checked, liveShare: $('sLive').checked, discordFlights: $('sDiscordFlights').checked, batcSync: $('sBatc').checked, scenesAuto: $('sScenes').checked, closeRex: $('sCloseRex').checked, closeToTray: $('sTray').checked });
   $('setMsg').textContent = 'Réglages enregistrés.';
   if (!S.store.settings.maxVoice) maxStop();
   renderSettings(); renderFleet(); renderMaxVoiceHint();
 });
 $('btnOpenData').addEventListener('click', () => afv.openFolder('donnees'));
+// essai de la voix Azure avec la clé tapée (enregistre d'abord les réglages de la voix)
+$('btnAzTest').addEventListener('click', async () => {
+  const b = $('btnAzTest'); b.disabled = true; $('azMsg').textContent = 'Max prépare sa phrase…';
+  S.store.settings = await afv.setSettings({ azureKey: $('sAzKey').value.trim(), azureRegion: $('sAzRegion').value.trim() || 'francecentral', azureVoice: $('sAzVoice').value });
+  const r = await afv.voiceSpeak('Salut commandant ! C’est Max, ton copilote, avec ma nouvelle voix. Bon vol !', true);
+  if (r && r.samples && r.samples.length) { maxStop(); $('azMsg').textContent = S.store.settings.azureKey ? 'Voix Azure active.' : 'Pas de clé : voix du PC.'; await playSamples(r); }
+  else $('azMsg').textContent = 'Max n’a pas pu parler : ' + ((r && r.error) || 'pas de réponse') + '.';
+  b.disabled = false; renderMaxVoiceHint();
+});
 
 // ---------------- mises à jour ----------------
 let UPD = { state: 'idle' };

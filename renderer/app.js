@@ -770,9 +770,20 @@ afv.on('flight:cancelled', (d) => {
   addAlert('Vol annulé', txt, 'red');
   $('flightSub').textContent = txt;
 });
+// « Annuler le vol » : deux clics (le premier demande confirmation pendant 5 s), aucun rapport enregistré
+let stopAsk = 0;
 $('btnStop').addEventListener('click', async () => {
+  const b = $('btnStop');
+  if (Date.now() - stopAsk > 5000) {
+    stopAsk = Date.now(); b.textContent = 'Confirmer l’annulation ?';
+    setTimeout(() => { if (Date.now() - stopAsk >= 5000) b.textContent = 'Annuler le vol'; }, 5100);
+    return;
+  }
+  stopAsk = 0; b.textContent = 'Annuler le vol';
   await afv.stopFlight();
   resetFlightUi();
+  addAlert('Vol annulé', 'Tu as annulé le vol : aucun rapport n’est enregistré.', 'red');
+  $('flightSub').textContent = 'Vol annulé. Prépare ton vol pour recommencer';
 });
 function resetFlightUi() {
   if (curAudio) curAudio.pause();
@@ -851,7 +862,7 @@ afv.on('flight:paused', (d) => {
     maxStop(); setPrompt(null);
     const text = 'Je ne reçois plus rien du simulateur : ton vol est en pause. Tu as terminé ? Sinon, relance MSFS et le vol reprendra tout seul.';
     maxSays(text, true);
-    setPrompt({ text: 'Simulateur fermé : arrêter le vol ?', yes: 'Arrêter le vol', no: 'Je vais reprendre', onYes: () => $('btnStop').click(), onNo: () => maxSays('D’accord, je garde ton vol en pause. Relance le simulateur au même endroit.', true) });
+    setPrompt({ text: 'Simulateur fermé : arrêter le vol ?', yes: 'Arrêter le vol', no: 'Je vais reprendre', onYes: async () => { await afv.stopFlight(); resetFlightUi(); }, onNo: () => maxSays('D’accord, je garde ton vol en pause. Relance le simulateur au même endroit.', true) });
   } else {
     if (S.maxPrompt && /Simulateur fermé/.test(S.maxPrompt.text)) setPrompt(null);
     maxSays('Simulateur de retour : le vol reprend.');

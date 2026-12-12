@@ -3326,20 +3326,10 @@ S.batc = null;
 afv.on('batc:taxi', async (t) => {
   S.batc = Object.assign({ at: Date.now() }, t);
   if (!S.plan || S.plan.demo) return;
-  if (t.kind === 'dep') S.taxi.saidFlight = S.flight; // pas de deuxième annonce « maison » au roulage
   const d = await showTaxiMap({ side: t.kind, atc: S.batc });
   if (d) { maxStop(); maxSays(d.ok ? d.say : d.error); }
 });
-// Au roulage, Max annonce une fois le chemin jusqu'à la piste (vol réel, pas en démo)
-setInterval(async () => {
-  if (!S.flight || !S.plan || S.plan.demo || S.phase !== 1) return;
-  const i = taxiInfo(); if (!i || !i.pos || !i.rwy) return;
-  if (S.taxi.saidFlight === S.flight) return; // une fois par vol
-  S.taxi.saidFlight = S.flight;
-  if (S.taxiMax && S.taxiMax.side === 'dep') return; // carte déjà affichée (repoussage ou roulage du contrôle)
-  // la carte s'affiche dans la fenêtre de Max (par-dessus le simu), avec le chemin annoncé
-  try { const d = await showTaxiMap({ side: 'dep', atc: S.batc && S.batc.kind === 'dep' && Date.now() - S.batc.at < 40 * 60000 ? S.batc : null }); if (d && d.ok && d.route) maxSays(d.say); } catch (e) { /* plan de l'aéroport indisponible */ }
-}, 4000);
+// (Max n'annonce plus de chemin « maison » au roulage : il attend le roulage donné par le contrôle)
 
 // ---------------- fond d'écran ----------------
 const WALLS = [

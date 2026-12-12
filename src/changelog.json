@@ -125,7 +125,8 @@
       "Bouton « Annuler le vol » pendant le suivi (à la place de « Arrêter le suivi ») : un deuxième clic confirme, le vol est annulé sans rapport",
       "Annuler le vol (bouton, simulateur fermé ou retour au menu) annule aussi le vol ou la journée choisis dans le Planning du jour, et libère l’avion réservé",
       "Voix Azure pour Max (Réglages › Voix de Max) : avec une clé Microsoft Azure Speech, Max parle avec une voix bien plus naturelle (Henri, Rémy, Denise…), et ses lèvres bougent toujours avec la voix. Sans clé ou si Azure ne répond pas, il reprend la voix installée sur le PC",
-      "Pilotes en vol : les avions Les Ailes Tricolores du trafic de l’ATC Les Ailes Tricolores apparaissent aussi sur la carte (en bleu clair, marqués « IA »), avec leur indicatif, leur route et leur altitude"
+      "Pilotes en vol : les avions Les Ailes Tricolores du trafic de l’ATC Les Ailes Tricolores apparaissent aussi sur la carte (en bleu clair, marqués « IA »), avec leur indicatif, leur route et leur altitude",
+      "ATC Les Ailes Tricolores : dès que le contrôle approuve le repoussage, Max affiche la carte de roulage jusqu’à la piste (le chemin s’ajoute quand le roulage est donné)"
     ],
     "removed": [
       "Historique des versions : les anciennes versions bêta (0.1.0 à 0.9.0) n’apparaissent plus, l’historique commence à la 1.0.0",

@@ -20,6 +20,7 @@ const g = B.parseLine('[Instruction] AFR123, taxi to gate K45 via N, NB1, hold s
   x = B.parseLine('[Instruction] LAT1204, taxi to your stand');
   assert.deepStrictEqual([x.kind, x.stand], ['arr', '']);
   assert.ok(/LesAilesTricolores/.test(B.LAT_ATC_LOG));
+  assert.deepStrictEqual(B.parsePush('[Instruction] LAT1204, pushback and engine start approved, face east'), { gate: '', approved: true }, 'repoussage approuvé par l’ATC LAT');
 }
 // variantes de BeyondATC à l'arrivée
 {

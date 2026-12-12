@@ -1146,6 +1146,7 @@ app.whenReady().then(() => {
   const batcApply = () => { if (store.settings.batcSync === false) { batc.stop(); latAtc.stop(); } else { batc.start(); latAtc.start(); } };
   batc.on('taxi', (t) => send('batc:taxi', t));
   latAtc.on('taxi', (t) => send('batc:taxi', Object.assign(t, { from: 'atc-lat' })));
+  latAtc.on('push', (p) => send('batc:push', p)); // repoussage approuvé par l'ATC LAT : carte de roulage tout de suite
   // avions LAT du trafic de l'ATC Les Ailes Tricolores : position lue toutes les 5 s (fichier écrit par l'ATC)
   const ATC_TRAFFIC = path.join(require('os').homedir(), 'AppData', 'Local', 'LesAilesTricolores', 'atc-traffic.json');
   let atcTrafficSent = false;

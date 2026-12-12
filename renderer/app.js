@@ -765,11 +765,20 @@ refreshDemoAccess();
 afv.on('flight:cancelled', (d) => {
   if (!S.flight) return;
   resetFlightUi();
+  cancelPlanned().catch(() => {}); // le vol du Planning du jour est annulé aussi
   if (S.volDetached) afv.briefAction({ kind: 'vol', type: 'close' }); // tracker de vol détaché fermé aussi
-  const txt = 'Vol annulé : ' + ((d && d.why) || 'simulateur fermé') + '. Aucun rapport n’est enregistré.';
+  const txt = 'Vol annulé : ' + ((d && d.why) || 'simulateur fermé') + '. Aucun rapport n’est enregistré, et il est retiré de ton Planning du jour.';
   addAlert('Vol annulé', txt, 'red');
   $('flightSub').textContent = txt;
 });
+// Annule le vol (ou la journée) choisi dans le Planning du jour et libère l'avion réservé
+async function cancelPlanned() {
+  const g = S.gen && S.gen.flight;
+  if (!g) return;
+  S.gen.flight = await afv.genPick(null); S.gen.day = null;
+  if (!g.doneAt && g.reg && (bookingOf(g.reg) || {}).mine) { await afv.fleetRelease(g.reg, 0); await loadBookings(true); }
+  renderPlanning(); renderDayNext(false);
+}
 // « Annuler le vol » : deux clics (le premier demande confirmation pendant 5 s), aucun rapport enregistré
 let stopAsk = 0;
 $('btnStop').addEventListener('click', async () => {
@@ -782,7 +791,8 @@ $('btnStop').addEventListener('click', async () => {
   stopAsk = 0; b.textContent = 'Annuler le vol';
   await afv.stopFlight();
   resetFlightUi();
-  addAlert('Vol annulé', 'Tu as annulé le vol : aucun rapport n’est enregistré.', 'red');
+  try { await cancelPlanned(); } catch (e) { /* planning indisponible */ } // le vol du Planning du jour est annulé aussi
+  addAlert('Vol annulé', 'Tu as annulé le vol : aucun rapport n’est enregistré, et il est retiré de ton Planning du jour.', 'red');
   $('flightSub').textContent = 'Vol annulé. Prépare ton vol pour recommencer';
 });
 function resetFlightUi() {
@@ -2098,12 +2108,7 @@ document.addEventListener('click', async (e) => {
   const c = e.target.closest('[data-gencat]'); if (c && !c.disabled) { S.gen.cat = c.dataset.gencat; S.gen.res = null; renderPlanning(); genLoad(); return; }
   if (e.target.closest('[data-genfromreset]')) { S.gen.from = null; genLoad(); return; }
   const t = e.target.closest('[data-gentake]'); if (t) { const f = S.gen.res && S.gen.res.flights.find((x) => x.key === t.dataset.gentake); if (f) genTake(f); return; }
-  if (e.target.closest('[data-gencancel]')) {
-    const g = S.gen.flight;
-    S.gen.flight = await afv.genPick(null); S.gen.day = null;
-    if (g && !g.doneAt && g.reg && (bookingOf(g.reg) || {}).mine) { await afv.fleetRelease(g.reg, 0); await loadBookings(true); }
-    renderPlanning(); renderDayNext(false); return;
-  }
+  if (e.target.closest('[data-gencancel]')) { await cancelPlanned(); return; }
 });
 document.addEventListener('change', (e) => {
   if (e.target && e.target.id === 'genFromSel') { S.gen.from = e.target.value; genLoad(); }

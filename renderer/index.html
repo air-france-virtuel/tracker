@@ -429,6 +429,10 @@
     <section class="tab" id="tab-maj">
       <header class="top"><div><h1>Mises à jour</h1><div class="sub">Les nouvelles versions s’installent toutes seules</div></div><button class="btn ghost" id="btnCheckUpd">Rechercher une mise à jour</button></header>
       <div class="body">
+        <div class="card" style="margin-bottom:16px">
+          <label for="updTest"><input type="checkbox" id="updTest" disabled> <b>Recevoir les versions de test</b></label>
+          <p class="muted small" id="updChannelInfo" aria-live="polite"></p>
+        </div>
         <div class="card" id="updCard"></div>
         <h3>Historique des versions</h3>
         <div id="changelog"></div>

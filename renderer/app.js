@@ -1363,7 +1363,19 @@ function changeList(v) {
   return '<ul>' + li('add', 'Ajouté', v.added) + li('rem', 'Retiré', v.removed) + li('fix', 'Corrigé', v.fixed) + '</ul>';
 }
 function stripHtml(h) { const d = document.createElement('div'); d.innerHTML = String(h || '').replace(/<\/(p|li|h\d)>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').replace(/<li>/gi, '• '); return d.textContent.replace(/\n{3,}/g, '\n\n').trim(); }
+$('updTest').addEventListener('change', async e => {
+  e.target.disabled = true;
+  try { UPD = await afv.setUpdateChannel(e.target.checked); }
+  catch { alert('Impossible de changer de canal. Réessaie après le redémarrage du tracker.'); }
+  renderUpdate();
+});
 function renderUpdate() {
+  const locked = ['checking','downloading','ready','blocked','dev'].includes(UPD.state);
+  $('updTest').checked = !!UPD.testChannel;
+  $('updTest').disabled = $('btnCheckUpd').disabled = locked;
+  $('updChannelInfo').textContent = UPD.testChannel
+    ? 'Canal Test · Les préversions peuvent contenir des bugs. Décoche pour attendre la prochaine version stable plus récente.'
+    : 'Canal Stable · Tu recevras uniquement les versions stables plus récentes. Vérification au démarrage puis toutes les 4 heures.';
   const u = UPD;
   const cur = $('ver').textContent;
   let h = '<div class="row between"><div><div class="muted small">Version installée</div><b style="font-size:18px;color:#0A1E4A">' + esc(cur) + '</b></div>';

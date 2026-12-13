@@ -392,6 +392,8 @@ function stopFlight(keep) {
 // ---------- mises à jour automatiques (GitHub : air-france-virtuel/tracker) ----------
 const upd = { state: 'idle', version: null, percent: 0, notes: '', error: '', failed: null, direct: 'https://github.com/air-france-virtuel/tracker/releases/latest/download/LesAilesTricolores-Tracker-Setup.exe' };
 let updInstalling = false;
+const channels = require('./channels');
+let checkUpdateNow = () => {};
 // Au démarrage : une mise à jour téléchargée lors de la session précédente aurait dû s'installer à la fermeture.
 // Si la version n'a pas changé, l'installation a échoué (souvent bloquée par Windows Smart App Control).
 function checkPendingUpdate() {
@@ -402,8 +404,10 @@ function checkPendingUpdate() {
 }
 function updSend() { send('update:status', upd); }
 function setupUpdater() {
+  upd.testChannel = store.testChannel === true;
   if (!app.isPackaged) { upd.state = 'dev'; return; }
-  autoUpdater.allowPrerelease = true; // les trackers bêta (0.x-beta) passent ainsi à la 1.0.0 et aux suivantes
+  upd.direct = channels.configure(autoUpdater, upd.testChannel);
+
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   const notesOf = (info) => {
@@ -423,9 +427,32 @@ function setupUpdater() {
     clearTimeout(retryTimer); retryTimer = setTimeout(check, 15 * 60 * 1000); // nouvel essai dans 15 minutes
   });
   let retryTimer = null;
-  function check() { return autoUpdater.checkForUpdates().catch(() => {}); }
+  function check() {
+    if (channels.busy(upd.state) || updInstalling) return;
+    clearTimeout(retryTimer);
+    upd.state = 'checking';
+    upd.error = '';
+    updSend();
+    autoUpdater.checkForUpdates().catch(e => {
+      if (upd.state === 'checking') {
+        upd.state = 'error';
+        upd.error = String(e.message || e).slice(0, 300);
+        updSend();
+      }
+    });
+  }
+  checkUpdateNow = check;
+  ipcMain.handle('update:channel', (_event, test) => {
+    if (typeof test !== 'boolean' || channels.busy(upd.state) || updInstalling || test === upd.testChannel) return upd;
+    upd.direct = channels.configure(autoUpdater, test);
+    store.testChannel = upd.testChannel = test;
+    saveStore();
+    Object.assign(upd, { version: null, failed: null, notes: '', percent: 0, checkedAt: null });
+    check();
+    return upd;
+  });
   setTimeout(check, 5000);
-  setInterval(check, 2 * 60 * 60 * 1000);
+  setInterval(check, 4 * 60 * 60 * 1000);
 }
 
 
@@ -464,7 +491,7 @@ function trayMenu() {
     { label: 'Ma carrière', click: () => showMain('carriere') },
     { label: 'Missions & rôles', click: () => showMain('missions') },
     { type: 'separator' },
-    { label: 'Rechercher une mise à jour', click: () => { showMain('maj'); if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {}); } },
+    { label: 'Rechercher une mise à jour', click: () => { showMain('maj'); checkUpdateNow(); } },
     { label: 'Réglages', click: () => showMain('reglages') },
     { label: 'Options', submenu: [
       { label: 'Garder le tracker ici quand je ferme la fenêtre', type: 'checkbox', checked: !!store.settings.closeToTray, click: (m) => { store.settings.closeToTray = m.checked; saveStore(); send('settings:changed', store.settings); } },
@@ -1191,7 +1218,7 @@ app.whenReady().then(() => {
     return { version: VERSION, showNews: !!store.lastSeenVersion && store.lastSeenVersion !== VERSION, firstRun: !store.lastSeenVersion, store, reports: listReports(), sim: { connected: sim.connected }, flight: flight ? { phase: flight.engine.phase, plan: flight.plan, mode: flight.mode, aircraft: flight.aircraft, missionId: flight.missionId, resumed: !!flight.resumed } : null };
   });
   ipcMain.handle('update:get', () => upd);
-  ipcMain.handle('update:check', () => { if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {}); return upd; });
+  ipcMain.handle('update:check', () => { checkUpdateNow(); return upd; });
   ipcMain.handle('update:install', () => {
     if (upd.state === 'ready') {
       stopFlight(true); updInstalling = true;

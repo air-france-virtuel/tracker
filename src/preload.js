@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('afv', {
   notamsClosed: (plan) => ipcRenderer.invoke('notams:closed', plan),
   openFolder: (w) => ipcRenderer.invoke('folder:open', w),
   getUpdate: () => ipcRenderer.invoke('update:get'),
+  setUpdateChannel: test => ipcRenderer.invoke('update:channel', test),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   manualUpdate: () => ipcRenderer.invoke('update:manual'),

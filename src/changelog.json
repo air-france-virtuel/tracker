@@ -1,4 +1,5 @@
 [
+  {"version":"1.1.1-test.2","date":"2026-12-13","added":["Choix du canal Stable ou Test dans Mises à jour. Vérification automatique toutes les quatre heures."],"removed":[],"fixed":["Protection contre un changement de canal pendant un téléchargement."]},
   {
     "version": "1.1.0-beta",
     "date": "2026-11-27",
@@ -211,7 +212,8 @@
       "Carte de roulage à l’arrivée avec BeyondATC : le tracker comprend plus de façons de donner la porte (« parking stand F23 », « gate K 45 », « terminal 2, gate F23 », « your gate », « the ramp ») et trace le chemin même quand le contrôle ne donne pas de taxiways (plus court chemin jusqu’à la porte)",
       "Installateur : le « Le savais-tu ? » pendant l’installation ne parle plus des alertes de Max à chaque palier ; il présente la carte de roulage qui guide comme un GPS",
       "Voix de Max : « la 27L » se prononce « 27 gauche » (et non « 27 litres »), même quand le mot « piste » n’est pas devant",
-      "Max ne dit plus de monter directement au niveau de croisière : au décollage et en montée, il dit de suivre les niveaux donnés par le contrôle (croisière prévue rappelée)"
+      "Max ne dit plus de monter directement au niveau de croisière : au décollage et en montée, il dit de suivre les niveaux donnés par le contrôle (croisière prévue rappelée)",
+      "Scènes : un correctif de scène (« fix », « patch »…, par exemple le fix LFPG de StaleXCorps) n’est plus pris pour une scène en double, Max ne demande plus de le désactiver"
     ]
   },
   {

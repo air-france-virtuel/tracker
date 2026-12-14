@@ -5,6 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <title>Briefing de Max</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="viewport.css">
 <style>
 /* briefing détaché : petite fenêtre toujours au-dessus du simulateur */
 html,body{margin:0;height:100%;background:var(--bg,#F2F4F8);overflow:hidden}
@@ -14,10 +15,10 @@ html,body{margin:0;height:100%;background:var(--bg,#F2F4F8);overflow:hidden}
 .bw-head button{-webkit-app-region:no-drag;height:28px;min-width:28px;border:0;border-radius:6px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:0 9px}
 .bw-head button:hover{background:rgba(255,255,255,.25)}
 .bw-head input{-webkit-app-region:no-drag;width:70px;accent-color:#C8102E}
-.bw-body{flex:1;overflow:auto;padding:0 12px 12px}
-.bw-body .brief{grid-template-columns:1fr}
+.bw-body{flex:1;min-height:0;overflow:clip;padding:0 12px}
+.bw-body .brief{position:relative;display:flex;flex-direction:column;height:100%;margin:0;padding:8px 0 42px;gap:6px}.bw-body .brief>*{flex:none;zoom:var(--fit-zoom,1)}
 .bw-body .brief .sec{background:#fff}
-.vol .bw-body .brief{display:block}
+.bw-body .fit-sheet-pager{inset-inline:0}
 .vt{margin-top:10px;background:#0A1E4A;color:#fff;border-radius:10px;padding:10px 12px}
 .vt .k{font-size:10.5px;letter-spacing:.1em;font-weight:700;opacity:.75}
 .vt .n{font-size:30px;font-weight:800;line-height:1.1;color:#FFD45C}
@@ -41,6 +42,7 @@ html,body{margin:0;height:100%;background:var(--bg,#F2F4F8);overflow:hidden}
   </div>
   <div class="bw-body"><div class="brief" id="body"><div class="bw-empty">Le briefing arrive…</div></div></div>
 </div>
+<script src="viewport.js"></script>
 <script src="brief.js"></script>
 </body>
 </html>

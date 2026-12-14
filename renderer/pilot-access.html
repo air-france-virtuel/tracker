@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Accès au Tracker</title>
+  <link rel="stylesheet" href="pilot-access.css">
+  <script src="pilot-access.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Accès au Tracker</h1>
+    <p class="brand">Les Ailes Tricolores</p>
+    <p id="access-status" role="status">Vérification de ton compte pilote…</p>
+    <p id="access-id" hidden></p>
+    <form id="access-form">
+      <label id="access-name" hidden>Ton nom de pilote
+        <input id="pilot-name" maxlength="32" minlength="2" autocomplete="nickname">
+      </label>
+      <button id="access-submit" type="submit">Vérifier mon accès</button>
+    </form>
+  </main>
+</body>
+</html>

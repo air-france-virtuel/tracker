@@ -5,6 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: file: https://raw.githubusercontent.com https://gibs.earthdata.nasa.gov https://tiles.maps.eox.at https://server.arcgisonline.com https://tilecache.rainviewer.com https://yoqyfwdvpnttnzcvlnoe.supabase.co; media-src 'self' file:; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <title>Les Ailes Tricolores – Tracker</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="viewport.css">
 </head>
 <body>
 <div class="app">
@@ -275,9 +276,9 @@
       </div>
 
       <div class="body" id="live" hidden>
-        <div class="strip" id="strip"></div>
-        <div class="phases" id="phases"></div>
-        <div class="ops-grid">
+        <div class="strip" id="strip" data-page-fixed></div>
+        <div class="phases" id="phases" data-page-fixed></div>
+        <div class="ops-grid" data-page-title="Suivi du vol">
           <div class="col">
             <div class="card map-card">
               <div class="row between" style="margin-bottom:8px"><h3 class="caps">Carte du vol</h3>
@@ -286,11 +287,9 @@
                 <div class="map-zoom"><button type="button" data-mapzoom="in" title="Zoomer" aria-label="Zoomer">+</button><button type="button" data-mapzoom="out" title="Dézoomer" aria-label="Dézoomer">−</button></div></div>
               <div class="map-legend"><span id="mapFrom"></span><span id="mapDist"></span><span id="mapTo"></span></div>
             </div>
-            <div class="card"><h3 class="caps">Profil vertical</h3><svg id="profile" viewBox="0 0 640 160" role="img" aria-label="Profil vertical du vol"></svg></div>
           </div>
           <div class="col">
             <div class="card"><h3 class="caps">Paramètres en direct</h3><div class="kp" id="telem"></div></div>
-            <div class="card"><div class="row between"><h3 class="caps">Navlog SimBrief</h3><button class="btn small ghost" id="btnNavlogAll" aria-pressed="false" title="Afficher tout le plan de vol">Tout afficher</button></div><div id="navlog" class="navlog"></div></div>
             <div class="card max-card">
               <div class="max-head">
                 <div class="max-avatar" aria-hidden="true">
@@ -305,10 +304,18 @@
               <p class="muted small" id="maxVoiceHint" hidden>Max peut parler à voix haute : installe sa voix dans <button class="linkbtn" data-goto="reglages">Réglages</button>.</p>
               <div id="alerts" class="alerts"></div>
             </div>
+          </div>
+        </div>
+        <div class="ops-grid" data-page-title="Plan de vol" data-new-page>
+          <div class="col">
+            <div class="card"><h3 class="caps">Profil vertical</h3><svg id="profile" viewBox="0 0 640 160" role="img" aria-label="Profil vertical du vol"></svg></div>
+            <div class="card"><div class="row between"><h3 class="caps">Navlog SimBrief</h3><button class="btn small ghost" id="btnNavlogAll">Prochain point</button></div><div id="navlog" class="navlog"></div></div>
             <div class="card" id="todCard">
               <h3>TOD (début de descente)</h3>
               <div id="todText" class="muted">Charge un plan SimBrief pour que Max calcule le TOD.</div>
             </div>
+          </div>
+          <div class="col">
             <div class="card audio">
               <div class="row between"><h3>Annonces à bord</h3><button class="btn small ghost" id="btnMute" aria-pressed="false">Couper les annonces</button></div>
               <div id="annNow" class="muted">Aucune annonce en cours.</div>
@@ -374,19 +381,30 @@
 
     <!-- ===================== RÉGLAGES ===================== -->
     <section class="tab" id="tab-reglages">
-      <header class="top"><div><h1>Réglages</h1></div></header>
+      <header class="top"><h1>Réglages</h1><div class="row"><button class="btn red" id="btnSaveSettings">Enregistrer</button><button class="btn ghost" id="btnOpenData">Ouvrir le dossier des données</button><span class="muted" id="setMsg"></span></div></header>
       <div class="body">
-        <div class="card settings">
+        <div class="card settings" data-page-title="Profil">
+          <h2>Profil pilote</h2>
+          <p>Matricule <strong id="pilotMatricule"></strong></p>
           <label class="field">Mon nom de pilote <input id="sPilot"></label>
           <label class="field">Nom d’utilisateur SimBrief <input id="sSimbrief" placeholder="ton identifiant SimBrief"></label>
+          </div>
+        <div class="card settings" data-page-title="Audio et copilote">
+          <h2>Audio et copilote</h2>
           <label class="check"><input type="checkbox" id="sAnn"> Jouer les annonces à bord</label>
           <label class="field">Volume des annonces <input type="range" id="sVol" min="0" max="1" step="0.05"></label>
           <label class="check"><input type="checkbox" id="sMaxVoice"> Max parle à voix haute</label>
           <label class="check"><input type="checkbox" id="sMaxOverlay"> Afficher Max par-dessus le simulateur pendant le vol (le copilote dessiné, en bas à droite, avec ses bulles et la carte de roulage)</label>
           <label class="field">Volume de Max <input type="range" id="sMaxVol" min="0" max="1" step="0.05"></label>
+          </div>
+        <div class="card settings" data-page-title="Communauté">
+          <h2>Communauté</h2>
           <label class="check"><input type="checkbox" id="sChat"> Activer le chat entre pilotes</label>
           <label class="check"><input type="checkbox" id="sLive"> Me montrer aux autres pilotes quand je vole (rubrique « Pilotes en vol »)</label>
           <label class="check"><input type="checkbox" id="sDiscordFlights"> Annoncer mes vols sur le Discord de la compagnie (décollage dans #vols-en-cours, rapport dans #rapports-de-vol, vols de « Ma journée » dans #planning-du-jour)</label>
+          </div>
+        <div class="card settings" data-page-title="Simulateur">
+          <h2>Simulateur</h2>
           <label class="check"><input type="checkbox" id="sCloseRex"> Fermer REX Atmos quand je ferme MSFS</label>
           <label class="check"><input type="checkbox" id="sScenes"> Scènes des aéroports de ma journée activées toutes seules dans le Community (comme MSFS Addons Linker), puis retirées quand la journée est finie ou annulée</label>
           <div class="row wrap" style="margin:-2px 0 8px 26px"><button class="btn small ghost" id="btnScenesLib" type="button">Choisir ma bibliothèque de scènes</button><button class="btn small ghost" id="btnScenesCheck" type="button">Vérifier les conflits</button><span class="muted small" id="scenesMsg"></span></div>
@@ -399,14 +417,22 @@
               Une scène est trouvée si le code OACI de l’aéroport (ex. LFPG) est dans le nom de son dossier ou dans son titre. Le tracker ne retire que les liens qu’il a créés lui-même, jamais tes vrais dossiers.
             </div>
           </details>
+          </div>
+        <div class="card settings" data-page-title="Suivi du vol">
+          <h2>Suivi du vol</h2>
           <label class="check"><input type="checkbox" id="sBatc"> Synchroniser Max avec BeyondATC : quand le contrôle te donne ton roulage, Max ouvre la carte avec ce chemin</label>
           <label class="check"><input type="checkbox" id="sDiscord"> Afficher mon vol sur Discord (« Joue à Les Ailes Tricolores »)</label>
           <label class="check"><input type="checkbox" id="sTray"> Quand je ferme la fenêtre, garder le tracker près de l’horloge de Windows</label>
           <label class="field">Atterrissage dur à partir de (ft/min) <input type="number" id="sHard1" min="200" max="2000" step="50"></label>
           <label class="field">Atterrissage très dur à partir de (ft/min) <input type="number" id="sHard2" min="300" max="3000" step="50"></label>
-          <div class="row"><button class="btn red" id="btnSaveSettings">Enregistrer</button><button class="btn ghost" id="btnOpenData">Ouvrir le dossier des données</button><span class="muted" id="setMsg"></span></div>
+
         </div>
-        <div class="card settings">
+        <section class="card settings" id="pilot-access-admin" data-page-title="Accès des pilotes" data-new-page hidden>
+          <div class="row between"><h2>Direction · Accès des pilotes</h2><button class="btn ghost" type="button" id="pilot-access-reload">Actualiser</button></div>
+          <p id="pilot-access-result" class="muted" role="status"></p>
+          <ul id="pilot-access-list"></ul>
+        </section>
+        <div class="card settings" data-page-title="Voix de Max" data-new-page>
           <h2>Voix de Max</h2>
           <div id="voiceCard"></div>
           <h3 style="margin-top:14px">Voix Azure (meilleure qualité, internet)</h3>
@@ -429,10 +455,6 @@
     <section class="tab" id="tab-maj">
       <header class="top"><div><h1>Mises à jour</h1><div class="sub">Les nouvelles versions s’installent toutes seules</div></div><button class="btn ghost" id="btnCheckUpd">Rechercher une mise à jour</button></header>
       <div class="body">
-        <div class="card" style="margin-bottom:16px">
-          <label for="updTest"><input type="checkbox" id="updTest" disabled> <b>Recevoir les versions de test</b></label>
-          <p class="muted small" id="updChannelInfo" aria-live="polite"></p>
-        </div>
         <div class="card" id="updCard"></div>
         <h3>Historique des versions</h3>
         <div id="changelog"></div>
@@ -493,6 +515,7 @@
 <div class="modal" id="taxiModal" hidden>
   <div class="modal-box taxi-box" role="dialog" aria-labelledby="taxiTitle">
     <div class="row between"><div><div class="max-name" id="taxiTitle">Carte de roulage</div><div class="muted small" id="taxiSub"></div></div><button class="btn small ghost" id="btnTaxiClose">Fermer</button></div>
+    <div class="taxi-say" id="taxiGuide" hidden></div>
     <div class="taxi-say" id="taxiSay">Chargement du plan de l’aéroport…</div>
     <div class="taxi-map-wrap"><svg id="taxiMap" viewBox="0 0 1000 600" role="img" aria-label="Plan de l’aéroport avec le chemin de roulage"></svg></div>
     <div class="row between wrap" style="margin-top:8px"><div class="taxi-legend"><span><i style="background:#C8102E"></i>Ton chemin</span><span><i style="background:#3B4660"></i>Pistes</span><span><i style="background:#C9D2E3"></i>Taxiways</span><span><i style="background:#E0A800"></i>Point d’arrêt</span></div>
@@ -514,6 +537,8 @@
 <script src="callouts.js"></script>
 <script src="askmax.js"></script>
 <script src="achicons.js"></script>
+<script src="viewport.js"></script>
 <script src="app.js"></script>
+<script src="pilot-access-admin.js"></script>
 </body>
 </html>

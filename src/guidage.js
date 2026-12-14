@@ -27,12 +27,18 @@ class TaxiGuide {
   constructor(r) {
     this.path = (r && r.path) || [];
     this.names = (r && r.names) || [];
-    this.park = (r && r.park) || null;
+    this.legs = r?.legs || [];
+    this.park = r?.park || null;
+    this.runway = r?.runway || '';
+    this.holding = r?.holding || '';
+    this.offRoute = false;
     this.along = [0];
     for (let i = 1; i < this.path.length; i++) this.along.push(this.along[i - 1] + distM(this.path[i - 1], this.path[i]));
     this.total = this.along[this.along.length - 1] || 0;
-    this.key = this.path.length ? this.path[0].lat.toFixed(5) + ',' + this.path[this.path.length - 1].lat.toFixed(5) + ',' + Math.round(this.total) : '';
-    this.man = this.maneuvers();
+    this.key = JSON.stringify([this.path, this.names, this.runway, this.holding, this.park?.ref]);
+    this.sections = this.runs();
+    this.visual = this.maneuvers();
+    this.man = this.visual.filter(m => !m.turn.straight || m.rwy);
     this.s = 0; this.idx = 0; this.done = false; this.started = false; this.offSince = 0; this.offSaid = 0; this.said = new Set();
   }
   pointAt(s) {
@@ -59,14 +65,14 @@ class TaxiGuide {
     return out;
   }
   maneuvers() {
-    const runs = this.runs(), man = [];
+    const runs = this.sections, man = [];
     for (let i = 1; i < runs.length; i++) {
       const r = runs[i], at = r.start;
       const bin = bearing(this.pointAt(at - 50), this.pointAt(at)), bout = bearing(this.pointAt(at), this.pointAt(Math.min(r.end, at + 70))); // assez loin pour les raccords arrondis
       const t = turnWord(delta(bin, bout));
       const rwy = /^piste/.test(r.name);
-      if (t.straight && !rwy) continue; // tout droit d'un taxiway au suivant : rien à dire (pas de bavardage)
-      man.push({ at, name: r.name, rwy, turn: t, text: rwy ? 'piste ' + r.name.replace(/^piste\s*/, '') + ' : arrête-toi avant et attends l’autorisation de traverser'
+      if (t.straight && !rwy && !r.name) continue;
+      man.push({ at, point: this.pointAt(at), name: r.name, rwy, turn: t, text: rwy ? 'piste ' + r.name.replace(/^piste\s*/, '') + ' : arrête-toi avant et attends l’autorisation de traverser'
         : t.word + (r.name ? ' sur ' + r.name : ' sur la voie de service') });
     }
     return man;
@@ -81,25 +87,32 @@ class TaxiGuide {
       const bx = (b.lon - a.lon) * kx, by = (b.lat - a.lat) * ky, px = (p.lon - a.lon) * kx, py = (p.lat - a.lat) * ky;
       const L2 = bx * bx + by * by || 1, k = Math.max(0, Math.min(1, (px * bx + py * by) / L2));
       const d = Math.hypot(px - k * bx, py - k * by);
-      if (!best || d < best.d) best = { d, i, s: this.along[i - 1] + k * Math.sqrt(L2) };
+      const s = this.along[i - 1] + k * (this.along[i] - this.along[i - 1]);
+      if (!best || d < best.d) best = { d, i, s };
     }
     return best;
   }
   // t : { lat, lon, gs (kt), onGround } → phrases à dire
   update(t) {
-    if (this.done || !this.path.length || !t || t.lat == null) return [];
+    if (this.done || !this.path.length || !Number.isFinite(t?.lat) || !Number.isFinite(t.lon)) return [];
     const out = [];
     const pr = this.project(t); if (!pr) return [];
-    if (pr.d > 300) { this.done = true; return []; } // loin du chemin : guidage arrêté
-    if (pr.d > 50) {
-      if (!this.offSince) this.offSince = Date.now();
-      if (Date.now() - this.offSince > 4000 && Date.now() - this.offSaid > 60000) { this.offSaid = Date.now(); out.push('Attention, tu t’écartes du chemin prévu.'); }
-    } else this.offSince = 0;
+    const now = Date.now();
+    if (pr.d > (this.offRoute ? 35 : 50)) {
+      if (!this.offSince) this.offSince = now;
+      if (now - this.offSince >= 3000) {
+        this.offRoute = true;
+        if (now - this.offSaid > 60000) { this.offSaid = now; out.push('Attention, tu t’écartes du chemin prévu.'); }
+      }
+      return out;
+    }
+    this.offSince = 0;
+    this.offRoute = false;
     if (pr.s >= this.s - 15) { this.s = Math.max(this.s, pr.s); this.idx = pr.i; }
     const lead = Math.max(120, (t.gs || 0) * 0.514 * 12); // environ 12 s avant le virage, au moins 120 m
     if (!this.started) {
       this.started = true;
-      const first = this.runs()[0];
+      const first = this.sections.find(run => run.end >= this.s);
       if (first && first.name && !/^piste/.test(first.name)) out.push('Je te guide jusqu’' + this.dest() + '. Roule sur ' + first.name + '.');
       else out.push('Je te guide jusqu’' + this.dest() + '.');
     }
@@ -116,22 +129,40 @@ class TaxiGuide {
     for (const m of this.man) if (m.at < this.s - 30) this.said.add(m.at);
     // la porte
     const left = this.total - this.s;
-    if (!this.said.has('gate') && left <= Math.max(150, lead) && left > 40) { this.said.add('gate'); out.push((this.park ? (this.park.gate ? 'Ta porte ' : 'Ta place ') + this.park.ref : 'Le parking') + ' est dans ' + meters(left) + this.side() + '.'); }
-    if (left <= 25 || (left < 60 && (t.gs || 0) < 2)) { this.done = true; out.push('Tu es arrivé ' + this.dest() + '. Avance doucement jusqu’au marquage.'); }
+    if (!this.said.has('gate') && left <= Math.max(150, lead) && left > 40) {
+      this.said.add('gate');
+      out.push((this.runway ? this.target() : this.park ? (this.park.gate ? 'Ta porte ' : 'Ta place ') + this.park.ref + ' est' : 'Le parking est') + ' dans ' + meters(left) + this.side() + '.');
+    }
+    if (left <= 25 || (left < 60 && (t.gs || 0) < 2)) {
+      this.done = true;
+      out.push(this.runway ? 'Point d’arrêt de la piste ' + this.runway + '. Attends la clairance de la tour.' : 'Tu es arrivé ' + this.dest() + '. Avance doucement jusqu’au marquage.');
+    }
     return out;
   }
   // prochaine consigne pour l'affichage (bandeau de la carte) : { text, dist, side, rwy, then, left }
   nextInfo() {
     if (!this.path.length) return null;
-    if (this.done) return { text: 'Tu es arrivé ' + this.dest() + '.', dist: 0, side: '', arrived: true, left: 0 };
-    const m = this.man.find((x) => x.at > this.s - 10);
+    if (this.offRoute) return { text: 'Hors du tracé', detail: 'Vérifie la clairance et les panneaux', offRoute: true };
+    if (this.done) return { text: this.runway ? this.target() : 'Tu es arrivé ' + this.dest(), detail: this.runway ? 'Attends la clairance de la tour' : '', arrived: true };
+    const m = this.visual.find(x => x.at > this.s - 7);
+    let legIndex = -1, current = '';
+    for (const run of this.sections) {
+      if (run.start > this.s) break;
+      current = run.name || '';
+      if (current === this.legs[legIndex + 1]) legIndex++;
+    }
+    const active = legIndex >= 0 && current === this.legs[legIndex] ? legIndex : -1;
     const left = Math.max(0, Math.round(this.total - this.s));
-    const r10 = (d) => Math.max(0, Math.round(d / 10) * 10);
-    if (!m) return { text: (this.park ? (this.park.gate ? 'Porte ' : 'Place ') + this.park.ref : 'Parking') + this.side(), dist: r10(left), side: '', gate: true, left };
-    const then = this.man.find((x) => x.at > m.at && x.at - m.at < 150);
-    return { text: cap(m.text), dist: r10(m.at - this.s), side: m.turn.side || '', rwy: m.rwy, straight: !!m.turn.straight, then: then ? then.text : '', left };
+    const r10 = d => Math.max(0, Math.round(d / 10) * 10);
+    if (!m) return { text: this.target() + this.side(), dist: r10(left), current, active, hold: !!this.runway, gate: !this.runway, left };
+    return { text: cap(m.text), dist: r10(m.at - this.s), current, active, next: m.name,
+      side: m.turn.side || '', point: m.point, rwy: m.rwy, straight: !!m.turn.straight, left };
   }
-  dest() { return this.park ? (this.park.gate ? 'à la porte ' : 'au parking ') + this.park.ref : 'au parking'; }
+  target() {
+    if (this.runway) return 'Point d’arrêt ' + (this.holding && this.holding !== 'point d’arrêt' ? this.holding + ' · ' : '') + 'piste ' + this.runway;
+    return this.park ? (this.park.gate ? 'Porte ' : 'Place ') + this.park.ref : 'Parking';
+  }
+  dest() { return this.runway ? 'au point d’arrêt de la piste ' + this.runway : this.park ? (this.park.gate ? 'à la porte ' : 'au parking ') + this.park.ref : 'au parking'; }
   // côté de la place par rapport au dernier tronçon du chemin
   side() {
     const P = this.park; if (!P || P.lat == null || this.path.length < 2) return '';

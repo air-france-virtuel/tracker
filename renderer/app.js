@@ -1,5 +1,5 @@
 'use strict';
-/* global afv */
+/* global afv, trackerViewport */
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PHASES = ['Boarding', 'Roulage', 'Décollage', 'Montée', 'Croisière', 'Descente', 'Approche', 'Atterrissage', 'Parking'];
@@ -21,6 +21,7 @@ function showTab(name) {
   if (name === 'sons') loadUa();
   if (name === 'carriere' || name === 'missions' || name === 'infos') refreshCareer();
   if (name === 'infos' && !S.metarAt) loadMetar();
+  trackerViewport.schedule();
 }
 
 // ---------------- voix et annonces ----------------
@@ -395,7 +396,7 @@ function adviceFor(p) {
   const dep = pl ? pl.origin.icao : 'le départ';
   const arr = pl ? pl.destination.icao : 'l’arrivée';
   const fl = pl && pl.cruiseAlt ? 'FL' + Math.round(pl.cruiseAlt / 100) : 'ton niveau de croisière';
-  const steps = pl && pl.steps && pl.steps.length ? ' Paliers prévus : ' + pl.steps.map((s) => 'FL' + Math.round(s.alt / 1000) * 10 + ' à ' + s.ident).join(', ') + '.' : '';
+  const steps = pl && pl.steps && pl.steps.length ? ' Paliers prévus : ' + pl.steps.map((s) => 'FL' + Math.round(s.alt / 100) + ' à ' + s.ident).join(', ') + '.' : '';
   const LP = livePlan(pl);
   const wDep = pl ? windOf(LP.metarDep) : '';
   const wArr = pl ? windOf(LP.metarArr) : '';
@@ -616,7 +617,7 @@ function renderPlan() {
   const box = $('planBox');
   if (!p) { box.hidden = true; return; }
   box.hidden = false;
-  const steps = p.steps && p.steps.length ? p.steps.map((s) => 'FL' + Math.round(s.alt / 1000) * 10 + ' à ' + esc(s.ident)).join(', ') : 'aucun';
+  const steps = p.steps && p.steps.length ? p.steps.map((s) => 'FL' + Math.round(s.alt / 100) + ' à ' + esc(s.ident)).join(', ') : 'aucun';
   box.innerHTML =
     '<div><div class="k">Vol</div><b>' + esc(p.callsign || '—') + '</b></div>' +
     '<div><div class="k">Appareil (SimBrief)</div><b>' + esc(p.aircraft || '—') + '</b></div>' +
@@ -960,15 +961,11 @@ afv.on('flight:event', (e) => {
     const txt = 'TOD atteint : commence la descente maintenant.';
     addAlert('TOD atteint', txt, 'red');
     maxSays(txt);
-  } else if (e.type === 'stepSoon') {
-    const m = e.minutes != null ? Math.max(1, Math.round(e.minutes)) : null;
-    const txt = 'Palier de montée ' + (m ? 'dans environ ' + m + ' minute' + (m > 1 ? 's' : '') : 'bientôt') + ' : à ' + e.ident + ', on monte au FL' + Math.round(e.alt / 1000) * 10 + '. Prépare la montée' + (S.batc ? ' et demande-la au contrôle' : '') + '.';
-    addAlert('Palier de montée', txt);
-    maxSays(txt);
-  } else if (e.type === 'step') {
-    const txt = 'Palier : ' + e.ident + ', monte au FL' + Math.round(e.alt / 1000) * 10 + ' maintenant.';
-    addAlert('Palier de montée', txt);
-    maxSays(txt);
+  } else if (e.type === 'stepSoon' || e.type === 'step') {
+    if (e.note) {
+      addAlert('Palier prévu par SimBrief', e.note.text);
+      if (e.note.voice) maxSays(e.note.text);
+    }
   } else if (e.type === 'landing') {
     const lvl = e.level === 'normal' ? '' : (e.level === 'dur' ? 'red' : 'red');
     const txt = e.level === 'normal' ? 'Bel atterrissage : ' + e.rate + ' ft/min.' : 'Atterrissage dur : ' + e.rate + ' ft/min.';
@@ -1363,19 +1360,8 @@ function changeList(v) {
   return '<ul>' + li('add', 'Ajouté', v.added) + li('rem', 'Retiré', v.removed) + li('fix', 'Corrigé', v.fixed) + '</ul>';
 }
 function stripHtml(h) { const d = document.createElement('div'); d.innerHTML = String(h || '').replace(/<\/(p|li|h\d)>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').replace(/<li>/gi, '• '); return d.textContent.replace(/\n{3,}/g, '\n\n').trim(); }
-$('updTest').addEventListener('change', async e => {
-  e.target.disabled = true;
-  try { UPD = await afv.setUpdateChannel(e.target.checked); }
-  catch { alert('Impossible de changer de canal. Réessaie après le redémarrage du tracker.'); }
-  renderUpdate();
-});
 function renderUpdate() {
-  const locked = ['checking','downloading','ready','blocked','dev'].includes(UPD.state);
-  $('updTest').checked = !!UPD.testChannel;
-  $('updTest').disabled = $('btnCheckUpd').disabled = locked;
-  $('updChannelInfo').textContent = UPD.testChannel
-    ? 'Canal Test · Les préversions peuvent contenir des bugs. Décoche pour attendre la prochaine version stable plus récente.'
-    : 'Canal Stable · Tu recevras uniquement les versions stables plus récentes. Vérification au démarrage puis toutes les 4 heures.';
+  $('btnCheckUpd').disabled = ['checking','downloading','ready','blocked','dev'].includes(UPD.state);
   const u = UPD;
   const cur = $('ver').textContent;
   let h = '<div class="row between"><div><div class="muted small">Version installée</div><b style="font-size:18px;color:#0A1E4A">' + esc(cur) + '</b></div>';
@@ -1724,23 +1710,10 @@ function renderNavlog() {
       const eta = gs && dist > 0 ? utc(Date.now() + dist / gs * 3600000) : '—';
       return '<tr class="' + cls + '"><td>' + esc(p.ident) + '</td><td>' + lvl(p.alt || 0) + '</td><td>' + (dist > 0 ? fmt(dist) : '—') + '</td><td>' + eta + '</td><td>' + (p.fuelKg != null ? fmt(p.fuelKg / 1000, 1) + ' t' : '—') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
-  // on garde la position de lecture du pilote ; on ne recentre sur le prochain point que lorsqu'il change
-  // (et pas s'il vient de faire défiler la liste lui-même)
-  const sc = el.querySelector('.scroll'), cur = el.querySelector('tr.cur');
-  const N = S.navlogView || (S.navlogView = { top: 0, next: null, userAt: 0 });
-  sc.scrollTop = N.top;
-  if (cur && N.next !== nextIdx && Date.now() - N.userAt > 20000 && !el.classList.contains('all')) sc.scrollTop = Math.max(0, cur.offsetTop - 60);
-  N.next = nextIdx; N.top = sc.scrollTop;
-  sc.addEventListener('scroll', () => { N.top = sc.scrollTop; }, { passive: true });
-  sc.addEventListener('wheel', () => { N.userAt = Date.now(); }, { passive: true });
-  sc.addEventListener('pointerdown', () => { N.userAt = Date.now(); }, { passive: true });
+  if (S.navlogNext !== nextIdx) trackerViewport.position('navlog', Math.max(0, nextIdx));
+  S.navlogNext = nextIdx;
 }
-$('btnNavlogAll').addEventListener('click', () => {
-  const on = !$('navlog').classList.contains('all');
-  $('navlog').classList.toggle('all', on);
-  $('btnNavlogAll').textContent = on ? 'Réduire' : 'Tout afficher';
-  $('btnNavlogAll').setAttribute('aria-pressed', String(on));
-});
+$('btnNavlogAll').addEventListener('click', () => trackerViewport.position('navlog', Math.max(0, S.navlogNext || 0)));
 function renderProfile() {
   const svg = $('profile'), R = S.route;
   if (!R) { svg.innerHTML = '<text x="320" y="85" text-anchor="middle" fill="#5B667D" font-size="13">Profil disponible avec un plan SimBrief</text>'; return; }
@@ -2226,7 +2199,6 @@ function showBriefing(pl, auto) {
 }
 function renderBriefing(pl, auto, quiet) {
   if (!pl) return;
-  const box = $('briefBody').closest('.modal-box') || $('briefBody'), keep = box.scrollTop;
   const W = S.briefWx && S.briefWx.key === planKey(pl) ? S.briefWx : null;
   const obs = (m) => m && m.obsMs && isFinite(m.obsMs) ? ' · observé à ' + new Date(m.obsMs).toISOString().slice(11, 16) + 'Z' : '';
   const dep = decodeMetar((W && W.dep && W.dep.raw) || pl.metarDep), arr = decodeMetar((W && W.arr && W.arr.raw) || pl.metarArr), alt = decodeMetar((W && W.alt && W.alt.raw) || pl.metarAltn);
@@ -2253,7 +2225,7 @@ function renderBriefing(pl, auto, quiet) {
   const ete = pl.eteSec ? Math.floor(pl.eteSec / 3600) + ' h ' + String(Math.round(pl.eteSec % 3600 / 60)).padStart(2, '0') : '';
   const fl = pl.cruiseAlt ? 'FL' + String(Math.round(pl.cruiseAlt / 100)).padStart(3, '0') : '';
   const t = (kg) => kg ? fmt(kg / 1000, 1) + ' t' : '';
-  const steps = (pl.steps || []).map((s) => 'FL' + Math.round(s.alt / 1000) * 10 + ' à ' + s.ident).join(', ');
+  const steps = (pl.steps || []).map((s) => 'FL' + Math.round(s.alt / 100) + ' à ' + s.ident).join(', ');
   const wind = pl.avgWindComp ? (pl.avgWindComp > 0 ? 'vent arrière moyen ' + pl.avgWindComp + ' kt' : 'vent de face moyen ' + (-pl.avgWindComp) + ' kt') : '';
   // conseils de Max selon la météo
   const tips = [];
@@ -2301,7 +2273,7 @@ function renderBriefing(pl, auto, quiet) {
       li('Altitude', lvl + (T.vs > 300 ? ', en montée' : T.vs < -300 ? ', en descente' : '')) + li('Vitesse sol', T.gs != null ? Math.round(T.gs) + ' kt' : '') +
       li('Vent actuel', T.windKt != null ? 'du ' + String(Math.round(T.windDir || 0)).padStart(3, '0') + '° · ' + Math.round(T.windKt) + ' kt' : '') +
       li('Distance restante', o.remaining != null ? fmt(o.remaining) + ' NM' : '') + li('Arrivée estimée', o.eta ? hhZ(o.eta) : '') +
-      li('Prochain point', o.next ? o.next.ident : '') + li('Prochain palier', nextStep ? 'FL' + Math.round(nextStep.alt / 1000) * 10 + ' à ' + nextStep.ident : '') +
+      li('Prochain point', o.next ? o.next.ident : '') + li('Prochain palier', nextStep ? 'FL' + Math.round(nextStep.alt / 100) + ' à ' + nextStep.ident : '') +
       li('TOD', S.lastTod && S.lastTod.passed && S.phase != null && S.phase < 5 ? 'passé' : S.lastTod && S.lastTod.distNm != null && S.phase != null && S.phase < 5 ? fmt(S.lastTod.distNm) + ' NM' + (S.lastTod.minutes != null ? ' · ' + Math.round(S.lastTod.minutes) + ' min' : '') : '') +
       li('Carburant à bord', T.fuelKg != null ? t(T.fuelKg) + (fuelGap != null ? ' (' + (fuelGap >= 0 ? '+' : '−') + fmt(Math.abs(fuelGap) / 1000, 1) + ' t / plan)' : '') : '') + '</div>';
     if (fuelGap != null && fuelGap < -1000 && /sans difficulté/.test(tips[0])) tips.shift();
@@ -2325,7 +2297,7 @@ function renderBriefing(pl, auto, quiet) {
   say.push(tips[0] + ' Bon vol commandant !');
   S.briefSay = say.join(' ').replace(/kt/g, 'nœuds').replace(/°/g, ' degrés');
   if (S.briefDetached) afv.briefPush({ sub: $('briefSub').textContent, html: $('briefBody').innerHTML, talking: !!S.briefTalking }); // fenêtre détachée, au-dessus du simu
-  if (quiet) { box.scrollTop = keep; return; } // mise à jour en direct : rien d'autre ne bouge
+  if (quiet) return;
   $('briefModal').hidden = false;
   $('btnBriefing').hidden = false;
   // le briefing reste dans sa fenêtre : le petit Max (copilote par-dessus le simulateur) ne le dit pas ; « Écouter Max » le lit à la demande
@@ -2570,7 +2542,7 @@ function chatMsgHtml(m, prev) {
 }
 function renderChatList(keepScroll) {
   const box = $('chatList');
-  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  const atBottom = trackerViewport.atEnd('chatList');
   let h = '', prev = null, day = '';
   for (const m of CH.msgs) {
     const d = chatDay(m.created_at);
@@ -2578,7 +2550,7 @@ function renderChatList(keepScroll) {
     h += chatMsgHtml(m, prev); prev = m;
   }
   box.innerHTML = h || (CH.status && CH.status.state === 'ready' ? '<p class="muted" style="text-align:center;margin-top:40px">Aucun message pour le moment. Lance la conversation !</p>' : '');
-  if (!keepScroll || atBottom) box.scrollTop = box.scrollHeight;
+  if (!keepScroll || atBottom) trackerViewport.position('chatList', -1);
 }
 function renderChatStatus() {
   const st = CH.status || { state: 'off' };
@@ -2618,7 +2590,7 @@ afv.on('chat:message', (m) => {
   if (!(me && m.user_id === me.id) && !(chatOpen() && document.hasFocus())) { CH.unread++; chatBadge(); }
 });
 afv.on('chat:removed', (id) => { CH.msgs = CH.msgs.filter((m) => m.id !== id); renderChatList(true); });
-document.querySelector('[data-tab=chat]').addEventListener('click', () => { CH.unread = 0; chatBadge(); if (CH.status && CH.status.state !== 'ready') afv.chatStart(); setTimeout(() => { $('chatList').scrollTop = $('chatList').scrollHeight; $('chatInput').focus(); }, 50); });
+document.querySelector('[data-tab=chat]').addEventListener('click', () => { CH.unread = 0; chatBadge(); if (CH.status && CH.status.state !== 'ready') afv.chatStart(); setTimeout(() => { trackerViewport.position('chatList', -1); $('chatInput').focus(); }, 50); });
 window.addEventListener('focus', () => { if (chatOpen()) { CH.unread = 0; chatBadge(); } });
 $('chatInput').addEventListener('input', () => { $('chatCount').textContent = $('chatInput').value.length + ' / 500'; });
 $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('chatForm').requestSubmit(); } });
@@ -2628,7 +2600,7 @@ $('chatForm').addEventListener('submit', async (e) => {
   $('chatBtn').disabled = true; $('chatErr').textContent = '';
   const r = await afv.chatSend(t);
   $('chatBtn').disabled = false;
-  if (r.ok) { $('chatInput').value = ''; $('chatCount').textContent = '0 / 500'; $('chatList').scrollTop = $('chatList').scrollHeight; }
+  if (r.ok) { $('chatInput').value = ''; $('chatCount').textContent = '0 / 500'; trackerViewport.position('chatList', -1); }
   else $('chatErr').textContent = r.error;
   $('chatInput').focus();
 });
@@ -3066,7 +3038,7 @@ async function renderFlightAdmin(reload) {
     '<button class="btn red" data-fasave>' + (S.fadm.edit && S.fadm.edit.existing ? 'Enregistrer' : 'Ajouter') + '</button>' + (S.fadm.edit ? '<button class="btn ghost" data-facancel>Annuler</button>' : '') + '</div>' +
     '<div class="small" id="faMsg" style="margin-top:6px;color:var(--red)">' + esc(S.fadm.msg) + '</div></div>' +
     '<div class="row" style="margin:10px 0"><input id="faSearch" value="' + esc(S.fadm.q) + '" placeholder="Rechercher un vol, un aéroport…" style="width:260px;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px"></div>' +
-    '<div style="max-height:360px;overflow:auto"><table class="plan-t"><thead><tr><th>Vol</th><th>Trajet</th><th>Départ</th><th>Durée</th><th>Avion</th><th>Jours</th><th></th></tr></thead><tbody>' +
+    '<div data-paged-table><table class="plan-t"><thead><tr><th>Vol</th><th>Trajet</th><th>Départ</th><th>Durée</th><th>Avion</th><th>Jours</th><th></th></tr></thead><tbody>' +
     rows.slice(0, 300).map((r) => '<tr' + (r.active ? '' : ' style="opacity:.45"') + '><td class="n">' + esc(r.number) + '</td><td><b>' + esc(r.dep_airport) + ' → ' + esc(r.arr_airport) + '</b>' + (r.note ? '<div class="muted small">' + esc(r.note) + '</div>' : '') + '</td><td>' + esc(r.dep_utc) + 'Z</td><td>' + hm(r.block_min) + '</td><td>' + (r.aircraft_type === 'B77W' ? '777-300ER' : 'A320') + '</td>' +
       '<td class="small">' + ((r.days || []).length === 7 ? 'tous' : (r.days || []).map((d) => DAYS[d - 1]).join(' ')) + '</td><td><div class="row">' +
       (r.active ? '<button class="btn small ghost" data-faedit="' + esc(r.number) + '">Modifier</button><button class="btn small ghost" data-faoff="' + esc(r.number) + '">Retirer</button>' : '<span class="muted small">retiré</span><button class="btn small ghost" data-faon="' + esc(r.number) + '">Remettre</button>') + '</div></td></tr>').join('') +
@@ -3075,7 +3047,7 @@ async function renderFlightAdmin(reload) {
 document.addEventListener('input', (e) => { if (e.target && e.target.id === 'faSearch') { S.fadm.q = e.target.value; const pos = e.target.selectionStart; renderFlightAdmin().then(() => { const i = $('faSearch'); i.focus(); i.setSelectionRange(pos, pos); }); } });
 document.addEventListener('click', async (e) => {
   const ed = e.target.closest('[data-faedit]');
-  if (ed) { const r = S.fadm.rows.find((x) => x.number === ed.dataset.faedit); S.fadm.edit = { existing: true, number: r.number, from: r.dep_airport, to: r.arr_airport, dep: r.dep_utc, block: r.block_min, type: r.aircraft_type, days: r.days || [], note: r.note || '' }; S.fadm.msg = ''; renderFlightAdmin(); $('flightAdmin').scrollIntoView({ behavior: 'smooth' }); return; }
+  if (ed) { const r = S.fadm.rows.find((x) => x.number === ed.dataset.faedit); S.fadm.edit = { existing: true, number: r.number, from: r.dep_airport, to: r.arr_airport, dep: r.dep_utc, block: r.block_min, type: r.aircraft_type, days: r.days || [], note: r.note || '' }; S.fadm.msg = ''; renderFlightAdmin(); trackerViewport.reveal($('flightAdmin')); return; }
   if (e.target.closest('[data-facancel]')) { S.fadm.edit = null; S.fadm.msg = ''; renderFlightAdmin(); return; }
   const off = e.target.closest('[data-faoff]');
   if (off) { if (!window.confirm('Retirer le vol ' + off.dataset.faoff + ' du programme ? Tu pourras le remettre plus tard.')) return; const r = await afv.flightRemove(off.dataset.faoff); S.fadm.msg = r.ok ? '' : r.error; await renderFlightAdmin(true); return; }
@@ -3144,28 +3116,48 @@ function taxiInfo(side) {
   const ap = p && (side === 'arr' ? p.destination : p.origin); if (!ap || !ap.icao) return null;
   const atc = S.taxi.atc && S.taxi.atc.kind === side ? S.taxi.atc : null;
   const rwy = side === 'arr' ? '' : (atc && atc.rwy) || (S.pistes && S.pistes.dep && S.pistes.dep.rwy) || p.origin.rwy || '';
-  const T = (S.flight && S.lastT) || S.posT || S.lastT;
+  const T = taxiLiveTelemetry();
   const t = T && T.lat != null ? { lat: T.lat, lon: T.lon } : null;
   return { side, atc, ap: { icao: ap.icao, lat: ap.lat, lon: ap.lon }, rwy, pos: t };
 }
+let taxiRequest = 0;
 async function loadTaxi(o) {
+  const request = ++taxiRequest;
   if (o && o.side) { S.taxi.side = o.side; S.taxi.park = o.park || ''; S.taxi.atc = o.atc || null; }
   const i = taxiInfo();
-  $('taxiTitle').textContent = (S.taxi.side === 'arr' ? 'Carte de roulage · arrivée' : 'Carte de roulage') + (S.taxi.atc ? ' · contrôle BeyondATC' : '');
+  $('taxiTitle').textContent = S.taxi.side === 'arr' ? 'Roulage à l’arrivée' : 'Roulage au départ';
   if (!i) { const m = 'Charge d’abord ton plan SimBrief : je trouverai ' + (S.taxi.side === 'arr' ? 'ton aéroport d’arrivée.' : 'ta piste de départ.'); $('taxiSay').textContent = m; $('taxiMap').innerHTML = ''; return { ok: false, error: m }; }
   $('taxiSub').textContent = i.ap.icao + (i.rwy ? ' · piste ' + i.rwy : S.taxi.park ? ' · parking ' + S.taxi.park : '');
   $('taxiSay').textContent = 'Je regarde le plan de ' + i.ap.icao + '…';
+  $('taxiGuide').hidden = true;
   const d = await afv.getRoulage(i.ap, i.rwy, i.pos, i.side === 'arr' ? { to: 'park', park: S.taxi.park, atc: i.atc } : i.atc ? { atc: i.atc } : null);
+  if (request !== taxiRequest) return null;
   S.taxi.data = d; S.taxi.vb = null;
   $('taxiSay').textContent = d.ok ? d.say : d.error;
   if (d.ok && d.park) $('taxiSub').textContent = i.ap.icao + ' · ' + (d.park.gate ? 'porte ' : 'parking ') + d.park.ref;
   renderTaxi();
   return d;
 }
+function taxiLiveTelemetry() { return S.posT || S.lastT; }
+function taxiLivePosition(d) {
+  const t = taxiLiveTelemetry();
+  return t && Number.isFinite(t.lat) && Number.isFinite(t.lon) && t.onGround && taxiDist(t, d.center) < 8000 ? t : null;
+}
+function showTaxiGuide(packet) {
+  const d = S.taxi.data;
+  if (!d || packet?.id !== d.guide?.id) return;
+  d.guide = packet;
+  if (!$('taxiModal').hidden) renderTaxi();
+}
+afv.on('taxi:guide', showTaxiGuide);
 // Projection de la carte de roulage (mètres autour du centre de l'aéroport)
 function taxiProj(d) {
   const lat0 = d.center.lat, lon0 = d.center.lon, kx = Math.cos(lat0 * Math.PI / 180) * 111320, ky = 110540;
   return (a, b) => [((b - lon0) * kx).toFixed(1), (-(a - lat0) * ky).toFixed(1)];
+}
+// Le dessin est orienté au nord vrai, le cap du simulateur est magnétique.
+function taxiHeading(t) {
+  return Number.isFinite(t?.hdg) ? ((t.hdg + (t.magVar || 0)) % 360 + 360) % 360 : null;
 }
 // Cadrage : le chemin (avec de la marge), sinon tout l'aéroport ; ratio = hauteur / largeur de la carte
 function taxiFit(d, ratio) {
@@ -3173,8 +3165,11 @@ function taxiFit(d, ratio) {
   {
     // cadrage : le chemin (avec de la marge), sinon tout l'aéroport
     const pts = r ? r.path.map((p) => P(p.lat, p.lon)).concat(d.thr ? [P(d.thr.lat, d.thr.lon)] : [], d.park ? [P(d.park.lat, d.park.lon)] : []) : d.ways.flatMap((w) => w.g.map((g) => P(g[0], g[1])));
-    const xs = pts.map((p) => +p[0]), ys = pts.map((p) => +p[1]);
-    let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    if (!pts.length) return [-150, -150 * ratio, 300, 300 * ratio];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [x,y] of pts) {
+      x0 = Math.min(x0,x); x1 = Math.max(x1,x); y0 = Math.min(y0,y); y1 = Math.max(y1,y);
+    }
     const pad = Math.max(150, (x1 - x0) * 0.12, (y1 - y0) * 0.12);
     x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
     let w = x1 - x0, h = y1 - y0;
@@ -3184,85 +3179,99 @@ function taxiFit(d, ratio) {
 }
 function renderTaxi() {
   const d = S.taxi.data, svg = $('taxiMap');
-  if (!d || !d.ok) { svg.innerHTML = ''; return; }
+  if (!d || !d.ok) { svg.innerHTML = ''; $('taxiGuide').hidden = true; return; }
+  const g = d.guide?.info;
+  $('taxiGuide').hidden = !g;
+  if (g) $('taxiGuide').textContent = [g.current ? 'Sur ' + g.current : '', g.text,
+    g.dist > 0 ? 'Dans ' + g.dist + ' m' : '', g.detail || ''].filter(Boolean).join(' · ');
   if (!S.taxi.vb) S.taxi.vb = taxiFit(d, (svg.clientHeight || 600) / (svg.clientWidth || 1000));
   svg.setAttribute('viewBox', S.taxi.vb.join(' '));
   svg.innerHTML = taxiMarkup(d, S.taxi.vb, svg.clientWidth || 1000);
 }
 // Dessin de la carte (même dessin dans le tracker et dans la fenêtre de Max par-dessus le simulateur)
 function taxiMarkup(d, vb, widthPx, opts) {
-  const routeOnly = !!(opts && opts.routeOnly); // carte du copilote : seulement les noms du chemin et des pistes (lisible en petit)
+  const compact = !!opts?.compact;
   const P = taxiProj(d), r = d.route;
+  const exact = !!r && !r.approx && !r.missing?.length;
+  const routeColor = exact ? '#B50F32' : '#9A580B';
   const [vx, vy, vw, vh] = vb;
   const px = vw / (widthPx || 1000); // mètres par pixel écran
   const line = (g) => g.map((q, i) => (i ? 'L' : 'M') + P(q[0], q[1]).join(' ')).join('');
-  let h = '<rect x="' + vx + '" y="' + vy + '" width="' + vw + '" height="' + vh + '" fill="#EEF2F8"/>';
+  let h = '<rect x="' + vx + '" y="' + vy + '" width="' + vw + '" height="' + vh + '" fill="#EDF2F6"/>';
   for (const w of d.ways.filter((x) => x.k === 'rwy')) h += '<path d="' + line(w.g) + '" stroke="#3B4660" stroke-width="45" fill="none" stroke-linecap="butt"/><path d="' + line(w.g) + '" stroke="#fff" stroke-width="' + Math.max(1, px * 1.2) + '" stroke-dasharray="' + (30) + ' ' + (25) + '" fill="none"/>';
   for (const w of d.ways.filter((x) => x.k !== 'rwy')) h += '<path d="' + line(w.g) + '" stroke="' + (w.k === 'lane' ? '#D9DFEA' : '#C9D2E3') + '" stroke-width="' + (w.k === 'lane' ? 10 : 18) + '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
   if (r) {
     const rp = r.path.map((q) => P(q.lat, q.lon).join(' '));
     h += '<polyline points="' + rp.join(' ') + '" stroke="#fff" stroke-width="' + Math.max(14, px * 9) + '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
-    h += '<polyline points="' + rp.join(' ') + '" stroke="#C8102E" stroke-width="' + Math.max(8, px * 5) + '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
-    // flèches blanches tous les ~90 m : le sens du chemin
+    h += '<polyline points="' + rp.join(' ') + '" stroke="' + routeColor + '" stroke-width="' + Math.max(8, px * 5) +
+      '" fill="none" stroke-linecap="round" stroke-linejoin="round"' + (exact ? '' : ' stroke-dasharray="' + 16 * px + ' ' + 9 * px + '"') + '/>';
+    // Les flèches indiquent le sens du chemin.
     const q = r.path.map((p) => P(p.lat, p.lon).map(Number)), aw = Math.max(5, px * 3.2);
-    let acc = 45;
+    const step = Math.max(75, px * 22);
+    let acc = step / 2;
     for (let i = 1; i < q.length; i++) {
       const dx = q[i][0] - q[i - 1][0], dy = q[i][1] - q[i - 1][1], L = Math.hypot(dx, dy); if (!L) continue;
       const ang = Math.atan2(dy, dx) * 180 / Math.PI;
-      for (let d = acc; d < L; d += 90) {
+      for (let d = acc; exact && d < L; d += step) {
         const x = q[i - 1][0] + dx * d / L, y = q[i - 1][1] + dy * d / L, tr = 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') rotate(' + ang.toFixed(0) + ')';
         h += '<path class="lb" data-t="' + tr + '" transform="' + tr + '" d="M' + (-aw) + ' ' + (-aw) + ' L' + aw + ' 0 L' + (-aw) + ' ' + aw + '" fill="none" stroke="#fff" stroke-width="' + (aw * 0.45) + '" stroke-linecap="round" stroke-linejoin="round"/>';
       }
-      acc = ((acc - L) % 90 + 90) % 90;
+      acc = ((acc - L) % step + step) % step;
     }
   }
-  // noms des taxiways (une fois par nom visible) et des pistes
-  const fs = Math.max(9, px * 12), seen = new Set();
-  const onRoute = new Set(r ? r.legs.join(', ').split(/, | à /) : []);
-  for (const w of d.ways.slice().sort((a, b) => (onRoute.has(b.ref) - onRoute.has(a.ref)))) {
-    if (!w.ref || seen.has(w.ref) || w.g.length < 2) continue;
-    if (routeOnly && w.k !== 'rwy' && !onRoute.has(w.ref)) continue;
-    const m = w.g[Math.floor(w.g.length / 2)], [x, y] = P(m[0], m[1]).map(Number);
-    if (x < vx || x > vx + vw || y < vy || y > vy + vh) continue;
-    seen.add(w.ref);
-    const hot = onRoute.has(w.ref), rw = w.k === 'rwy';
-    const label = rw ? w.ref : w.ref;
-    const bw = (label.length * 0.62 + 0.8) * fs * (rw ? 1.1 : 1);
-    h += '<g class="lb" data-t="translate(' + x + ' ' + y + ')" transform="translate(' + x + ' ' + y + ')"><rect x="' + (-bw / 2) + '" y="' + (-fs * 0.75) + '" width="' + bw + '" height="' + (fs * 1.5) + '" rx="' + (fs * 0.3) + '" fill="' + (rw ? '#3B4660' : hot ? '#C8102E' : '#FFD45C') + '" stroke="#0A1E4A" stroke-width="' + (px * 0.8) + '"/>' +
-      '<text text-anchor="middle" y="' + (fs * 0.38) + '" font-size="' + (fs * (rw ? 1.05 : 1)) + '" font-weight="800" fill="' + (rw || hot ? '#fff' : '#111') + '">' + esc(label) + '</text></g>';
+  // Un seul libellé par voie sur le tracé. En vue compacte, les autres voies restent en arrière-plan.
+  const fs = px * 12, seen = new Set(), labels = [];
+  const live = taxiLivePosition(d);
+  const own = live ? P(live.lat, live.lon).map(Number) : null;
+  if (own) labels.push([own[0] - 25 * px, own[1] - 25 * px, own[0] + 25 * px, own[1] + 25 * px]);
+  function taxiLabel(text, x, y, kind) {
+    const bw = (text.length * 0.62 + 1.15) * fs, bh = fs * 1.55;
+    const rect = [x - bw / 2, y - bh / 2, x + bw / 2, y + bh / 2];
+    if (rect[0] < vx || rect[1] < vy || rect[2] > vx + vw || rect[3] > vy + vh) return false;
+    if (!compact && labels.some(b => rect[0] < b[2] + px * 4 && rect[2] > b[0] - px * 4 && rect[1] < b[3] + px * 4 && rect[3] > b[1] - px * 4)) return false;
+    labels.push(rect);
+    const color = kind === 'route' ? routeColor : '#253E59';
+    const tr = 'translate(' + x + ' ' + y + ')';
+    h += '<g class="lb taxi-tag" data-kind="' + kind + '" data-t="' + tr + '" transform="' + tr + '"><rect x="' + -bw / 2 +
+      '" y="' + -bh / 2 + '" width="' + bw + '" height="' + bh + '" rx="' + fs * 0.3 + '" fill="' + color +
+      '"/><text y="' + fs * 0.35 + '" text-anchor="middle" font-size="' + fs + '" font-weight="700" fill="#fff">' + esc(text) + '</text></g>';
+    return true;
   }
-  if (d.park) { const [x, y] = P(d.park.lat, d.park.lon); h += '<g class="lb" data-t="translate(' + x + ' ' + y + ')" transform="translate(' + x + ' ' + y + ')"><circle r="' + (fs * 0.9) + '" fill="#0A1E4A" stroke="#fff" stroke-width="' + (px * 2) + '"/><text y="' + (-fs * 1.4) + '" text-anchor="middle" font-size="' + (fs * 1.25) + '" font-weight="800" fill="#0A1E4A" stroke="#fff" stroke-width="' + (px * 3) + '" paint-order="stroke">' + esc((d.park.gate ? 'Porte ' : 'Parking ') + d.park.ref) + '</text></g>'; }
-  if (d.thr) { const [x, y] = P(d.thr.lat, d.thr.lon); h += '<g class="lb" data-t="translate(' + x + ' ' + y + ')" transform="translate(' + x + ' ' + y + ')"><circle r="' + (fs * 0.9) + '" fill="#C8102E" stroke="#fff" stroke-width="' + (px * 2) + '"/><text y="' + (-fs * 1.4) + '" text-anchor="middle" font-size="' + (fs * 1.25) + '" font-weight="800" fill="#C8102E" paint-order="stroke" stroke="#fff" stroke-width="' + (px * 3) + '">Piste ' + esc(d.rwy) + '</text></g>'; }
-  // points de passage : là où le chemin change de taxiway (numérotés, avec le nom du taxiway suivant)
-  if (r && r.names && r.path.length > 1) {
-    const wps = []; let cur = null;
+  if (r?.end) {
+    const [x,y] = P(r.end.lat,r.end.lon).map(Number);
+    const name = d.toPark ? (d.park?.ref || d.atc?.stand || 'Parking') :
+      (d.atc?.holding || (r.holding === 'point d’arrêt' ? '' : r.holding) || 'Arrêt') + ' · ' + (d.rwy || 'piste');
+    taxiLabel(name, x, y - fs * 1.6, 'target');
+  }
+  if (r?.names) {
+    let runStart = 0;
     for (let i = 0; i < r.names.length; i++) {
-      const n = r.names[i]; if (!n || n === cur) continue;
-      let m = 0; for (let j = i; j < r.names.length && (r.names[j] === n || !r.names[j]); j++) m += taxiDist(r.path[j], r.path[j + 1]);
-      if (m < 60 && !/^piste/.test(n)) continue; // petits raccords : pas annoncés
-      cur = n;
-      const prev = wps[wps.length - 1];
-      if (prev && taxiDist(prev.p, r.path[i]) < 70) { prev.n += ' → ' + n; continue; } // points trop proches : une seule étiquette
-      wps.push({ p: r.path[i], n });
+      const name = r.names[i];
+      if (r.names[i + 1] === name) continue;
+      if (name && exact) {
+        const a = r.path[runStart], b = r.path[i + 1], m = r.path[Math.floor((runStart + i + 1) / 2)];
+        const [x,y] = P(m.lat,m.lon).map(Number);
+        const text = name.replace(/^piste /, 'RWY ');
+        if (!seen.has(text) && taxiDist(a,b) >= 20 && taxiLabel(text, x, y - fs * 1.15, 'route')) seen.add(text);
+      }
+      runStart = i + 1;
     }
-    wps.forEach((w, k) => {
-      const [x, y] = P(w.p.lat, w.p.lon).map(Number), lab = (k + 1) + ' · ' + w.n.replace(/piste /g, 'RWY '), bw = (lab.length * 0.6 + 1) * fs;
-      const left = k % 2 === 1; // une étiquette sur deux à gauche : moins de chevauchements
-      h += '<g class="lb" data-t="translate(' + x + ' ' + y + ')" transform="translate(' + x + ' ' + y + ')"><circle r="' + (fs * 0.55) + '" fill="#fff" stroke="#C8102E" stroke-width="' + (px * 2.5) + '"/>' +
-        '<g transform="translate(' + (left ? -fs * 0.9 - bw : fs * 0.9) + ' ' + (-fs * 1.1) + ')"><rect width="' + bw + '" height="' + (fs * 1.4) + '" rx="' + (fs * 0.3) + '" fill="#0A1E4A" stroke="#fff" stroke-width="' + px + '"/>' +
-        '<text x="' + (bw / 2) + '" y="' + (fs * 1.02) + '" text-anchor="middle" font-size="' + fs + '" font-weight="800" fill="#fff">' + esc(lab) + '</text></g></g>';
-    });
+  }
+  for (const w of d.ways) {
+    if (w.k !== 'rwy' || !w.ref || seen.has(w.ref) || w.g.length < 2) continue;
+    const m = w.g[Math.floor((w.g.length - 1) / 2)], [x,y] = P(m[0],m[1]).map(Number);
+    if (taxiLabel(w.ref, x, y, 'runway')) seen.add(w.ref);
   }
   if (r) {
     const [ex, ey] = P(r.end.lat, r.end.lon); h += '<rect x="' + (+ex - fs * 0.6) + '" y="' + (+ey - fs * 0.6) + '" width="' + (fs * 1.2) + '" height="' + (fs * 1.2) + '" fill="#E0A800" stroke="#0A1E4A" stroke-width="' + (px) + '" transform="rotate(45 ' + ex + ' ' + ey + ')"/>';
   }
-  // l'avion : sa position en direct s'il est sur l'aéroport, sinon le début du chemin
-  const live = S.lastT && S.lastT.lat != null && Math.abs(S.lastT.lat - d.center.lat) < 0.06 && Math.abs(S.lastT.lon - d.center.lon) < 0.09;
-  const at = live ? { lat: S.lastT.lat, lon: S.lastT.lon } : r ? r.path[0] : null;
-  if (at) {
-    const [sx, sy] = P(at.lat, at.lon), hdg = S.lastT && S.lastT.hdg != null ? S.lastT.hdg : 0;
-    const tr = 'translate(' + sx + ' ' + sy + ')';
-    h += '<g class="lb" data-t="' + tr + '" transform="' + tr + '"><g transform="rotate(' + hdg + ') scale(' + (fs * 0.35) + ')"><path d="' + PLANE + '" fill="#0A1E4A" stroke="#fff" stroke-width=".7"/></g></g>';
+  // La position du pilote provient de la télémétrie, y compris avant le suivi du vol.
+  if (own) {
+    const [x,y] = own, tr = 'translate(' + x + ' ' + y + ')';
+    const hdg = taxiHeading(live) ?? 0;
+    h += '<g class="lb taxi-own" data-t="' + tr + '" transform="' + tr + '"><circle r="' + (px * 16) +
+      '" fill="#102640" stroke="#fff" stroke-width="' + (px * 2) + '"/><path transform="rotate(' + hdg +
+      ') scale(' + px + ')" d="M0 -12 8 8 0 4 -8 8Z" fill="#FFD360"/></g>';
   }
   return h;
 }
@@ -3276,7 +3285,8 @@ async function showTaxiMap(o) {
   }
   if (!S.maxWin) { try { await afv.showMain(); } catch (e) { /* déjà devant */ } return openTaxi(o); }
   const d = await loadTaxi(o); // calcul (la grande carte du tracker est prête aussi, sans s'ouvrir)
-  S.taxiMax = d && d.ok ? { key: Date.now(), side: S.taxi.side, vb: taxiFit(d, TAXI_MAX_RATIO) } : null;
+  if (!d) return null;
+  S.taxiMax = d.ok ? { key: Date.now(), side: S.taxi.side, vb: taxiFit(d, TAXI_MAX_RATIO) } : null;
   pushMax();
   return d;
 }
@@ -3284,11 +3294,21 @@ function taxiForMax() {
   const d = S.taxi.data, m = S.taxiMax;
   if (!m || !d || !d.ok) return null;
   // position de l'avion sur la carte (bouton « Suivre mon avion »)
-  const live = S.lastT && S.lastT.lat != null && Math.abs(S.lastT.lat - d.center.lat) < 0.06 && Math.abs(S.lastT.lon - d.center.lon) < 0.09;
-  const me = live ? taxiProj(d)(S.lastT.lat, S.lastT.lon).map(Number) : null;
-  return { key: m.key, title: $('taxiTitle').textContent, sub: $('taxiSub').textContent, vb: m.vb, legs: (d.route && d.route.legs) || [], say: d.say || '', me,
+  const live = taxiLivePosition(d);
+  const me = live ? taxiProj(d)(live.lat, live.lon).map(Number) : null;
+  const unreliable = !!d.atc && (!d.route || !!d.route.approx || !!d.route.missing?.length);
+  const heading = taxiHeading(live);
+  const positionKey = live ? [live.lat.toFixed(5), live.lon.toFixed(5), Math.round(heading ?? 0)].join('/') : '';
+  if (m.positionKey !== positionKey) { m.positionKey = positionKey; m.svg = null; }
+  m.svg ||= taxiMarkup(d, [m.vb[0] - m.vb[2], m.vb[1] - m.vb[3], m.vb[2] * 3, m.vb[3] * 3], TAXI_MAX_W * 3, { compact: true });
+  return { key: m.key, title: $('taxiTitle').textContent, sub: $('taxiSub').textContent, vb: m.vb,
+    legs: d.atc?.via?.length ? d.atc.via : d.route?.legs || [], say: d.say || '', me,
+    heading,
+    guide: d.guide, turnPoint: d.guide?.info?.point ? taxiProj(d)(d.guide.info.point.lat, d.guide.info.point.lon).map(Number) : null,
+    unreliable,
+    preview: !d.atc, source: d.atc?.from === 'atc-lat' ? 'ATC LAT' : d.atc ? 'BeyondATC' : '',
     lw: m.vb[2] / TAXI_MAX_W, // mètres par pixel prévus pour les étiquettes (la fenêtre les garde à taille constante)
-    svg: taxiMarkup(d, [m.vb[0] - m.vb[2], m.vb[1] - m.vb[3], m.vb[2] * 3, m.vb[3] * 3], TAXI_MAX_W * 3) }; // tous les noms de taxiways
+    svg: m.svg };
 }
 // pendant le roulage : l'avion avance sur la carte de Max ; elle se ferme au décollage ou une fois au parking
 setInterval(() => {
@@ -3300,7 +3320,7 @@ setInterval(() => {
   if (!S.flight && Date.now() - m.key > 20 * 60000) done = true;
   if (done) { S.taxiMax = null; pushMax(); return; }
   if (S.maxWin) pushMax();
-}, 2000);
+}, 1000);
 function taxiDist(a, b) { const k = Math.PI / 180, x = (b.lon - a.lon) * Math.cos((a.lat + b.lat) / 2 * k), y = b.lat - a.lat; return Math.sqrt(x * x + y * y) * 111195; }
 async function openTaxi(o) { $('taxiModal').hidden = false; return loadTaxi(o && o.side ? o : { side: 'dep' }); }
 $('btnTaxi').addEventListener('click', () => openTaxi({ side: 'dep' }));

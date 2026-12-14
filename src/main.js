@@ -6,6 +6,7 @@ const fs = require('fs');
 const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } = require('electron');
 const { SimLink } = require('./sim');
 const { FlightEngine, PHASES } = require('./flight');
+const { advisory } = require('./paliers');
 const { fetchOfp } = require('./simbrief');
 const { DemoFlight, demoPlan } = require('./demo');
 const { autoUpdater } = require('electron-updater');
@@ -50,26 +51,33 @@ const sim = new SimLink();
 // GSX (n'importe quel avion) : étapes annoncées par Max, durées et passagers dans le rapport
 const { GsxWatch } = require('./gsx');
 const gsxWatch = new GsxWatch(); // QNH réel à l'arrivée (envoyé par le tracker), alignement autorisé par BeyondATC
-// Guidage au roulage jusqu'à la porte (virage par virage), d'après le chemin tracé sur la carte
+// Guidage du départ et de l'arrivée. L'identifiant associe les consignes au bon itinéraire.
 const { TaxiGuide } = require('./guidage');
-let taxiGuide = null, taxiGuideAt = 0;
-function startTaxiGuide(r) {
-  const g = new TaxiGuide(r);
-  if (!g.path.length || g.total < 50) return;
-  if (taxiGuide && !taxiGuide.done && taxiGuide.key === g.key) return; // même chemin (carte rouverte) : on garde l'avancement
-  taxiGuide = g;
+let taxiGuide = null, taxiGuideAt = 0, taxiGuideId = 0;
+function guideSnapshot() {
+  return taxiGuide ? { id: taxiGuide.id, info: taxiGuide.nextInfo() } : null;
+}
+function startTaxiGuide(route, runway = '', holding = '') {
+  if (!route?.ok || route.approx || route.missing?.length || route.path.length < 2) {
+    taxiGuide = null;
+    return null;
+  }
+  const g = new TaxiGuide({ ...route, runway, holding: holding || route.holding });
+  if (taxiGuide?.key !== g.key) {
+    taxiGuide = g;
+    taxiGuide.id = ++taxiGuideId;
+  }
+  return guideSnapshot();
 }
 function taxiGuideTick(t) {
   if (!taxiGuide || !t) return;
-  if (!t.onGround) { taxiGuide = null; return; }
+  if (!t.onGround) { taxiGuideOut({ id: taxiGuide.id, info: null }); taxiGuide = null; return; }
   const now = Date.now(); if (now - taxiGuideAt < 1000) return; taxiGuideAt = now;
-  let lines = [];
-  try { lines = taxiGuide.update({ lat: t.lat, lon: t.lon, gs: t.gs }); } catch (e) { taxiGuide = null; return; }
+  const lines = taxiGuide.update(t);
   for (const text of lines) { send('auto:say', { text, level: '' }); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'roulage', text }); }
-  try { taxiGuideOut(taxiGuide && taxiGuide.nextInfo()); } catch (e) { /* rien */ }
-  if (taxiGuide && taxiGuide.done) taxiGuide = null;
+  taxiGuideOut(guideSnapshot());
 }
-let taxiGuideOut = () => {}; // prochaine consigne vers la fenêtre de la carte (branché au démarrage)
+let taxiGuideOut = () => {};
 let airportsPrefetch = () => {};
 
 // ---------- sauvegarde locale (dossier de l'utilisateur) ----------
@@ -245,6 +253,16 @@ function handleTelemetry(t) {
   const evs = flight.engine.update(t, t.time);
   for (const e of evs) {
     flight.log.push({ time: new Date().toISOString(), ...e });
+    if (e.type === 'step' || e.type === 'stepSoon') {
+      const current = flight;
+      const liveFlight = current.mode !== 'demo' && !current.demo;
+      advisory(e, current.plan, t.zuluSec, liveFlight && store.settings.batcSync !== false,
+        liveFlight && !!sim.fenix()).then(note => {
+        if (note && current === flight && !flightPaused && current.engine.phase === 4 &&
+            current.engine.last?.alt < e.alt - 300) send('flight:event', { ...e, note });
+      }).catch(() => jlog('vol', 'Rappel de palier indisponible'));
+      continue;
+    }
     if (e.type === 'landing') onLanding(e);
     send('flight:event', e);
     if (e.type === 'phase' && e.phase === PHASES.length - 1) finishFlight();
@@ -383,6 +401,8 @@ function finishFlight() {
 
 function stopFlight(keep) {
   flightPaused = false;
+  if (taxiGuide) taxiGuideOut({ id: taxiGuide.id, info: null });
+  taxiGuide = null;
   if (flight && flight.timer) clearInterval(flight.timer);
   if (keep) saveFlightState(true); else clearFlightState();
   if (live) live.update(null);
@@ -404,9 +424,8 @@ function checkPendingUpdate() {
 }
 function updSend() { send('update:status', upd); }
 function setupUpdater() {
-  upd.testChannel = store.testChannel === true;
   if (!app.isPackaged) { upd.state = 'dev'; return; }
-  upd.direct = channels.configure(autoUpdater, upd.testChannel);
+  upd.direct = channels.configure(autoUpdater);
 
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -442,15 +461,6 @@ function setupUpdater() {
     });
   }
   checkUpdateNow = check;
-  ipcMain.handle('update:channel', (_event, test) => {
-    if (typeof test !== 'boolean' || channels.busy(upd.state) || updInstalling || test === upd.testChannel) return upd;
-    upd.direct = channels.configure(autoUpdater, test);
-    store.testChannel = upd.testChannel = test;
-    saveStore();
-    Object.assign(upd, { version: null, failed: null, notes: '', percent: 0, checkedAt: null });
-    check();
-    return upd;
-  });
   setTimeout(check, 5000);
   setInterval(check, 4 * 60 * 60 * 1000);
 }
@@ -459,12 +469,35 @@ function setupUpdater() {
 // ---------- icône près de l'horloge de Windows (zone de notification) ----------
 let tray = null;
 let quitting = false;
+let pilotAccess = null, accessWindow = null;
+const handlePilot = (name, handler) => ipcMain.handle(name, (event, ...args) => {
+  if (!pilotAccess?.allowed) throw new Error('Une autorisation pilote est requise.');
+  return handler(event, ...args);
+});
+const listenPilot = (name, handler) => ipcMain.on(name, (event, ...args) => {
+  if (pilotAccess?.allowed) handler(event, ...args);
+});
+function showPilotAccess() {
+  if (accessWindow && !accessWindow.isDestroyed()) {
+    if (accessWindow.isMinimized()) accessWindow.restore();
+    accessWindow.show();
+    accessWindow.focus();
+    return;
+  }
+  accessWindow = new BrowserWindow({
+    width: 520, height: 420, minWidth: 420, minHeight: 380, autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'pilot-access-preload.js'), contextIsolation: true, sandbox: true }
+  });
+  accessWindow.on('closed', () => { accessWindow = null; });
+  accessWindow.loadFile(path.join(__dirname, '..', 'renderer', 'pilot-access.html'));
+}
 let chatUpdate = () => {};
 let chatRef = null; // chat Supabase, pour les messages Discord de la compagnie
 let live = null; // pilotes en vol (positions partagées entre pilotes de la compagnie)
 let trayState = { flying: false, callsign: '', route: '', phase: '', remaining: '', alt: '', aircraft: '', startedAt: 0, grade: '', plan: false, compact: false };
 app.on('before-quit', () => { quitting = true; });
 function showMain(tab, action) {
+  if (!pilotAccess?.allowed) { if (pilotAccess) showPilotAccess(); return; }
   if (!win || win.isDestroyed()) createWindow();
   if (win.isMinimized()) win.restore();
   win.show(); win.focus();
@@ -532,7 +565,7 @@ function createTray() {
 const discordMod = require('./discord');
 const discord = new discordMod.DiscordPresence({ log: (m) => console.log(m) });
 const discordCfg = () => (careerData && careerData.get('discord.json').data) || {};
-function discordApply() { discord.configure(discordCfg().clientId, store.settings.discord); discordUpdate(); }
+function discordApply() { discord.configure(discordCfg().clientId, !!pilotAccess?.allowed && store.settings.discord); discordUpdate(); }
 let discordLast = '';
 function discordUpdate() {
   if (!discord.enabled) return;
@@ -565,7 +598,12 @@ function createWindow(hidden) {
     }
   });
   // fermer la fenêtre principale ferme aussi le panneau compact
-  win.on('closed', () => { win = null; for (const w of BrowserWindow.getAllWindows()) w.close(); });
+  const mainWindow = win;
+  win.on('closed', () => {
+    if (win !== mainWindow) return;
+    win = null;
+    for (const w of BrowserWindow.getAllWindows()) if (w !== accessWindow) w.close();
+  });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
 }
 
@@ -574,14 +612,13 @@ else app.on('second-instance', () => showMain());
 
 app.whenReady().then(() => {
   loadStore();
-  restoreFlightState();
   checkPendingUpdate();
   refreshFleet();
 
   // ---------- carrière ----------
   careerData = new career.CareerData(path.join(dataDir(), 'carriere'));
-  ipcMain.handle('career:get', () => careerState());
-  ipcMain.handle('career:accept', (_e, id) => {
+  handlePilot('career:get', () => careerState());
+  handlePilot('career:accept', (_e, id) => {
     const m = careerState().missions.find((x) => x.id === id);
     if (!m || m.locked) return careerState();
     if (!store.career.accepted.includes(id)) store.career.accepted.push(id);
@@ -589,15 +626,15 @@ app.whenReady().then(() => {
     saveStore();
     return careerState();
   });
-  ipcMain.handle('career:drop', (_e, id) => {
+  handlePilot('career:drop', (_e, id) => {
     store.career.accepted = store.career.accepted.filter((x) => x !== id);
     if (store.career.active === id) store.career.active = null;
     saveStore();
     return careerState();
   });
-  ipcMain.handle('career:active', (_e, id) => { store.career.active = id || null; saveStore(); return careerState(); });
-  ipcMain.handle('infos:get', () => careerData.get('infos.json'));
-  ipcMain.handle('metar:get', async (_e, ids) => {
+  handlePilot('career:active', (_e, id) => { store.career.active = id || null; saveStore(); return careerState(); });
+  handlePilot('infos:get', () => careerData.get('infos.json'));
+  handlePilot('metar:get', async (_e, ids) => {
     const list = [...new Set((ids || []).filter((x) => /^[A-Z]{4}$/.test(x)))].slice(0, 8);
     if (!list.length) return [];
     try {
@@ -613,6 +650,8 @@ app.whenReady().then(() => {
   const { Chat } = require('./chat');
   const chat = new Chat(dataDir());
   chatRef = chat;
+  const { PilotAccess } = require('./pilot-access');
+  pilotAccess = new PilotAccess(chat);
   const chatProfile = () => {
     let grade = ''; try { grade = careerState().gradeName || ''; } catch (e) { /* rien */ }
     chat.setProfile({ pseudo: store.settings.pilot || '', grade, flight: trayState.flying ? [trayState.callsign, trayState.route].filter(Boolean).join(' · ') : '' });
@@ -621,7 +660,7 @@ app.whenReady().then(() => {
   live = new Live(chat);
   live.setShare(store.settings.liveShare !== false);
   live.on('list', (l) => send('live:list', l));
-  const liveStart = () => { if ((store.settings.pilot || '').trim().length >= 2 && chatCfgOk()) live.start(); };
+  const liveStart = () => { if (pilotAccess.allowed && (store.settings.pilot || '').trim().length >= 2 && chatCfgOk()) live.start(); };
   setInterval(() => { if (live.ready) live.sync(); }, 30000); // retire les vols sans nouvelles
   chatUpdate = () => { chatProfile(); live.setShare(store.settings.liveShare !== false); liveStart(); if (chat.state === 'nopseudo' && (store.settings.pilot || '').trim().length >= 2) chat.start(); };
   chat.on('status', (st) => send('chat:status', st));
@@ -630,30 +669,52 @@ app.whenReady().then(() => {
   chat.on('removed', (id) => send('chat:removed', id));
   const chatCfg = () => Object.assign({ rules: '' }, careerData.get('chat.json').data || {});
   const chatCfgOk = () => !!chat.cfg;
-  const chatInit = () => { chat.configure(chatCfg()); chatProfile(); if (store.settings.chat !== false) chat.start(); liveStart(); };
-  chatInit();
-  careerData.refresh('chat.json').then(chatInit);
-  ipcMain.handle('live:get', () => { liveStart(); return live.status(); });
-  ipcMain.handle('chat:get', () => ({ status: chat.status(), messages: chat.visible(), rules: chatCfg().rules || '' }));
-  ipcMain.handle('chat:start', () => { chatProfile(); return chat.start(); });
-  ipcMain.handle('chat:send', (_e, t) => chat.send(String(t || '')));
-  ipcMain.handle('chat:report', (_e, id, why) => chat.report(+id, String(why || '')));
-  ipcMain.handle('chat:hide', (_e, id) => chat.hide(+id));
-  ipcMain.handle('chat:ban', (_e, uid) => chat.ban(String(uid || '')));
-  ipcMain.handle('chat:reports', () => chat.reports());
+  const startCommunity = () => { if (pilotAccess.allowed && store.settings.chat !== false) chat.start(); liveStart(); };
+  const chatInit = () => {
+    const old = chat.cfg;
+    chat.configure(chatCfg());
+    chatProfile();
+    if (old && old !== chat.cfg) pilotAccess.setState('checking');
+    return pilotAccess.check();
+  };
+  const allowAccessWindow = event => {
+    if (!accessWindow || event.sender !== accessWindow.webContents) throw new Error('Fenêtre d’accès requise.');
+  };
+  ipcMain.handle('tracker-access:state', event => { allowAccessWindow(event); return pilotAccess.state; });
+  ipcMain.handle('tracker-access:check', (event, name) => {
+    allowAccessWindow(event);
+    if (pilotAccess.state.status === 'needsName' && typeof name === 'string') {
+      const pseudo = name.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 32);
+      if (pseudo.length < 2) return pilotAccess.state;
+      store.settings.pilot = pseudo;
+      saveStore();
+      chatProfile();
+    }
+    return pilotAccess.check();
+  });
+  handlePilot('tracker-access:mine', () => pilotAccess.state);
+  handlePilot('tracker-access:manage', (_event, code, active) => pilotAccess.manage(code, active));
+  handlePilot('live:get', () => { liveStart(); return live.status(); });
+  handlePilot('chat:get', () => ({ status: chat.status(), messages: chat.visible(), rules: chatCfg().rules || '' }));
+  handlePilot('chat:start', () => { chatProfile(); return chat.start(); });
+  handlePilot('chat:send', (_e, t) => chat.send(String(t || '')));
+  handlePilot('chat:report', (_e, id, why) => chat.report(+id, String(why || '')));
+  handlePilot('chat:hide', (_e, id) => chat.hide(+id));
+  handlePilot('chat:ban', (_e, uid) => chat.ban(String(uid || '')));
+  handlePilot('chat:reports', () => chat.reports());
   // avions de la compagnie (réservation partagée entre pilotes)
-  ipcMain.handle('fleet:bookings', () => { chatProfile(); return chat.aircraftList(); });
-  ipcMain.handle('fleet:take', (_e, reg, until) => { chatProfile(); return chat.aircraftTake(String(reg || ''), +until || 0); });
-  ipcMain.handle('hangar:get', () => { chatProfile(); return chat.hangarGet(); });
-  ipcMain.handle('hangar:finish', (_e, o) => { chatProfile(); return chat.finishFlight(o || {}); });
-  ipcMain.handle('hangar:admin', (_e, a, reg, v, t) => { chatProfile(); return chat.hangarAdmin(String(a || ''), String(reg || ''), v, t); });
-  ipcMain.handle('fleet:release', (_e, reg, maint) => { chatProfile(); return chat.aircraftRelease(String(reg || ''), +maint || 0); });
+  handlePilot('fleet:bookings', () => { chatProfile(); return chat.aircraftList(); });
+  handlePilot('fleet:take', (_e, reg, until) => { chatProfile(); return chat.aircraftTake(String(reg || ''), +until || 0); });
+  handlePilot('hangar:get', () => { chatProfile(); return chat.hangarGet(); });
+  handlePilot('hangar:finish', (_e, o) => { chatProfile(); return chat.finishFlight(o || {}); });
+  handlePilot('hangar:admin', (_e, a, reg, v, t) => { chatProfile(); return chat.hangarAdmin(String(a || ''), String(reg || ''), v, t); });
+  handlePilot('fleet:release', (_e, reg, maint) => { chatProfile(); return chat.aircraftRelease(String(reg || ''), +maint || 0); });
   Promise.all([careerData.refresh('missions.json'), careerData.refresh('infos.json')])
     .then(() => { send('career:changed', careerState()); send('infos:changed', careerData.get('infos.json')); });
 
   // ---------- panneau compact (second écran) ----------
   let compact = null;
-  ipcMain.handle('compact:open', () => {
+  handlePilot('compact:open', () => {
     if (compact && !compact.isDestroyed()) { compact.show(); compact.focus(); return true; }
     compact = new BrowserWindow({
       width: 400, height: 840, minWidth: 340, minHeight: 560, alwaysOnTop: true,
@@ -667,9 +728,9 @@ app.whenReady().then(() => {
     send('compact:state', true);
     return true;
   });
-  ipcMain.handle('compact:close', () => { if (compact && !compact.isDestroyed()) compact.close(); return true; });
-  ipcMain.handle('compact:pin', (_e, on) => { if (compact && !compact.isDestroyed()) compact.setAlwaysOnTop(!!on); return !!on; });
-  ipcMain.on('compact:push', (_e, d) => { if (compact && !compact.isDestroyed()) compact.webContents.send('compact:data', d); });
+  handlePilot('compact:close', () => { if (compact && !compact.isDestroyed()) compact.close(); return true; });
+  handlePilot('compact:pin', (_e, on) => { if (compact && !compact.isDestroyed()) compact.setAlwaysOnTop(!!on); return !!on; });
+  listenPilot('compact:push', (_e, d) => { if (compact && !compact.isDestroyed()) compact.webContents.send('compact:data', d); });
 
   // ---------- Max par-dessus le simulateur : le copilote dessiné, sans fenêtre (fond transparent, clics qui traversent) ----------
   let maxWin = null;
@@ -681,13 +742,13 @@ app.whenReady().then(() => {
     return { x: Math.round(Math.min(Math.max(x, wa.x), wa.x + wa.width - MAXW)), y: Math.round(Math.min(Math.max(y, wa.y), wa.y + wa.height - MAXH)) };
   }
   // « Remettre Max en place » : en bas à droite de l'écran principal
-  ipcMain.handle('max:reset', () => {
+  handlePilot('max:reset', () => {
     const { screen } = require('electron'); const wa = screen.getPrimaryDisplay().workArea;
     store.settings.maxPos = null; saveStore();
     if (maxWin && !maxWin.isDestroyed()) { maxWin.setBounds({ x: wa.x + wa.width - MAXW - 8, y: wa.y + wa.height - MAXH - 8, width: MAXW, height: MAXH }); maxWin.showInactive(); }
     return true;
   });
-  ipcMain.handle('max:open', () => {
+  handlePilot('max:open', () => {
     if (maxWin && !maxWin.isDestroyed()) { maxWin.showInactive(); return true; }
     const { screen } = require('electron');
     const wa = screen.getPrimaryDisplay().workArea;
@@ -713,7 +774,7 @@ app.whenReady().then(() => {
     send('max:state', true);
     return true;
   });
-  ipcMain.handle('max:close', () => { if (maxWin && !maxWin.isDestroyed()) maxWin.close(); return true; });
+  handlePilot('max:close', () => { if (maxWin && !maxWin.isDestroyed()) maxWin.close(); return true; });
   // carte de roulage : dans sa propre fenêtre (déplaçable et redimensionnable, séparée du petit Max)
   let taxiWin = null, taxiLast = null;
   function taxiUpdate(t) {
@@ -723,9 +784,9 @@ app.whenReady().then(() => {
     const { screen } = require('electron');
     const wa = screen.getPrimaryDisplay().workArea, p = store.settings.taxiPos || {};
     const inside = p.x != null && screen.getAllDisplays().some((d) => p.x >= d.bounds.x - 50 && p.x < d.bounds.x + d.bounds.width - 50 && p.y >= d.bounds.y - 10 && p.y < d.bounds.y + d.bounds.height - 50);
-    const w = Math.max(300, Math.min(1600, p.w || 560)), h = Math.max(260, Math.min(1400, p.h || 520));
+    const w = Math.max(310, Math.min(1600, p.w || 560)), h = Math.max(340, Math.min(1400, p.h || 520));
     taxiWin = new BrowserWindow({
-      width: w, height: h, x: inside ? p.x : wa.x + 20, y: inside ? p.y : wa.y + wa.height - h - 20, minWidth: 280, minHeight: 240,
+      width: w, height: h, x: inside ? p.x : wa.x + 20, y: inside ? p.y : wa.y + wa.height - h - 20, minWidth: 310, minHeight: 340,
       frame: false, resizable: true, alwaysOnTop: true, show: false, skipTaskbar: true, title: 'Carte de roulage',
       icon: path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
@@ -739,8 +800,11 @@ app.whenReady().then(() => {
     taxiWin.on('moved', savePos); taxiWin.on('resized', savePos);
     taxiWin.on('closed', () => { taxiWin = null; });
   }
-  taxiGuideOut = (g) => { if (taxiWin && !taxiWin.isDestroyed()) taxiWin.webContents.send('taxi:guide', g || null); };
-  ipcMain.on('max:push', (_e, d) => {
+  taxiGuideOut = (g) => {
+    send('taxi:guide', g);
+    if (taxiWin && !taxiWin.isDestroyed()) taxiWin.webContents.send('taxi:guide', g);
+  };
+  listenPilot('max:push', (_e, d) => {
     try { taxiUpdate(d && d.taxi); } catch (e) { /* rien */ }
     if (maxWin && !maxWin.isDestroyed()) maxWin.webContents.send('max:data', Object.assign({}, d, { taxi: null })); // la carte n'est plus collée à Max
   });
@@ -773,14 +837,14 @@ app.whenReady().then(() => {
     win.on('moved', savePos); win.on('resized', savePos);
     win.on('closed', () => { detWins[kind] = null; send('brief:closed', kind); });
   }
-  ipcMain.on('brief:open', (_e, kind) => openBrief(kind));
-  ipcMain.on('brief:push', (_e, d) => {
+  listenPilot('brief:open', (_e, kind) => openBrief(kind));
+  listenPilot('brief:push', (_e, d) => {
     if (!d || typeof d.html !== 'string') return;
     const kind = detKind(d.kind), win = detWins[kind];
     detLast[kind] = { sub: String(d.sub || '').slice(0, 200), html: d.html.slice(0, 200000), talking: !!d.talking };
     if (win && !win.isDestroyed()) win.webContents.send('brief:data', detLast[kind]);
   });
-  ipcMain.on('brief:action', (_e, a) => {
+  listenPilot('brief:action', (_e, a) => {
     if (!a) return;
     const kind = detKind(a.kind), win = detWins[kind];
     if (!win || win.isDestroyed()) return;
@@ -789,10 +853,13 @@ app.whenReady().then(() => {
     if (a.type === 'listen' && kind === 'brief') send('brief:listen', true);
     if (a.type === 'opacity') win.setOpacity(Math.max(0.4, Math.min(1, +a.v || 1)));
   });
-  ipcMain.on('max:action', (_e, a) => {
+  listenPilot('max:action', (_e, a) => {
     if (!a || typeof a.type !== 'string') return;
     if (a.type === 'close') { if (maxWin && !maxWin.isDestroyed()) maxWin.close(); return; }
-    if (a.type === 'taxiReady') { if (taxiWin && !taxiWin.isDestroyed() && taxiLast) taxiWin.webContents.send('taxi:data', taxiLast); return; }
+    if (a.type === 'taxiReady') { if (taxiWin && !taxiWin.isDestroyed() && taxiLast) {
+      taxiWin.webContents.send('taxi:data', taxiLast);
+      if (taxiGuide?.id === taxiLast.guide?.id) taxiWin.webContents.send('taxi:guide', guideSnapshot());
+    } return; }
     if (a.type === 'taxiOpacity') { if (taxiWin && !taxiWin.isDestroyed()) taxiWin.setOpacity(Math.max(0.4, Math.min(1, +a.v || 1))); return; }
     // souris sur le copilote, ses bulles ou la carte : la fenêtre prend les clics ; ailleurs, ils passent au simulateur
     if (a.type === 'mouse' && maxWin && !maxWin.isDestroyed()) { maxWin.setIgnoreMouseEvents(!a.on, { forward: true }); return; }
@@ -811,7 +878,7 @@ app.whenReady().then(() => {
 
   // ---------- radar météo (RainViewer, dernière image disponible) ----------
   let radarCache = null;
-  ipcMain.handle('radar:get', async () => {
+  handlePilot('radar:get', async () => {
     if (radarCache && Date.now() - radarCache.at < 5 * 60 * 1000) return radarCache.data;
     try {
       const r = await fetch('https://api.rainviewer.com/public/weather-maps.json', { signal: AbortSignal.timeout(8000) });
@@ -843,11 +910,11 @@ app.whenReady().then(() => {
     return { day: lat.dayKey(now), flights: lat.dayFlights(p.list, now), mine: myDay.get(now), airports: lat.BUNDLED.airports,
       source: { name: p.source === 'serveur' ? 'programme de la compagnie' : 'programme intégré au tracker', generatedAt: p.at || now }, admin: !!p.admin, error: p.error || '' };
   }
-  ipcMain.handle('planning:get', (_e, refresh) => companyDay(!!refresh));
-  ipcMain.handle('planning:toggle', async (_e, key) => { myDay.toggle(String(key || ''), Date.now()); return companyDay(false); });
+  handlePilot('planning:get', (_e, refresh) => companyDay(!!refresh));
+  handlePilot('planning:toggle', async (_e, key) => { myDay.toggle(String(key || ''), Date.now()); return companyDay(false); });
   // direction : ajouter / modifier / retirer un vol du programme
-  ipcMain.handle('flights:rows', async () => { const p = await program(true); return { admin: !!p.admin, rows: p.rows || [], source: p.source, error: p.error || '' }; });
-  ipcMain.handle('flights:save', async (_e, f) => { const r = await chat.flightSave(f || {}); if (r.ok) await program(true); return r; });
+  handlePilot('flights:rows', async () => { const p = await program(true); return { admin: !!p.admin, rows: p.rows || [], source: p.source, error: p.error || '' }; });
+  handlePilot('flights:save', async (_e, f) => { const r = await chat.flightSave(f || {}); if (r.ok) await program(true); return r; });
   // statistiques de la compagnie : chaque vol terminé part dans le journal commun (file d'attente si pas de réseau)
   let logBusy = false;
   async function flushLog() {
@@ -870,7 +937,7 @@ app.whenReady().then(() => {
   };
   setTimeout(flushLog, 20000);
   setInterval(flushLog, 15 * 60 * 1000);
-  ipcMain.handle('stats:get', async () => { chatProfile(); flushLog(); return chat.companyStats(); });
+  handlePilot('stats:get', async () => { chatProfile(); flushLog(); return chat.companyStats(); });
 
   // générateur de vols du Planning du jour
   // Discord : la rotation du jour de chaque avion de la compagnie (court ou moyen-courrier selon l'avion et le jour),
@@ -878,7 +945,7 @@ app.whenReady().then(() => {
   let genShown = null;
   const CAT_NAME = { court: 'Court-courrier', moyen: 'Moyen-courrier', long: 'Long-courrier' };
   const shown = (_o, r) => r;
-  ipcMain.handle('gen:fleet', (_e, list) => {
+  handlePilot('gen:fleet', (_e, list) => {
     const ok = (x) => x && /^[A-Z0-9-]{3,10}$/.test(String(x.reg || '')) && CAT_NAME[x.cat] && /^[A-Z0-9]{3,4}$/.test(String(x.from || ''));
     store.genFleet = (Array.isArray(list) ? list : []).filter(ok).slice(0, 12).map((x) => ({ reg: x.reg, type: String(x.type || 'A320').slice(0, 6), cat: x.cat, from: x.from, seed: Number.isInteger(x.seed) ? x.seed : 0 }));
     saveStore(); regenShown(); return true;
@@ -902,23 +969,23 @@ app.whenReady().then(() => {
     } catch (e) { /* rien : la liste reste celle d'avant */ }
   }
   setInterval(regenShown, 60 * 60 * 1000); // toutes les heures (et au changement de jour, nouvelles catégories)
-  ipcMain.handle('gen:flights', async (_e, o) => { const p = await program(false); return shown(o, generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'vol'); });
-  ipcMain.handle('gen:day', async (_e, o) => { const p = await program(false); return shown(o, generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'jour'); });
+  handlePilot('gen:flights', async (_e, o) => { const p = await program(false); return shown(o, generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'vol'); });
+  handlePilot('gen:day', async (_e, o) => { const p = await program(false); return shown(o, generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'jour'); });
   // date locale du PC (AAAA-MM-JJ)
   const localDate = (t) => { const d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-  ipcMain.handle('scenes:status', () => {
+  handlePilot('scenes:status', () => {
     const community = scenes.communityDir();
     return { community, libs: community ? scenes.libraries(community, store.settings.scenesLib || []) : [], linked: (store.sceneLinks || []).map((l) => ({ icao: l.icao, name: l.name })) };
   });
   // vérification des conflits pour les aéroports de la journée (ou du vol) en cours
-  ipcMain.handle('scenes:check', () => {
+  handlePilot('scenes:check', () => {
     const root = scenes.packagesRoot();
     if (!root) return { error: 'Je ne trouve pas le dossier des paquets de MSFS 2024.' };
     const icaos = store.genDay ? store.genDay.flatMap((f) => [f.from, f.to]) : store.genFlight ? [store.genFlight.from, store.genFlight.to] : [];
     if (!icaos.length) return { error: 'Choisis d’abord une journée ou un vol : je vérifie les scènes de ses aéroports.' };
     return { conflicts: scenes.conflicts(icaos, root), icaos: [...new Set(icaos)] };
   });
-  ipcMain.handle('scenes:chooseLib', async () => {
+  handlePilot('scenes:chooseLib', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Dossier de ta bibliothèque de scènes (celle d’Addons Linker)', properties: ['openDirectory'] });
     if (r.canceled || !r.filePaths[0]) return null;
     store.settings.scenesLib = [...new Set([...(store.settings.scenesLib || []), r.filePaths[0]])];
@@ -926,7 +993,7 @@ app.whenReady().then(() => {
     if (store.genDay) scenesApply(store.genDay.flatMap((f) => [f.from, f.to])); else if (store.genFlight && !store.genFlight.doneAt) scenesApply([store.genFlight.from, store.genFlight.to]);
     return store.settings.scenesLib;
   });
-  ipcMain.handle('gen:get', () => ({ flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports, hub: myHub(), hubName: (hubs.byIcao(myHub()) || {}).short || myHub(),
+  handlePilot('gen:get', () => ({ flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports, hub: myHub(), hubName: (hubs.byIcao(myHub()) || {}).short || myHub(),
     dayDate: store.genDayDate || (store.genDay && store.genFlight && store.genFlight.pickedAt ? localDate(store.genFlight.pickedAt) : null), today: localDate() }));
   // « Ma journée » sur Discord (#planning-du-jour) : les vols qui restent à faire, envoyés quand la journée change
   // ce qui s'affiche : les rotations du jour de chaque avion, une par catégorie (la journée choisie remplace celle de sa catégorie)
@@ -960,7 +1027,7 @@ app.whenReady().then(() => {
   onDayChanged = discordDayPush;
   setTimeout(async () => { if (!genShown) await regenShown(); discordDayPush(); }, 15000); // au lancement : la liste Discord reprend la journée en cours (ou la dernière catégorie choisie)
   // journée complète : tous les vols sont gardés, le premier devient le vol en cours
-  ipcMain.handle('gen:pickDay', (_e, legs) => {
+  handlePilot('gen:pickDay', (_e, legs) => {
     const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg', 'toHub'];
     store.genDay = Array.isArray(legs) && legs.length ? legs.slice(0, 8).map((f) => Object.fromEntries(k.map((x) => [x, f[x]]))) : null;
     store.genFlight = store.genDay ? Object.assign({}, store.genDay[0], { pickedAt: Date.now() }) : null;
@@ -970,7 +1037,7 @@ app.whenReady().then(() => {
     discordDayPush();
     return { flight: store.genFlight, day: store.genDay, dayDate: store.genDayDate };
   });
-  ipcMain.handle('gen:pick', (_e, f) => {
+  handlePilot('gen:pick', (_e, f) => {
     if (f && typeof f === 'object') {
       const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg', 'toHub'];
       store.genFlight = Object.assign(Object.fromEntries(k.map((x) => [x, f[x]])), { pickedAt: Date.now() });
@@ -983,7 +1050,7 @@ app.whenReady().then(() => {
   });
 
   // carnet de vol imprimable (PDF)
-  ipcMain.handle('logbook:pdf', async () => {
+  handlePilot('logbook:pdf', async () => {
     const reports = allReports().filter((r) => r.mode !== 'demo');
     let grade = ''; try { grade = careerState().gradeName || ''; } catch (e) { /* rien */ }
     let logo = ''; try { logo = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'renderer', 'assets', 'icon.png')).toString('base64'); } catch (e) { /* sans logo */ }
@@ -1007,20 +1074,20 @@ app.whenReady().then(() => {
     } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
     finally { try { pw.destroy(); } catch (e) { /* rien */ } try { fs.unlinkSync(tmp); } catch (e) { /* rien */ } }
   });
-  ipcMain.handle('flights:remove', async (_e, n) => { const r = await chat.flightRemove(String(n || '')); if (r.ok) await program(true); return r; });
+  handlePilot('flights:remove', async (_e, n) => { const r = await chat.flightRemove(String(n || '')); if (r.ok) await program(true); return r; });
 
   // ---------- voix de Max ----------
   const voice = new MaxVoice(path.join(dataDir(), 'voix'));
   voice.on('status', (s) => send('voice:status', s));
   // Ancienne voix (Kokoro) installée : la nouvelle voix de Max (Pierre 25 ans) s'installe toute seule à sa place
   try { if (!voice.status().installed && fs.existsSync(path.join(dataDir(), 'voix', 'kokoro-v1.0.onnx'))) setTimeout(() => voice.download(), 8000); } catch (e) { /* rien */ }
-  ipcMain.handle('voice:status', () => voice.status());
-  ipcMain.handle('voice:download', () => voice.download());
+  handlePilot('voice:status', () => voice.status());
+  handlePilot('voice:download', () => voice.download());
   // La voix tourne dans son propre processus, fermé après 3 minutes sans parler : la mémoire est rendue à Windows.
   const voiceProc = new Proc(path.join(__dirname, 'voice-worker.js'), [path.join(dataDir(), 'voix')], 3 * 60000, 'Voix de Max');
   // voix Azure (si une clé est réglée), sinon la voix installée sur le PC
   let azureVoice = null, azureFail = '';
-  ipcMain.handle('voice:speak', async (_e, text, force) => {
+  handlePilot('voice:speak', async (_e, text, force) => {
     if (!force && !store.settings.maxVoice) return null;
     const st = store.settings;
     if (st.azureKey && st.voiceEngine !== 'piper') {
@@ -1043,8 +1110,8 @@ app.whenReady().then(() => {
       return force ? { error: msg } : null; // l'essai « Écouter Max » affiche la cause
     }
   });
-  ipcMain.handle('voice:preload', () => { if (store.settings.maxVoice && voice.status().installed) voiceProc.post({ warm: true }); return true; });
-  ipcMain.handle('voice:remove', () => { voiceProc.stop(); return voice.remove(); });
+  handlePilot('voice:preload', () => { if (store.settings.maxVoice && voice.status().installed) voiceProc.post({ warm: true }); return true; });
+  handlePilot('voice:remove', () => { voiceProc.stop(); return voice.remove(); });
 
   // ---------- pistes en service (trafic réel, NOTAM, vent) ----------
   const pistes = new Pistes(path.join(dataDir(), 'pistes'), (u, o) => require('electron').net.fetch(u, o));
@@ -1065,7 +1132,7 @@ app.whenReady().then(() => {
       return list;
     } catch (e) { return c ? c.list : null; }
   };
-  ipcMain.handle('pistes:get', async (_e, plan, force) => {
+  handlePilot('pistes:get', async (_e, plan, force) => {
     if (!plan || !plan.origin || !plan.destination) return null;
     const one = async (ap, metar, kind) => {
       const key = ap.icao + kind;
@@ -1079,7 +1146,7 @@ app.whenReady().then(() => {
   });
 
   // Pistes fermées par NOTAM au départ, à l'arrivée et au dégagement : NOTAM réels (FAA), sinon ceux du dossier SimBrief
-  ipcMain.handle('notams:closed', async (_e, plan) => {
+  handlePilot('notams:closed', async (_e, plan) => {
     if (!plan || !plan.origin) return null;
     let csv = null; try { csv = await pistes.base(); } catch (e) { csv = null; }
     const { runwayEnds: ends, closedList } = require('./pistes');
@@ -1105,10 +1172,13 @@ app.whenReady().then(() => {
     const go = (a, n) => roulage.airport(a.icao, +a.lat, +a.lon).catch(() => { if (n < 20 && flight === fl && fl) setTimeout(() => go(a, n + 1), 180000); });
     aps.forEach((a, i) => setTimeout(() => go(a, 1), 2000 + i * 5000));
   };
-  ipcMain.handle('app:show', () => { showMain(); return true; });
+  handlePilot('app:show', () => { showMain(); return true; });
   // ap : { icao, lat, lon } ; rwy : piste de départ (ex. 27L) ; pos : position de l'avion (facultative)
   // opts.to = 'park' : roulage à l'arrivée jusqu'au parking (opts.park = place demandée, ex. « F23 »)
-  ipcMain.handle('roulage:get', async (_e, ap, rwy, pos, opts) => {
+  let taxiRequest = 0;
+  handlePilot('roulage:get', async (_e, ap, rwy, pos, opts) => {
+    const request = ++taxiRequest;
+    const guide = (...args) => request === taxiRequest ? startTaxiGuide(...args) : null;
     try {
       if (!ap || !ap.icao) return { ok: false, error: 'Charge d’abord ton plan SimBrief.' };
       const data = await roulage.airport(ap.icao, +ap.lat, +ap.lon);
@@ -1121,8 +1191,7 @@ app.whenReady().then(() => {
           if (!pos || !isFinite(pos.lat)) return Object.assign(base, { route: null, say: 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’' + (opts.atc.stand ? 'au ' + (opts.atc.gate ? 'gate ' : 'stand ') + opts.atc.stand : 'à ta place') + '.' });
           const r = roulageMod.routeVia(data, pos, { via: opts.atc.via, crossings: opts.atc.crossings, park: park || null });
           if (r.ok && !park && opts.atc.stand) r.park = { ref: opts.atc.stand, gate: !!opts.atc.gate };
-          if (r.ok) startTaxiGuide(r);
-          return Object.assign(base, { route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, '') : 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’' + (opts.atc.stand ? 'au stand ' + opts.atc.stand : 'à ta place') + '. ' + r.error });
+          return Object.assign(base, { guide: guide(r), route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, '') : 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’' + (opts.atc.stand ? 'au stand ' + opts.atc.stand : 'à ta place') + '. ' + r.error });
         }
         // contrôle sans chemin (« taxi to gate K45 », « taxi to your gate ») : plus court chemin jusqu'à cette place, sinon celle prévue
         const want = (opts.atc && opts.atc.kind === 'arr' && opts.atc.stand) || opts.park;
@@ -1134,8 +1203,7 @@ app.whenReady().then(() => {
           return Object.assign(base, { route: null, say: 'Une fois posé à ' + ap.icao + ', je te montre le chemin jusqu’' + (park.gate ? 'à la porte ' : 'au parking ') + park.ref + '. En attendant, voici le plan de l’aéroport.' });
         }
         const r = roulageMod.route(data, pos, null, { park });
-        if (r.ok) startTaxiGuide(r);
-        return Object.assign(base, { route: r.ok ? r : null, say: roulageMod.sentence(r, '') });
+        return Object.assign(base, { guide: guide(r), route: r.ok ? r : null, say: roulageMod.sentence(r, '') });
       }
       rwy = String(rwy || '').toUpperCase().replace(/^RWY\s*/, '');
       let thr = null;
@@ -1155,14 +1223,15 @@ app.whenReady().then(() => {
         const said = 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’au point d’arrêt ' + (opts.atc.holding || '') + ' de la piste ' + rwy + '.';
         if (!pos || !isFinite(pos.lat)) return Object.assign(base, { route: null, atc: opts.atc, say: said });
         const r = roulageMod.routeVia(data, pos, { via: opts.atc.via, crossings: opts.atc.crossings, holding: opts.atc.holding, thr });
-        return Object.assign(base, { route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, rwy) : said + ' ' + r.error });
+        return Object.assign(base, { guide: guide(r, rwy, opts.atc.holding), route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, rwy) : said + ' ' + r.error });
       }
       if (!rwy || !thr) return Object.assign(base, { route: null, say: rwy ? 'Je ne trouve pas la piste ' + rwy + ' sur le plan de ' + ap.icao + '.' : 'Je ne connais pas encore ta piste de départ.' });
       if (!pos || !isFinite(pos.lat) || roulageMod.distM(pos, { lat: +ap.lat, lon: +ap.lon }) > 6000) {
         return Object.assign(base, { route: null, say: 'Place l’avion au parking de ' + ap.icao + ' et je te montre le chemin jusqu’à la piste ' + rwy + '.' });
       }
       const r = roulageMod.route(data, pos, thr);
-      return Object.assign(base, { route: r.ok ? r : null, say: roulageMod.sentence(r, rwy) });
+      return Object.assign(base, { guide: opts?.atc ? guide(r, rwy, opts.atc.holding) : null,
+        atc: opts?.atc || null, route: r.ok ? r : null, say: roulageMod.sentence(r, rwy) });
     } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
   });
 
@@ -1170,7 +1239,7 @@ app.whenReady().then(() => {
   const batc = new (require('./beyondatc').BeyondAtc)();
   // ATC Les Ailes Tricolores : même lecture, depuis son propre fichier de roulages
   const latAtc = new (require('./beyondatc').BeyondAtc)(require('./beyondatc').LAT_ATC_LOG);
-  const batcApply = () => { if (store.settings.batcSync === false) { batc.stop(); latAtc.stop(); } else { batc.start(); latAtc.start(); } };
+  const batcApply = () => { if (!pilotAccess.allowed || store.settings.batcSync === false) { batc.stop(); latAtc.stop(); } else { batc.start(); latAtc.start(); } };
   batc.on('taxi', (t) => send('batc:taxi', t));
   latAtc.on('taxi', (t) => send('batc:taxi', Object.assign(t, { from: 'atc-lat' })));
   latAtc.on('push', (p) => send('batc:push', p)); // repoussage approuvé par l'ATC LAT : carte de roulage tout de suite
@@ -1190,9 +1259,9 @@ app.whenReady().then(() => {
   batc.on('clearance', (c) => send('batc:clearance', c)); // SID donnée par le contrôle
   // (Max ne règle plus le transpondeur : il ne touche plus à l'avion)
   // autobrake conseillé (briefing) : d'après la piste choisie et le METAR d'arrivée envoyés par le tracker
-  ipcMain.handle('approche:advice', (_e, x) => require('./approches').autobrakeAdvice(x || {}));
+  handlePilot('approche:advice', (_e, x) => require('./approches').autobrakeAdvice(x || {}));
   // Approche conseillée à l'arrivée (ILS / RNAV / VOR), STAR vers la piste et QNH réel
-  ipcMain.handle('approche:conseil', async (_e, x) => {
+  handlePilot('approche:conseil', async (_e, x) => {
     x = x || {};
     const A = require('./approches');
     let procs = null; try { procs = await sim.procedures(x.icao); } catch (e) { procs = null; }
@@ -1200,20 +1269,19 @@ app.whenReady().then(() => {
     return { adv, text: A.phrase(adv, x.say || x.icao), body: A.phrase(adv, '', { body: true }), sim: !!procs };
   });
   // Départ : SID qui part de la piste conseillée, QNH réel
-  ipcMain.handle('depart:conseil', async (_e, x) => {
+  handlePilot('depart:conseil', async (_e, x) => {
     x = x || {};
     const A = require('./approches');
     let procs = null; try { procs = await sim.procedures(x.icao); } catch (e) { procs = null; }
     const adv = A.adviseDep({ procs, rwy: x.rwy, metar: x.metar, plan: { sid: x.sid, route_points: x.route_points } });
     return { adv, body: A.phraseDep(adv), sim: !!procs };
   });
-  ipcMain.handle('batc:status', () => ({ on: store.settings.batcSync !== false, found: batc.exists(), last: batc.last }));
-  batcApply();
+  handlePilot('batc:status', () => ({ on: store.settings.batcSync !== false, found: batc.exists(), last: batc.last }));
 
   app.on('will-quit', () => { voiceProc.stop(); });
   app.on('before-quit', () => saveFlightState(true));
 
-  ipcMain.handle('app:init', () => {
+  handlePilot('app:init', () => {
     refreshFleet();
     return { version: VERSION, showNews: !!store.lastSeenVersion && store.lastSeenVersion !== VERSION, firstRun: !store.lastSeenVersion, store, reports: listReports(), sim: { connected: sim.connected }, flight: flight ? { phase: flight.engine.phase, plan: flight.plan, mode: flight.mode, aircraft: flight.aircraft, missionId: flight.missionId, resumed: !!flight.resumed } : null };
   });
@@ -1227,15 +1295,15 @@ app.whenReady().then(() => {
     return true;
   });
   ipcMain.handle('update:manual', () => { shell.openExternal(upd.direct); return true; });
-  ipcMain.handle('update:failedSeen', () => { upd.failed = null; return true; });
-  ipcMain.handle('changelog:get', () => CHANGELOG);
-  ipcMain.handle('changelog:seen', () => { store.lastSeenVersion = VERSION; saveStore(); return true; });
+  handlePilot('update:failedSeen', () => { upd.failed = null; return true; });
+  handlePilot('changelog:get', () => CHANGELOG);
+  handlePilot('changelog:seen', () => { store.lastSeenVersion = VERSION; saveStore(); return true; });
   // fond d'écran : un fond intégré, ou la photo choisie par le pilote (copiée dans le dossier du tracker)
   const WALL_EXT = ['jpg', 'jpeg', 'png', 'webp'];
   const wallFile = () => { for (const x of WALL_EXT) { const f = path.join(app.getPath('userData'), 'fond-perso.' + x); if (fs.existsSync(f)) return f; } return null; };
   const wallData = () => { const f = wallFile(); if (!f) return null; const x = path.extname(f).slice(1).replace('jpg', 'jpeg'); return 'data:image/' + x + ';base64,' + fs.readFileSync(f).toString('base64'); };
-  ipcMain.handle('wall:get', () => { const w = store.settings.wallpaper || { kind: 'cockpit', veil: 0.88 }; return Object.assign({}, w, { photo: w.kind === 'photo' ? wallData() : null, hasPhoto: !!wallFile() }); });
-  ipcMain.handle('wall:set', (_e, w) => {
+  handlePilot('wall:get', () => { const w = store.settings.wallpaper || { kind: 'cockpit', veil: 0.88 }; return Object.assign({}, w, { photo: w.kind === 'photo' ? wallData() : null, hasPhoto: !!wallFile() }); });
+  handlePilot('wall:set', (_e, w) => {
     const kinds = ['cockpit', 'ciel', 'tricolore', 'nuit', 'uni', 'photo'];
     const cur = store.settings.wallpaper || { kind: 'cockpit', veil: 0.88 };
     const next = { kind: kinds.includes(w && w.kind) ? w.kind : cur.kind, veil: Math.max(0.4, Math.min(0.97, +((w && w.veil) != null ? w.veil : cur.veil) || 0.88)) };
@@ -1243,7 +1311,7 @@ app.whenReady().then(() => {
     store.settings.wallpaper = next; saveStore();
     return Object.assign({}, next, { photo: next.kind === 'photo' ? wallData() : null, hasPhoto: !!wallFile() });
   });
-  ipcMain.handle('wall:pick', async () => {
+  handlePilot('wall:pick', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Choisir une photo pour le fond d’écran', properties: ['openFile'], filters: [{ name: 'Images', extensions: WALL_EXT }] });
     if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
     const src = r.filePaths[0], ext = path.extname(src).slice(1).toLowerCase();
@@ -1255,15 +1323,15 @@ app.whenReady().then(() => {
     store.settings.wallpaper = { kind: 'photo', veil: (store.settings.wallpaper || {}).veil || 0.8 }; saveStore();
     return Object.assign({ ok: true }, store.settings.wallpaper, { photo: wallData(), hasPhoto: true });
   });
-  ipcMain.handle('settings:set', (_e, s) => { const df = store.settings.discordFlights; store.settings = Object.assign({}, store.settings, s); saveStore(); if (store.settings.discordFlights !== df) onDayChanged(); discordApply(); trayRefresh(); chatUpdate(); try { batcApply(); } catch (e) { /* pas encore prêt */ } return store.settings; });
-  ipcMain.handle('fleet:set', (_e, fleet) => { store.fleet = Array.isArray(fleet) ? fleet : []; saveStore(); return store.fleet; });
-  ipcMain.handle('simbrief:load', async () => fetchOfp(store.settings.simbrief));
+  handlePilot('settings:set', (_e, s) => { const df = store.settings.discordFlights; store.settings = Object.assign({}, store.settings, s); saveStore(); if (store.settings.discordFlights !== df) onDayChanged(); discordApply(); trayRefresh(); chatUpdate(); try { batcApply(); } catch (e) { /* pas encore prêt */ } return store.settings; });
+  handlePilot('fleet:set', (_e, fleet) => { store.fleet = Array.isArray(fleet) ? fleet : []; saveStore(); return store.fleet; });
+  handlePilot('simbrief:load', async () => fetchOfp(store.settings.simbrief));
   // vol de démonstration : réservé à la direction (admin du tracker), vérifié auprès du serveur
   const adminNow = async () => { try { chatProfile(); await chat.session(); return !!(chat.me && chat.me.admin); } catch (e) { return false; } };
-  ipcMain.handle('app:isAdmin', () => adminNow());
-  ipcMain.handle('demo:plan', async () => ((await adminNow()) ? demoPlan() : null));
+  handlePilot('app:isAdmin', () => adminNow());
+  handlePilot('demo:plan', async () => ((await adminNow()) ? demoPlan() : null));
 
-  ipcMain.handle('flight:start', async (_e, o) => {
+  handlePilot('flight:start', async (_e, o) => {
     if (o && o.mode === 'demo' && !(await adminNow())) return { ok: false, error: 'Le vol de démonstration est réservé à la direction.' };
     stopFlight();
     const plan = o.plan || null;
@@ -1286,17 +1354,17 @@ app.whenReady().then(() => {
     }
     return { ok: true };
   });
-  ipcMain.handle('flight:stop', () => { stopFlight(); return { ok: true }; });
+  handlePilot('flight:stop', () => { stopFlight(); return { ok: true }; });
 
-  ipcMain.handle('feedback:save', (_e, f) => {
+  handlePilot('feedback:save', (_e, f) => {
     const item = Object.assign({ date: new Date().toISOString(), version: VERSION, pilot: store.settings.pilot }, f);
     store.feedback.unshift(item);
     store.feedback = store.feedback.slice(0, 100);
     saveStore();
     return store.feedback;
   });
-  ipcMain.handle('reports:list', () => listReports());
-  ipcMain.handle('ach:get', () => {
+  handlePilot('reports:list', () => listReports());
+  handlePilot('ach:get', () => {
     const list = achievements.compute(allReports(), careerState());
     // premier lancement : les succès déjà gagnés avant cette version ne déclenchent pas d'annonce
     if (!store.achSeen) { store.achSeen = list.filter((a) => a.done).map((a) => a.id); saveStore(); }
@@ -1315,15 +1383,15 @@ app.whenReady().then(() => {
     return uaState;
   }
   uaRefresh(); setInterval(uaRefresh, 30000);
-  ipcMain.handle('ua:get', () => uaRefresh());
-  ipcMain.handle('ua:pick', async () => {
+  handlePilot('ua:get', () => uaRefresh());
+  handlePilot('ua:pick', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Choisir le dossier « Announcements » d’Universal Announcer', properties: ['openDirectory'] });
     if (r.canceled || !r.filePaths[0]) return uaRefresh();
     store.settings.uaDir = r.filePaths[0]; saveStore(); return uaRefresh();
   });
-  ipcMain.handle('ua:reset', () => { store.settings.uaDir = ''; saveStore(); return uaRefresh(); });
-  ipcMain.handle('ua:file', (_e, key, aircraft) => (uaState.dir ? ua.fileFor(uaState.dir, ua.MAP[String(key || '')], aircraft) : null));
-  ipcMain.handle('ua:files', (_e, aircraft) => {
+  handlePilot('ua:reset', () => { store.settings.uaDir = ''; saveStore(); return uaRefresh(); });
+  handlePilot('ua:file', (_e, key, aircraft) => (uaState.dir ? ua.fileFor(uaState.dir, ua.MAP[String(key || '')], aircraft) : null));
+  handlePilot('ua:files', (_e, aircraft) => {
     const out = {};
     for (const [key, name] of Object.entries(ua.MAP)) {
       const f = uaState.dir ? ua.fileFor(uaState.dir, name, aircraft) : null;
@@ -1331,7 +1399,7 @@ app.whenReady().then(() => {
     }
     return out;
   });
-  ipcMain.handle('ua:open', () => (uaState.dir ? shell.openPath(uaState.dir) : ''));
+  handlePilot('ua:open', () => (uaState.dir ? shell.openPath(uaState.dir) : ''));
 
   // ---------- livrées de la compagnie ----------
   const liv = new Liveries({
@@ -1343,7 +1411,7 @@ app.whenReady().then(() => {
     shared: () => (store.settings.chat === false ? { ok: false } : (chatProfile(), chat.sharedLiveries()))
   });
   // direction : partager une livrée perso avec tous les pilotes (envoi sur le serveur de la compagnie)
-  ipcMain.handle('livrees:share', async (_e, id) => {
+  handlePilot('livrees:share', async (_e, id) => {
     id = String(id || '');
     try {
       chatProfile();
@@ -1362,10 +1430,10 @@ app.whenReady().then(() => {
       return { ok: false, error: msg };
     }
   });
-  ipcMain.handle('livrees:unshare', async (_e, sid) => { chatProfile(); const r = await chat.unshareLivery(String(sid || '')); liv.sharedAt = 0; return r; });
+  handlePilot('livrees:unshare', async (_e, sid) => { chatProfile(); const r = await chat.unshareLivery(String(sid || '')); liv.sharedAt = 0; return r; });
   liv.on('job', (j) => send('livrees:job', j));
   // livrée perso depuis le PC : un .zip ou un dossier, installée tout de suite dans Community
-  ipcMain.handle('livrees:addPerso', async (_e, kind) => {
+  handlePilot('livrees:addPerso', async (_e, kind) => {
     const r = await dialog.showOpenDialog(win, kind === 'folder'
       ? { title: 'Choisir le dossier de la livrée', properties: ['openDirectory'] }
       : { title: 'Choisir le fichier .zip de la livrée', properties: ['openFile'], filters: [{ name: 'Livrée (.zip)', extensions: ['zip'] }] });
@@ -1376,11 +1444,11 @@ app.whenReady().then(() => {
       return { ok: true, id: e.id, name: e.name, type: e.type, installed: !!liv.community() };
     } catch (err) { return { ok: false, error: String((err && err.message) || err) }; }
   });
-  ipcMain.handle('livrees:persoType', (_e, id, type) => liv.perso.setType(String(id || ''), String(type || '')));
-  ipcMain.handle('livrees:forgetPerso', (_e, id) => { id = String(id || ''); try { liv.remove(id, liv.perso.list()); } catch (err) { /* pas installée par le tracker */ } return liv.perso.forget(id); });
+  handlePilot('livrees:persoType', (_e, id, type) => liv.perso.setType(String(id || ''), String(type || '')));
+  handlePilot('livrees:forgetPerso', (_e, id) => { id = String(id || ''); try { liv.remove(id, liv.perso.list()); } catch (err) { /* pas installée par le tracker */ } return liv.perso.forget(id); });
   // livrées que le pilote ne veut plus voir (supprimées de sa liste) : le tracker les cache, on peut les réafficher
   const hiddenLiv = () => (store.settings.hiddenLiveries = Array.isArray(store.settings.hiddenLiveries) ? store.settings.hiddenLiveries : []);
-  ipcMain.handle('livrees:list', async (_e, force) => {
+  handlePilot('livrees:list', async (_e, force) => {
     const r = await liv.list(!!force);
     // supprimées définitivement : elles ne reviennent plus du tout dans la liste
     const gone = Array.isArray(store.settings.deletedLiveries) ? store.settings.deletedLiveries : [];
@@ -1393,7 +1461,7 @@ app.whenReady().then(() => {
   // « Supprimer » : désinstalle de MSFS (si le tracker l'a installée) et retire la livrée de la liste
   // statut de direction, vérifié auprès du serveur de la compagnie
   const isAdmin = async () => { try { chatProfile(); await chat.session(); return !!(chat.me && chat.me.admin); } catch (e) { return false; } };
-  ipcMain.handle('livrees:delete', async (_e, id, definitive) => {
+  handlePilot('livrees:delete', async (_e, id, definitive) => {
     if (!(await isAdmin())) return { ok: false, error: 'Réservé à la direction.' };
     id = String(id || '');
     const cat = await liv.catalogue(false);
@@ -1419,29 +1487,29 @@ app.whenReady().then(() => {
     return { ok: true, uninstalled, manual, definitive: !!definitive || !!l.perso };
   });
   // l'admin peut remettre une livrée supprimée définitivement (une par une)
-  ipcMain.handle('livrees:restore', async (_e, id) => {
+  handlePilot('livrees:restore', async (_e, id) => {
     if (!(await isAdmin())) return false;
     id = String(id || '');
     store.settings.deletedLiveries = (store.settings.deletedLiveries || []).filter((x) => x !== id);
     store.settings.hiddenLiveries = hiddenLiv().filter((x) => x !== id);
     saveStore(); return true;
   });
-  ipcMain.handle('livrees:unhideAll', async () => {
+  handlePilot('livrees:unhideAll', async () => {
     if (!(await isAdmin())) return false;
     store.settings.hiddenLiveries = []; saveStore(); return true;
   });
-  ipcMain.handle('livrees:install', (_e, id) => { liv.install(String(id || '')); return true; });
-  ipcMain.handle('livrees:remove', async (_e, id) => liv.remove(String(id || ''), await liv.catalogue(false)));
-  ipcMain.handle('livrees:pickCommunity', async () => {
+  handlePilot('livrees:install', (_e, id) => { liv.install(String(id || '')); return true; });
+  handlePilot('livrees:remove', async (_e, id) => liv.remove(String(id || ''), await liv.catalogue(false)));
+  handlePilot('livrees:pickCommunity', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'Choisir le dossier Community de MSFS 2024', properties: ['openDirectory'] });
     if (r.canceled || !r.filePaths[0]) return null;
     store.settings.community = r.filePaths[0]; saveStore();
     return liv.list(false);
   });
-  ipcMain.handle('livrees:resetCommunity', () => { store.settings.community = ''; saveStore(); return liv.list(false); });
-  ipcMain.handle('livrees:openCommunity', () => { const c = liv.community(); return c ? shell.openPath(c) : ''; });
+  handlePilot('livrees:resetCommunity', () => { store.settings.community = ''; saveStore(); return liv.list(false); });
+  handlePilot('livrees:openCommunity', () => { const c = liv.community(); return c ? shell.openPath(c) : ''; });
 
-  ipcMain.handle('folder:open', (_e, which) => {
+  handlePilot('folder:open', (_e, which) => {
     const dir = which === 'rapports' ? reportsDir() : dataDir();
     fs.mkdirSync(dir, { recursive: true });
     return shell.openPath(dir);
@@ -1461,7 +1529,7 @@ app.whenReady().then(() => {
     } catch (e) { /* rien */ }
     return out;
   };
-  ipcMain.handle('sim:launch', async () => {
+  handlePilot('sim:launch', async () => {
     if (sim.connected) return { ok: false, already: true };
     const found = msfsVersions();
     const pref = store.settings.simLaunch;
@@ -1499,8 +1567,8 @@ app.whenReady().then(() => {
     } catch (e) { /* rien */ }
   }, 30000);
   // export du journal de bugs : un fichier texte à envoyer
-  ipcMain.on('journal:add', (_e, kind, text) => jlog(String(kind || 'écran').slice(0, 20), text));
-  ipcMain.handle('journal:export', async () => {
+  listenPilot('journal:add', (_e, kind, text) => jlog(String(kind || 'écran').slice(0, 20), text));
+  handlePilot('journal:export', async () => {
     try {
       const st = store.settings || {};
       const head = 'Simulateur ' + (sim.connected ? 'connecté' : 'non connecté') + (sim.title ? ' · avion : ' + sim.title : '') + ' · vol ' + (flight ? (flight.mode || '') + ' ' + ((flight.plan && flight.plan.origin && flight.plan.origin.icao) || '') + '→' + ((flight.plan && flight.plan.destination && flight.plan.destination.icao) || '') : 'aucun') +
@@ -1514,16 +1582,42 @@ app.whenReady().then(() => {
       return { ok: true, file: r.filePath };
     } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
   });
-  sim.on('data', (t) => { if (flight && flight.mode === 'demo') return; if (flight) flight.title = t.title; handleTelemetry(t); });
-  sim.start();
+  sim.on('data', (t) => { if (!pilotAccess.allowed || (flight && flight.mode === 'demo')) return; if (flight) flight.title = t.title; handleTelemetry(t); });
 
-  ipcMain.on('tray:status', (_e, st) => { trayState = Object.assign({}, trayState, st || {}); trayRefresh(); discordUpdate(); chatUpdate(); });
+  listenPilot('tray:status', (_e, st) => { trayState = Object.assign({}, trayState, st || {}); trayRefresh(); discordUpdate(); chatUpdate(); });
   sim.on('status', () => trayRefresh());
-  const hidden = process.argv.includes('--cache');
-  createWindow(hidden);
-  createTray();
-  discordApply();
+  let running = false, startedOnce = false;
+  pilotAccess.on('change', state => {
+    if (accessWindow && !accessWindow.isDestroyed()) accessWindow.webContents.send('tracker-access:changed', state);
+    if (pilotAccess.allowed === running) return;
+    running = pilotAccess.allowed;
+    if (running) {
+      restoreFlightState();
+      createWindow(!startedOnce && process.argv.includes('--cache') && !accessWindow);
+      startedOnce = true;
+      accessWindow?.close();
+      if (!tray) createTray();
+      startCommunity();
+      batcApply();
+      discordApply();
+      sim.start();
+      return;
+    }
+
+    showPilotAccess();
+    stopFlight(true);
+    sim.stop();
+    batcApply();
+    discordStop();
+    voiceProc.stop();
+    if (tray) { tray.destroy(); tray = null; }
+    for (const window of BrowserWindow.getAllWindows()) if (window !== accessWindow) window.destroy();
+  });
+  showPilotAccess();
   setupUpdater();
+  chatInit();
+  pilotAccess.start();
+  careerData.refresh('chat.json').then(chatInit).catch(() => {});
 });
 
 app.on('window-all-closed', () => { sim.stop(); discordStop(); app.quit(); });

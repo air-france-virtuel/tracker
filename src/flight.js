@@ -184,9 +184,9 @@ class FlightEngine {
         ev.push({ type: 'todNow', distNm: dist });
       }
     }
-    // Paliers de montée (SimBrief) : préparation environ 5 minutes avant, puis « monte maintenant » au point.
+    // Paliers de montée (SimBrief) : préparation environ 5 minutes avant, puis rappel visuel au point.
     // Si la route passe à côté du point, l'annonce part quand on commence à s'en éloigner.
-    if (plan && plan.steps && plan.steps.length && air && (cur === P.CLIMB || cur === P.CRUISE)) {
+    if (plan && plan.steps && plan.steps.length && air && cur === P.CRUISE) {
       this.stepMin = this.stepMin || {};
       for (const st of plan.steps) {
         const k = 'step-' + st.ident;

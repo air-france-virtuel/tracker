@@ -79,3 +79,6 @@ assert.deepStrictEqual(B.parseClearance('[Instruction] LFV 2211, cleared to GCTS
 assert.deepStrictEqual(B.parseClearance('[Instruction] Cleared to GCTS via NIRE 1B, LFV 2211.'), { sid: 'NIRE1B' });
 assert.strictEqual(B.parseClearance('[Instruction] LFV 2211, cleared to GCTS via radar vectors.'), null);
 console.log('BEYONDATC : TOUS LES TESTS PASSENT');
+
+assert.deepStrictEqual(require('../src/beyondatc').parseLine('[Instruction] LAT2009, taxi to holding point runway 27L, via B, LINK 28, N1, expect departure').via,
+  ['B','LINK 28','N1']);

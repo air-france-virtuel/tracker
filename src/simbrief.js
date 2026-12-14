@@ -60,6 +60,20 @@ function parseOfp(j) {
     if (inCruise && f.alt > prevAlt + 900) steps.push({ ident: f.ident, lat: f.lat, lon: f.lon, alt: f.alt });
     if (inCruise) prevAlt = Math.max(prevAlt, f.alt);
   }
+  // Même champ que l’ATC. Ne pas inventer un palier si la liste explicite ne contient que le départ.
+  const explicit = str(g.stepclimb_string).toUpperCase().split(/\s+/)
+    .map(x => /^([A-Z0-9]{2,7})\/(?:[NMK]\d{3,4})?[FA]?(\d{3,4})$/.exec(x)).filter(Boolean);
+  if (explicit.length) {
+    steps.length = 0;
+    let previous = num(g.initial_altitude);
+    for (const [, ident, level] of explicit) {
+      const alt = Number(level) * 100;
+      if (alt <= previous || alt > 60000 || ident === str(o.icao_code)) continue;
+      const fix = fixes.find(f => f.ident === ident);
+      if (fix) steps.push({ ident, lat: fix.lat, lon: fix.lon, alt });
+      previous = alt;
+    }
+  }
   const tod = fixes.find((f) => f.ident === 'TOD') || null;
   const toc = fixes.find((f) => f.ident === 'TOC') || null;
   // SID et STAR prévues (points de la procédure dans le navlog)

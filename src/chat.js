@@ -102,8 +102,9 @@ class Chat extends EventEmitter {
 
   // Compte anonyme du pilote (créé une fois), sans forcément ouvrir le chat : sert aussi aux avions de la compagnie.
   session() {
+    if (this.sessionP) return this.sessionP;
     if (this.me && this.sb) return Promise.resolve(this.me);
-    if (!this.sessionP) this.sessionP = this.openSession().finally(() => { this.sessionP = null; });
+    this.sessionP = this.openSession().finally(() => { this.sessionP = null; });
     return this.sessionP;
   }
   async openSession() {
@@ -122,7 +123,8 @@ class Chat extends EventEmitter {
       session = r.data.session;
     }
     this.me = { id: session.user.id, pseudo: this.profile.pseudo, grade: this.profile.grade, admin: false, banned: false };
-    await this.saveProfile();
+    try { await this.saveProfile(); }
+    catch (error) { this.me = null; throw error; }
     return this.me;
   }
 

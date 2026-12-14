@@ -1,5 +1,5 @@
 'use strict';
-/* global afv */
+/* global afv, trackerViewport */
 // Briefing de Max détaché du tracker : fenêtre toujours au-dessus du simulateur, mise à jour en direct par le tracker
 const $ = (id) => document.getElementById(id);
 // même fenêtre pour le tracker de vol détaché (?kind=vol) : pas de bouton Écouter
@@ -11,7 +11,11 @@ afv.on('brief:data', (d) => {
   if (!d) return;
   $('sub').textContent = d.sub || '';
   if (KIND === 'brief') { $('listen').textContent = d.talking ? 'Arrêter' : 'Écouter'; $('listen').title = d.talking ? 'Couper la voix de Max' : 'Max lit le briefing'; }
-  if (d.html !== last) { const b = $('body'), keep = b.parentElement.scrollTop; b.innerHTML = d.html || ''; b.parentElement.scrollTop = keep; last = d.html; } // contenu fait par le tracker (textes échappés)
+  if (d.html !== last) {
+    $('body').innerHTML = d.html || ''; // contenu préparé par le Tracker, textes échappés
+    last = d.html;
+    trackerViewport.schedule();
+  }
 });
 $('listen').addEventListener('click', () => act({ type: 'listen' }));
 $('close').addEventListener('click', () => act({ type: 'close' }));

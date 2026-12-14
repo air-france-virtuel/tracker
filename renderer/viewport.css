@@ -1,0 +1,54 @@
+/* Each screen uses the available window height. Longer content is shown in pages. */
+[data-fit-off]{display:none!important}
+html,body{overflow:clip}
+.content{display:flex;flex-direction:column;min-height:0;overflow:clip}
+.tab.on{display:flex;flex-direction:column;flex:1;min-height:0}
+.content>.upd-banner,.tab>.top{flex:none}
+.tab>.top{min-height:58px;padding:8px 20px;gap:12px}
+.tab>.body{position:relative;flex:1;min-height:0;padding:12px 20px 46px;gap:10px}
+.tab>.body>*{flex:none;min-width:0;zoom:var(--fit-zoom,1)}
+.tab .card{padding:10px 12px}
+.tab .cards2,.tab .col,.tab .ops-grid{gap:10px}
+.tab .settings{max-width:none}
+.tab .settings h2{margin-bottom:4px}
+.tab .settings .check{min-height:32px}
+.tab .settings .field{margin:4px 0}
+.tab .settings .field input,.tab .settings .field select{min-height:36px}
+.fit-pager{display:flex;align-items:center;justify-content:center;gap:10px;font-size:12px;color:var(--muted)}
+.fit-pager button{min-height:29px;font-size:12px}
+.fit-sheet-pager{position:absolute;inset:auto 20px 8px;min-height:30px}
+.fit-list-pager{margin:6px 0 0}
+.nscroll{overflow:clip;min-height:0;padding-bottom:2px}
+.nav{min-height:32px}
+.nsec{padding-top:6px}
+.side .nsearch{margin:8px 0 6px}
+.side .livecard{margin:3px 0 5px}
+@media (max-height:740px){
+  .side{padding-top:8px;padding-bottom:6px}
+  .side .sim-state,.side .fine{padding-top:4px;padding-bottom:4px}
+  .side .startfly{min-height:34px}
+  .side .nav{min-height:27px}
+  .side .nav.ico{min-height:30px}
+  .side .nsec{padding:4px 12px 2px}
+  .side .livecard{padding:6px 9px}
+}
+.strip{padding:7px 10px}
+.strip .v,.strip .cs{font-size:clamp(12px,1.3vw,19px)}
+.phases{padding:7px 9px}
+#map{display:block;height:clamp(145px,33vh,380px)}
+#liveMap{display:block;height:clamp(130px,26vh,300px)}
+#profile{height:clamp(70px,12vh,130px)}
+.tab .kp{gap:5px}
+.tab .kp>div{padding:4px 6px}
+.tab .max-head .max-avatar svg{width:36px;height:40px}
+.navlog .scroll,.navlog.all .scroll,.chat-list,.chat-online,.modal-box>#newsBody,.modal-box>.modal-scroll,.notes{
+  max-height:none;min-height:0;overflow:visible
+}
+.navlog th,.navlog td{padding:5px 8px}
+.chat-main{min-height:0}
+.chat-list .cday{margin:3px 0}
+.chat-grid{align-items:start}
+.modal-box,.brief-box,.taxi-box{overflow:visible;max-height:none;zoom:var(--fit-zoom,1)}
+#taxiMap{height:clamp(135px,49vh,540px)}
+#flightAdmin [data-paged-table]{max-height:none;overflow:visible}
+.tab .map-card>.row,.tab .max-card .max-head{flex-wrap:wrap}

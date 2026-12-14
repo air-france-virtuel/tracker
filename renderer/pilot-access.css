@@ -1,0 +1,14 @@
+:root {
+  font: 16px/1.5 "Segoe UI", sans-serif;
+  color: #152942;
+  background: #edf2f7;
+}
+body { margin: 0; padding: 28px; }
+main { background: white; border: 1px solid #d5dee9; border-radius: 12px; padding: 24px; }
+h1 { margin: 0; font-size: 24px; }
+.brand { color: #4a6078; margin-top: 0; }
+#access-id { font-weight: 700; }
+input, button { font: inherit; margin-top: 8px; padding: 7px 12px; border-radius: 6px; }
+input { display: block; border: 1px solid #677b91; }
+button { border: 0; color: white; background: #173d66; cursor: pointer; }
+button:disabled { opacity: .7; cursor: wait; }

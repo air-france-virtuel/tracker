@@ -4,6 +4,8 @@ const { pathToFileURL } = require('url');
 
 contextBridge.exposeInMainWorld('afv', {
   init: () => ipcRenderer.invoke('app:init'),
+  pilotAccess: () => ipcRenderer.invoke('tracker-access:mine'),
+  pilotAccessManage: (code, active) => ipcRenderer.invoke('tracker-access:manage', code, active),
   setSettings: (s) => ipcRenderer.invoke('settings:set', s),
   setFleet: (f) => ipcRenderer.invoke('fleet:set', f),
   loadSimbrief: () => ipcRenderer.invoke('simbrief:load'),
@@ -45,7 +47,6 @@ contextBridge.exposeInMainWorld('afv', {
   notamsClosed: (plan) => ipcRenderer.invoke('notams:closed', plan),
   openFolder: (w) => ipcRenderer.invoke('folder:open', w),
   getUpdate: () => ipcRenderer.invoke('update:get'),
-  setUpdateChannel: test => ipcRenderer.invoke('update:channel', test),
   checkUpdate: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   manualUpdate: () => ipcRenderer.invoke('update:manual'),

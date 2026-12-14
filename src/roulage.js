@@ -224,9 +224,14 @@ function routeVia(data, start, o) {
   const names = segNames(steps);
   const known = new Set(data.ways.map((w) => refNorm(w.ref)));
   const missing = (o.via || []).filter((v) => !known.has(refNorm(v)));
+  let matched = 0, previousName = '';
+  for (const name of names.map(refNorm)) {
+    if (name !== previousName && name === V[matched]) matched++;
+    if (name) previousName = name;
+  }
   return {
     missing, ok: true, path, names, lengthM: Math.round(lenM), legs: o.via.slice(), crossings: (o.crossings || []).map((c) => 'piste ' + c).concat(legs.filter((l) => l.rwy && !(o.crossings || []).some((c) => l.name.includes(c))).map((l) => l.name)),
-    start: G.pos.get(s.id), startGap: Math.round(s.d), end: G.pos.get(end.id), holding, thr: o.thr || null, park: o.park || null, atc: true, approx: offM > 80 || offRwy
+    start: G.pos.get(s.id), startGap: Math.round(s.d), end: G.pos.get(end.id), holding, thr: o.thr || null, park: o.park || null, atc: true, approx: offM > 80 || offRwy || matched < n
   };
 }
 
@@ -235,7 +240,9 @@ function sentence(r, rwy) {
   if (!r.ok) return r.error;
   if (r.atc) {
     const to = r.park ? (r.park.gate ? 'à la porte ' : 'au parking ') + r.park.ref : r.holding ? 'au point d’arrêt ' + (r.holding !== 'point d’arrêt' ? r.holding + ' ' : '') + 'de la piste ' + rwy : 'à la piste ' + rwy;
-    return 'Roulage donné par le contrôle : via ' + r.legs.join(', ') + ' jusqu’' + to + '. Je te l’ai tracé sur la carte, environ ' + (r.lengthM >= 1000 ? (r.lengthM / 1000).toFixed(1).replace('.', ',') + ' km' : r.lengthM + ' mètres') + '.' +
+    const clearance = 'Roulage donné par le contrôle : via ' + r.legs.join(', ') + ' jusqu’' + to + '.';
+    if (r.approx || r.missing?.length) return clearance + ' Le tracé est indicatif, vérifie les voies données par le contrôle.';
+    return clearance + ' Je te l’ai tracé sur la carte, environ ' + (r.lengthM >= 1000 ? (r.lengthM / 1000).toFixed(1).replace('.', ',') + ' km' : r.lengthM + ' mètres') + '.' +
       (r.crossings.length ? ' Attention : tu traverses ' + r.crossings.join(', ') + ', attends l’autorisation.' : '') +
       ''; // (taxiways absents du plan OpenStreetMap : plus signalés, à la demande de la direction)
   }

@@ -40,7 +40,9 @@ function parseLine(line) {
     let r;
     if ((r = /^cross(?:ing)?\s+runway\s+(\S+)/i.exec(part))) out.crossings.push(r[1].toUpperCase());
     else if ((r = /^hold short(?: of)?(?: runway)?\s+(\S+)/i.exec(part))) out.holdShort.push(r[1].toUpperCase());
-    else if (/^[A-Z]{1,3}\d{0,3}$/i.test(part)) out.via.push(part.toUpperCase());
+    else if (/^[A-Z]{1,3}\d{0,3}$/i.test(part) || /^[A-Z]{2,12}[ -]+\d{1,3}[A-Z]?$/i.test(part)) {
+      out.via.push(part.toUpperCase().replace(/\s+/g, ' '));
+    }
     // le reste (« expect … », phrases libres) est ignoré
   }
   if (!out.via.length && !out.stand && out.kind !== 'arr' && !out.rwy) return null;

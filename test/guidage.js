@@ -28,3 +28,34 @@ const g2 = new TaxiGuide({ path, names, park: null }); g2.update(Object.assign(P
 g2.offSince = Date.now() - 5000; assert.ok(g2.update(Object.assign(P(80, 100), { gs: 10 })).some((x) => /t’écartes/.test(x)));
 assert.strictEqual(turnWord(10).straight, true); assert.strictEqual(turnWord(-90).side, 'gauche'); assert.strictEqual(turnWord(170).word, 'fais un virage serré à droite');
 console.log('GUIDAGE AU ROULAGE : TOUS LES TESTS PASSENT');
+
+// Départ vers 26R avant le début du roulage. Le bandeau suit aussi les changements de nom en ligne droite.
+const dep = new TaxiGuide({
+  path: [P(0,0), P(0,130), P(0,300), P(180,300), P(180,450), P(70,450), P(70,580)],
+  names: ['G4', 'G', 'TL1', 'E7', 'TL2', 'G'], legs: ['G4', 'G', 'TL1', 'E7', 'TL2', 'G'], runway: '26R', holding: 'G'
+});
+assert.strictEqual(dep.nextInfo().current, 'G4');
+assert.strictEqual(dep.nextInfo().next, 'G');
+assert.strictEqual(dep.nextInfo().straight, true);
+dep.update({ ...P(0,180), gs: 10 });
+assert.strictEqual(dep.nextInfo().current, 'G');
+assert.strictEqual(dep.nextInfo().active, 1);
+assert.strictEqual(dep.nextInfo().next, 'TL1');
+assert.strictEqual(dep.nextInfo().side, 'droite');
+assert.ok(dep.nextInfo().dist > 0);
+assert.ok(Math.abs(dep.nextInfo().point.lat - P(0,300).lat) < 1e-8);
+assert.deepStrictEqual(dep.update({ ...P(60,180), gs: 10 }), []);
+assert.strictEqual(dep.nextInfo().offRoute, undefined, 'un écart bref ne déclenche pas d’alerte');
+dep.offSince = Date.now() - 3100;
+assert.match(dep.update({ ...P(60,180), gs: 10 }).join(' '), /t’écartes/);
+assert.strictEqual(dep.nextInfo().offRoute, true);
+assert.deepStrictEqual(dep.update({ ...P(45,180), gs: 10 }), [], 'le passage près du seuil ne répète pas l’alerte');
+assert.strictEqual(dep.nextInfo().offRoute, true);
+dep.update({ ...P(0,200), gs: 10 });
+assert.strictEqual(dep.nextInfo().next, 'TL1');
+dep.update({ ...P(70,490), gs: 10 });
+assert.strictEqual(dep.nextInfo().active, 5);
+dep.update({ ...P(70,560), gs: 0 });
+assert.strictEqual(dep.nextInfo().arrived, true);
+assert.match(dep.nextInfo().text, /Point d’arrêt G.*26R/);
+assert.match(dep.nextInfo().detail, /clairance de la tour/);

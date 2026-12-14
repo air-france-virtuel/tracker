@@ -1,5 +1,5 @@
 'use strict';
-// Paliers de montée SimBrief : Max prévient ~5 minutes avant, puis dit de monter au point (même si la route passe à côté)
+// Paliers de montée SimBrief : Max prévient ~5 minutes avant, puis signale le passage du point (même si la route passe à côté)
 const assert = require('assert');
 const { FlightEngine } = require('../src/flight');
 
@@ -40,3 +40,39 @@ assert.strictEqual(fly(0, 37000).length, 0, 'déjà au niveau du palier : pas d�
   assert.strictEqual(fl(44.3, 36000, 35000, 1000), 5, 'près de l’arrivée (≈ 100 NM) : vraie descente');
 }
 console.log('PALIERS : TOUS LES TESTS PASSENT');
+
+const { parseOfp } = require('../src/simbrief');
+const { advisory, visibleStep } = require('../src/paliers');
+const data = { origin: { icao_code: 'LFPG' }, destination: { icao_code: 'LFMN' },
+  atc: { callsign: 'LAT2009' }, general: { initial_altitude: 35000, stepclimb_string: 'LFPG/0350' },
+  navlog: { fix: ['TOC', 'CASLU', 'TOD'].map((ident, i) => ({ ident, altitude_feet: i ? 39000 : 35000, pos_lat: 45, pos_long: i + 1 })) } };
+assert.deepStrictEqual(parseOfp(data).steps, []);
+data.general.stepclimb_string += ' CASLU/N0450F370';
+const plan = parseOfp(data);
+assert.strictEqual(plan.steps[0].alt, 37000);
+const screen = '<title>FROM LAT2009</title><line>(S/C) 0003</line><line>CASLU FL390</line>';
+assert.strictEqual(visibleStep(screen, 86280, 5), 39000);
+assert.strictEqual(visibleStep(screen, 43200, 5), null);
+assert.strictEqual(visibleStep(screen.replace('FROM', 'PERF'), 86280, 5), null);
+async function check() {
+  const event = { type: 'stepSoon', minutes: 5, alt: 37000, ident: 'CASLU' };
+  const atc = { app: 'ATC', plan: { callsign: 'LAT 2009', origin: 'LFPG', dest: 'LFMN' }, phase: 'cruise', clearedFt: 35000 };
+  const test = (state, xml, e = event) => advisory(e, plan, 86280, true, true, (port, path, body) => {
+    if (port === 47820) { assert.strictEqual(path, '/copilote/etat'); assert(!body); return state; }
+    assert(body.query.startsWith('query '));
+    return { data: { dataRef: { right: { value: xml } } } };
+  });
+  const conflict = await test(atc, screen);
+  assert(!conflict.voice && conflict.text.includes('Écart'));
+  assert.strictEqual(await test({ ...atc, clearedFt: 37000 }), null);
+  assert.strictEqual(await test({ ...atc, stepOffer: { fl: 370 } }), null);
+  assert.strictEqual(await test({ ...atc, expect: true }), null);
+  assert.strictEqual(await test({ ...atc, phase: 'descent' }), null);
+  for (const state of [atc, null, { ...atc, clearedFt: 39000, plan: { ...atc.plan, callsign: 'LAT1000' } }]) {
+    const n = await test(state);
+    assert(n.voice && n.text.includes('SimBrief') && !/monte|FL\d/i.test(n.text));
+    assert.strictEqual((await test(state, null, { ...event, type: 'step' })).voice, false);
+  }
+  console.log('Rappels Max, ATC et MCDU OK');
+}
+check().catch(err => { console.error(err); process.exitCode = 1; });

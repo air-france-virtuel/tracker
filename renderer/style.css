@@ -523,3 +523,5 @@ h3.caps{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:upperc
 .shared-tg{background:#E6EEFF!important;color:#1F3E9C!important;font-size:11px;vertical-align:middle}
 .liv-del{color:#B00020!important;border-color:#E8B4BC!important}.liv-del:hover{background:#FDECEE!important}
 .liv-gone{display:inline-block;margin:2px 10px 2px 0;padding:3px 10px;border-radius:999px;background:#F1F3F7}
+
+#taxiGuide { background: #152C46; color: #fff; font-weight: 700; border-radius: 7px; padding: 9px 12px; }

@@ -55,3 +55,12 @@ console.log('CARTE DE ROULAGE : TOUS LES TESTS PASSENT');
 }
 console.log('roulage du contrôle : OK');
 }
+
+{
+  const { parseLine } = require('../src/beyondatc');
+  const data = {...d, ways:d.ways.map(w=>w.ref==='P55'?{...w,ref:'LINK28'}:w)};
+  const order = parseLine('[Instruction] LAT2009, taxi to holding point runway 14R, via P50, LINK 28, P60, P65, P70, P90, P100, P101, M11, S11');
+  const route = R.routeVia(data, start, {...order, thr:{ident:'14R',lat:43.644121,lon:1.345931}});
+  assert(route.ok && !route.approx && !route.missing.length, 'la voie composée reste sur le tracé');
+  assert(route.legs.includes('LINK 28'));
+}

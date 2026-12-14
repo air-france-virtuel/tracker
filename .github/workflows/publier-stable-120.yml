@@ -1,0 +1,99 @@
+name: Publier le Tracker 1.2.0 sur le canal Stable
+on:
+  push:
+    branches: [publication-tracker-1.2.0]
+    paths: ['.github/workflows/publier-stable-120.yml']
+permissions:
+  contents: write
+concurrency:
+  group: publication-stable-1.2.0
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Appliquer les changements validés
+        shell: bash
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor 48717927d4559e5897f5459272787fee75927735 HEAD
+          for patch in max.patch viewport.patch stable-1.2.0.patch; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/tedchalosse/tracker-test/427a9afe9460733091691654327045350f379709/$patch" -o "$RUNNER_TEMP/$patch"
+            git apply "$RUNNER_TEMP/$patch"
+          done
+          test "$(node -p "require('./package.json').version")" = "1.2.0"
+          git -c core.whitespace=cr-at-eol diff --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Tracker 1.2.0 : matricules et canal Stable'
+      - name: Installer NSIS
+        shell: pwsh
+        run: |
+          if ((Test-Path 'C:/Program Files (x86)/NSIS/makensis.exe') -or (Test-Path 'C:/Program Files/NSIS/makensis.exe')) { exit 0 }
+          $archive = "$env:RUNNER_TEMP/nsis.7z"
+          $dest = "$env:RUNNER_TEMP/nsis"
+          curl.exe -fsSL --retry 3 -o $archive 'https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z'
+          if ($LASTEXITCODE -ne 0) { throw 'Téléchargement NSIS impossible' }
+          7z x $archive "-o$dest" -y | Out-Null
+          $exe = "$dest/Bin/makensis.exe"
+          if (-not (Test-Path $exe)) { $exe = "$dest/makensis.exe" }
+          if (-not (Test-Path $exe)) { throw 'makensis introuvable' }
+          "MAKENSIS=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Installer les dépendances
+        run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Vérifier le moteur et l’accès pilote
+        run: npm test
+      - name: Vérifier les écrans et le guidage dans Electron
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          npx --no-install electron test/tracker-viewport.cjs
+          npx --no-install electron test/taxi-overlay.cjs
+      - name: Fabriquer l’installateur Windows
+        run: npm run dist
+      - name: Publier sur le canal Stable
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=1.2.0
+          tag="v$version"
+          setup="dist/LesAilesTricolores-Tracker-Setup-$version.exe"
+          test -s "$setup"
+          test -s dist/latest.yml
+          grep -Fx "version: $version" dist/latest.yml
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+          cp "$setup" dist/LesAilesTricolores-Tracker-Setup.exe
+          cp "$setup" dist/AirFranceVirtuel-Tracker-Setup.exe
+          node build-res/release-notes.js > notes.md
+          gh release create "$tag" "$setup" dist/latest.yml dist/beta.yml dist/LesAilesTricolores-Tracker-Setup.exe dist/AirFranceVirtuel-Tracker-Setup.exe --draft --target "$(git rev-parse HEAD)" --title 'Tracker Les Ailes Tricolores 1.2.0' --notes-file notes.md
+          gh release edit "$tag" --draft=false --latest
+          curl --retry 4 --retry-all-errors -fsSL 'https://github.com/air-france-virtuel/tracker/releases/latest/download/latest.yml' -o stable.yml
+          cmp dist/latest.yml stable.yml
+      - name: Annoncer la version sur le Discord des Ailes Tricolores
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISCORD_WEBHOOK_MAJ: ${{ secrets.DISCORD_WEBHOOK_MAJ }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DISCORD_WEBHOOK_MAJ" ]; then
+            echo '::warning::Webhook Discord absent. La version stable est publiée.'
+            exit 0
+          fi
+          node build-res/discord-release.js > discord.json
+          curl --silent --show-error --fail -H 'Content-Type: application/json' --data @discord.json "$DISCORD_WEBHOOK_MAJ?wait=true" > discord-result.json
+          node -e "const m = require('./discord-result.json'); if (!m.id || !m.channel_id) process.exit(1); console.log('Annonce Discord confirmée, message ' + m.id + ', salon ' + m.channel_id + '.');"
+          gh release view v1.2.0 --json body -q .body > body.md
+          printf '\n<!-- discord -->\n' >> body.md

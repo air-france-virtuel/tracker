@@ -70,7 +70,7 @@
         <div class="card map-card" id="liveCard">
           <div class="row between wrap"><div><h2 style="margin:0">Pilotes en vol</h2><div class="muted small" id="liveSub">Les pilotes des Ailes Tricolores en vol en ce moment</div><div class="muted small" id="liveTrafic"></div></div>
             <div class="row wrap"><button class="tag" data-liveview="monde">Monde</button><button class="tag on" data-liveview="europe">Europe</button><button class="tag" data-liveview="atlantique">Atlantique</button>
-            <span style="width:10px"></span><button class="tag on" data-layer="ligne:plan" aria-pressed="true">Plan</button><button class="tag" data-layer="ligne:sat" aria-pressed="false">Satellite</button><button class="tag" data-layer="ligne:radar" aria-pressed="false">Radar météo</button></div></div>
+            <button type="button" class="tag" id="liveMapToggle" aria-expanded="false" aria-controls="liveMap">Agrandir la carte</button><span style="width:10px"></span><button class="tag on" data-layer="ligne:plan" aria-pressed="true">Plan</button><button class="tag" data-layer="ligne:sat" aria-pressed="false">Satellite</button><button class="tag" data-layer="ligne:radar" aria-pressed="false">Radar météo</button></div></div>
           <svg id="liveMap" viewBox="0 0 360 150" role="img" aria-label="Carte des pilotes de la compagnie en vol"></svg>
           <div class="map-legend"><span>Clique sur un avion pour voir le vol. Molette : zoom · glisser : déplacer.</span><span id="liveCredit">Fond : Natural Earth</span></div>
           <div id="liveList" style="margin-top:12px"></div>

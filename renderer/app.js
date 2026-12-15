@@ -2743,6 +2743,18 @@ setTimeout(loadUa, 3000);
 // ---------------- pilotes en vol (les autres pilotes de la compagnie, en direct) ----------------
 S.live = { list: [], error: '', ready: false, share: true, sel: null };
 let liveVB = null;
+// Limite les redessins de la carte en temps reel a une fois par image.
+// Les changements de zoom/deplacement sont immediats dans liveVB mais ne
+// declenchent plus plusieurs reconstructions SVG dans la meme image.
+let liveMapFramePending = false;
+function scheduleLiveMapRender() {
+  if (liveMapFramePending) return;
+  liveMapFramePending = true;
+  requestAnimationFrame(() => {
+    liveMapFramePending = false;
+    renderLiveMap();
+  });
+}
 const PH_LABEL = ['Embarquement', 'Roulage', 'Décollage', 'Montée', 'Croisière', 'Descente', 'Approche', 'Atterrissage', 'Au parking'];
 async function loadLive() {
   try { Object.assign(S.live, await afv.liveGet()); } catch (e) { /* rien */ }
@@ -2823,7 +2835,7 @@ function renderLiveMap() {
   liveVB = [x, yy, w, hh];
   svg.setAttribute('viewBox', liveVB.join(' '));
   const ppu = (svg.clientWidth || 1000) / w;
-  applyLayers(svg, 'ligne', [1, 0, 0, 1, 0, 0], [x, yy, x + w, yy + hh], ppu, () => renderLiveMap());
+  applyLayers(svg, 'ligne', [1, 0, 0, 1, 0, 0], [x, yy, x + w, yy + hh], ppu, scheduleLiveMapRender);
   const k = Math.pow(w / 360, 0.6) * (w < 20 ? Math.pow(w / 20, 0.4) : 1), sat = S.layers.ligne.sat;
   const ink = sat ? '#fff' : '#0A1E4A', halo = sat ? '#0A1E4A' : '#fff';
   let h2 = '';
@@ -2853,7 +2865,7 @@ afv.on('atc:traffic', (list) => {
 function setLiveView(vb) {
   liveVB = vb;
   document.querySelectorAll('[data-liveview]').forEach((b) => b.classList.toggle('on', VIEWS[b.dataset.liveview].join() === vb.join()));
-  renderLiveMap();
+  scheduleLiveMapRender();
 }
 document.addEventListener('click', (e) => {
   const v = e.target.closest('[data-liveview]'); if (v) { setLiveView(VIEWS[v.dataset.liveview].slice()); return; }

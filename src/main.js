@@ -1142,6 +1142,15 @@ app.whenReady().then(() => {
       try { const d = await pistes.active(Object.assign({}, ap, { metar }, live ? { notams: live } : {}), kind); d.notamSource = live ? 'live' : 'simbrief'; pisteCache.set(key, d); return d; } catch (e) { return { icao: ap.icao, kind, rwy: null, error: String((e && e.message) || e) }; }
     };
     const [dep, arr] = await Promise.all([one(plan.origin, plan.metarDep, 'dep'), one(plan.destination, plan.metarArr, 'arr')]);
+    // Partage local des observations de pistes avec ATC (pas une clairance).
+    try {
+      const dir = path.join(require('os').homedir(), 'AppData', 'Local', 'LesAilesTricolores');
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, 'max-runways.json');
+      const tmp = file + '.' + process.pid + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify({ at: Date.now(), origin: plan.origin.icao, destination: plan.destination.icao, dep, arr }));
+      fs.renameSync(tmp, file);
+    } catch (e) { /* ATC facultatif */ }
     return { dep, arr };
   });
 

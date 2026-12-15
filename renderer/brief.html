@@ -15,8 +15,8 @@ html,body{margin:0;height:100%;background:var(--bg,#F2F4F8);overflow:hidden}
 .bw-head button{-webkit-app-region:no-drag;height:28px;min-width:28px;border:0;border-radius:6px;background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:0 9px}
 .bw-head button:hover{background:rgba(255,255,255,.25)}
 .bw-head input{-webkit-app-region:no-drag;width:70px;accent-color:#C8102E}
-.bw-body{flex:1;min-height:0;overflow:clip;padding:0 12px}
-.bw-body .brief{position:relative;display:flex;flex-direction:column;height:100%;margin:0;padding:8px 0 42px;gap:6px}.bw-body .brief>*{flex:none;zoom:var(--fit-zoom,1)}
+.bw-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 12px;scrollbar-width:thin}
+.bw-body .brief{position:relative;display:flex;flex-direction:column;height:auto;min-height:100%;margin:0;padding:8px 0 12px;gap:6px}.bw-body .brief>*{flex:none;zoom:1}
 .bw-body .brief .sec{background:#fff}
 .bw-body .fit-sheet-pager{inset-inline:0}
 .vt{margin-top:10px;background:#0A1E4A;color:#fff;border-radius:10px;padding:10px 12px}

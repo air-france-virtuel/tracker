@@ -329,8 +329,20 @@ h3.caps{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:upperc
 .map-zoom button:hover{background:#EEF2F9}
 
 /* pilotes en vol */
-#liveMap{width:min(78%,740px);height:105px;max-height:105px;margin-left:auto;margin-right:auto;display:block;background:#DCE6F5;border-radius:8px;cursor:grab;touch-action:none;margin-top:8px;user-select:none}
-#liveCard.map-expanded #liveMap{width:100%;height:340px;max-height:340px}
+/* Mise en page Test.3 : carte carree a gauche, pilotes a droite, sans changer le theme. */
+#liveCard{min-width:0}
+#liveCard .live-layout{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);align-items:stretch;gap:14px;margin-top:12px}
+#liveMap{width:100%;height:auto;aspect-ratio:1/1;max-height:320px;display:block;background:#DCE6F5;border-radius:10px;cursor:grab;touch-action:none;user-select:none}
+#liveList{min-width:0;min-height:0;display:flex;flex-direction:column}
+#liveList>.empty{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;padding:18px;border:1px dashed #C5CEDC;border-radius:10px;margin:0}
+#liveList .live-grid{grid-template-columns:minmax(0,1fr);margin-top:0;max-height:320px;overflow:auto}
+#liveCard.map-expanded .live-layout{grid-template-columns:minmax(0,1fr)}
+#liveCard.map-expanded #liveMap{width:100%;height:340px;aspect-ratio:auto;max-height:340px}
+#liveCard.map-expanded #liveList{min-height:60px}
+#liveCard .map-legend{gap:12px;flex-wrap:wrap;font-size:11px}
+#liveCard>.muted.small:last-child{font-size:11px;margin-bottom:0}
+@media(max-width:850px){#liveCard .live-layout{grid-template-columns:minmax(0,1fr)}#liveMap{width:min(100%,320px);margin-inline:auto}#liveList>.empty{min-height:80px}}
+
 #liveMapToggle{white-space:nowrap}
 #liveMap .pl{cursor:pointer}
 .live-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:8px;margin-top:12px}

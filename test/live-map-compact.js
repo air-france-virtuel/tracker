@@ -19,4 +19,5 @@ assert.match(js,/requestAnimationFrame\(\(\) => renderLiveMap\(\)\)/);
 assert.match(js,/svg\.addEventListener\('wheel'/);
 assert.match(html,/data-layer="ligne:radar"/);
 assert.match(html,/class="live-layout"/);
-assert.match(css,/#liveCard \\.live-layout\\{display:grid/);\nconsole.log('Tracker Test : carte carree compacte, pilotes a droite, agrandissement et fonctions conserves');
+assert.match(css,/#liveCard \.live-layout\{display:grid/);
+console.log('Tracker Test : carte carree compacte, pilotes a droite, agrandissement et fonctions conserves');

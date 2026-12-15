@@ -27,7 +27,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/air-france-virtuel/tracker.git"
+    "url": "https://github.com/tedchalosse/tracker.git"
   },
   "build": {
     "appId": "fr.airfrancevirtuel.tracker",
@@ -46,8 +46,8 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "air-france-virtuel",
-        "repo": "tracker",
+        "owner": "tedchalosse",
+        "repo": "tracker-test",
         "releaseType": "prerelease"
       }
     ],

@@ -82,11 +82,12 @@
           <div class="card"><h2>Bonus et événements</h2><div id="infoEvents"></div></div>
           <div class="card"><h2>Alertes</h2><div id="infoAlerts"></div></div>
         </div>
-        <div class="card">
+        <!-- Conservé dans le DOM pour la compatibilité des scripts, mais retiré de la page Infos du jour. -->
+        <div class="card" style="display:none" aria-hidden="true">
           <div class="row between"><h2 id="infoNextT">Ton prochain vol</h2><button class="btn small ghost" data-gotab="planning" id="infoNextBtn">Planning du jour</button></div>
           <div id="infoNext"><p class="muted">Chargement…</p></div>
         </div>
-        <div class="card">
+        <div class="card" style="display:none" aria-hidden="true">
           <div class="row between"><h2>Météo aux aéroports</h2><button class="btn small ghost" id="btnMetar">Actualiser</button></div>
           <div id="metar" class="wx"></div>
           <p class="muted small">Observations METAR réelles (aviationweather.gov), à vérifier avant chaque vol.</p>

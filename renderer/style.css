@@ -329,7 +329,9 @@ h3.caps{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:upperc
 .map-zoom button:hover{background:#EEF2F9}
 
 /* pilotes en vol */
-#liveMap{width:100%;height:440px;display:block;background:#DCE6F5;border-radius:8px;cursor:grab;touch-action:none;margin-top:8px;user-select:none}
+#liveMap{width:100%;height:150px;display:block;background:#DCE6F5;border-radius:8px;cursor:grab;touch-action:none;margin-top:8px;user-select:none}
+#liveCard.map-expanded #liveMap{height:340px}
+#liveMapToggle{white-space:nowrap}
 #liveMap .pl{cursor:pointer}
 .live-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:8px;margin-top:12px}
 .live-grid .rt{margin:0}

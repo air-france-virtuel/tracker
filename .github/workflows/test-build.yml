@@ -22,13 +22,18 @@ jobs:
           if ((Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe') -or (Test-Path 'C:\Program Files\NSIS\makensis.exe')) { Write-Host 'NSIS déjà installé'; exit 0 }
           $url = 'https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z'
           for ($i = 1; $i -le 3; $i++) {
-            curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\nsis.7z" $url
+            curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP
+sis.7z" $url
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep -Seconds 20
           }
-          7z x "$env:RUNNER_TEMP\nsis.7z" "-o$env:RUNNER_TEMP\nsis" -y | Out-Null
-          $exe = "$env:RUNNER_TEMP\nsis\Bin\makensis.exe"
-          if (-not (Test-Path $exe)) { $exe = "$env:RUNNER_TEMP\nsis\makensis.exe" }
+          7z x "$env:RUNNER_TEMP
+sis.7z" "-o$env:RUNNER_TEMP
+sis" -y | Out-Null
+          $exe = "$env:RUNNER_TEMP
+sis\Bin\makensis.exe"
+          if (-not (Test-Path $exe)) { $exe = "$env:RUNNER_TEMP
+sis\makensis.exe" }
           if (-not (Test-Path $exe)) { Write-Error 'makensis introuvable'; exit 1 }
           "MAKENSIS=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           & $exe -VERSION
@@ -44,5 +49,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tracker-version-test
-          path: |\n            dist/LesAilesTricolores-Tracker-Setup-*.exe\n            dist/test.yml\n          if-no-files-found: error
+          path: |
+            dist/LesAilesTricolores-Tracker-Setup-*.exe
+            dist/test.yml
+          if-no-files-found: error
           retention-days: 7

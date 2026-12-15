@@ -59,3 +59,10 @@ html,body{overflow:clip}
 #tab-planning .gen-grid{gap:10px;margin-top:10px}
 #tab-planning .gen-f{padding:10px}
 #tab-planning .fit-pager{display:none!important}
+
+/* Test.8 : toutes les rubriques restent sur une seule page, sans pagination. */
+.tab.on>.body{overflow-y:auto;overflow-x:hidden;padding-bottom:18px;scrollbar-width:thin;overscroll-behavior:contain}
+.tab.on .fit-pager{display:none!important}
+.tab.on [data-fit-off]{display:revert!important}
+.tab.on>.body>*{zoom:1}
+.nscroll{overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}

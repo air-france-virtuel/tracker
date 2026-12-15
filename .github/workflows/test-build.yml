@@ -44,5 +44,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: tracker-version-test
-          path: dist/LesAilesTricolores-Tracker-Setup-*.exe
+          path: |\n            dist/LesAilesTricolores-Tracker-Setup-*.exe\n            dist/test.yml\n          if-no-files-found: error
           retention-days: 7

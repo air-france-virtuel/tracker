@@ -32,4 +32,6 @@ const sha512 = crypto.createHash('sha512').update(buf).digest('base64');
 const yml = 'version: ' + v + '\nfiles:\n  - url: ' + name + '\n    sha512: ' + sha512 + '\n    size: ' + buf.length + '\npath: ' + name + '\nsha512: ' + sha512 + "\nreleaseDate: '" + new Date().toISOString() + "'\n";
 fs.writeFileSync(path.join(out, 'latest.yml'), yml);
 fs.writeFileSync(path.join(out, 'beta.yml'), yml);
+if (/-test\\./.test(v)) fs.writeFileSync(path.join(out, 'test.yml'), yml);
+
 console.log('OK :', name, (buf.length / 1048576).toFixed(1) + ' Mo');

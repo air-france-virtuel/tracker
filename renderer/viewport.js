@@ -10,7 +10,7 @@
     '#infoEvents': 4, '#infoAlerts': 4, '#metar': 6, '#fbList': 3,
     '#pilot-access-list': 6, '#navlog tbody': 5, '#alerts': 3,
     '#genList .gen-grid': 4, '#flightAdmin tbody': 6, '#hgHist tbody': 6,
-    '#briefBody': 4, '#newsBody ul': 5
+    '#newsBody ul': 5
   };
 
   function show(node, visible) {
@@ -166,7 +166,11 @@
       tab?.querySelectorAll(':scope > .body:not([hidden])').forEach(fitBody);
     }
     dialogs.forEach(fitDialog);
-    document.querySelectorAll('.bw-body > .brief').forEach(fitBody);
+    // Le briefing de Max affiche toutes ses rubriques sans pagination.
+    // La fenetre de suivi de vol detachee conserve son comportement actuel.
+    if (document.body.classList.contains('vol')) {
+      document.querySelectorAll('.bw-body > .brief').forEach(fitBody);
+    }
   }
 
   function schedule() {

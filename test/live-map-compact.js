@@ -1,0 +1,21 @@
+'use strict';
+// Garde-fou de la version Test : disposition de la carte Pilotes en vol.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.join(__dirname,'..');
+const html=fs.readFileSync(path.join(root,'renderer/index.html'),'utf8');
+const css=fs.readFileSync(path.join(root,'renderer/style.css'),'utf8');
+const js=fs.readFileSync(path.join(root,'renderer/app.js'),'utf8');
+const pkg=require(path.join(root,'package.json'));
+assert.equal(pkg.version,'1.2.1-test.1');
+assert.match(html,/id="liveMapToggle"[^>]+aria-expanded="false"/);
+assert.match(html,/id="liveMap"[^>]*viewBox=/);
+assert.match(css,/#liveMap\s*\{[^}]*height:150px;/);
+assert.match(css,/#liveCard\.map-expanded #liveMap\s*\{height:340px/);
+assert.match(js,/button\.addEventListener\('click'/);
+assert.match(js,/card\.classList\.toggle\('map-expanded'\)/);
+assert.match(js,/requestAnimationFrame\(\(\) => renderLiveMap\(\)\)/);
+assert.match(js,/svg\.addEventListener\('wheel'/);
+assert.match(html,/data-layer="ligne:radar"/);
+console.log('Tracker Test : carte compacte 150 px, agrandissement 340 px et fonctions radar/zoom conservées');

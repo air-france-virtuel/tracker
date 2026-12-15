@@ -52,3 +52,10 @@ html,body{overflow:clip}
 #taxiMap{height:clamp(135px,49vh,540px)}
 #flightAdmin [data-paged-table]{max-height:none;overflow:visible}
 .tab .map-card>.row,.tab .max-card .max-head{flex-wrap:wrap}
+
+/* Test.5 : un seul Planning du jour. Tous les vols sont visibles, sans pages suivantes. */
+#tab-planning>.body{overflow-y:auto;overflow-x:hidden;min-height:0;padding-bottom:16px;scrollbar-width:thin}
+#tab-planning .gen-planes{gap:8px}
+#tab-planning .gen-grid{gap:10px;margin-top:10px}
+#tab-planning .gen-f{padding:10px}
+#tab-planning .fit-pager{display:none!important}

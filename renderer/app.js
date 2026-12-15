@@ -2800,6 +2800,19 @@ function renderLive() {
     : '<div class="empty">' + (S.live.ready ? 'Personne ne vole en ce moment. Dès qu’un pilote lance un vol avec le tracker, il apparaît ici.' : 'Pour voir les autres pilotes, mets ton nom de pilote dans les Réglages.') + '</div>';
   renderLiveMap();
 }
+// Le tableau de bord démarre en carte compacte. Le rendu conserve le cadrage
+// et s'ajuste au changement de hauteur sans perturber le zoom ni les avions.
+(function liveMapSizeToggle() {
+  const button = $('liveMapToggle');
+  const card = $('liveCard');
+  if (!button || !card) return;
+  button.addEventListener('click', () => {
+    const expanded = card.classList.toggle('map-expanded');
+    button.setAttribute('aria-expanded', String(expanded));
+    button.textContent = expanded ? 'Réduire la carte' : 'Agrandir la carte';
+    requestAnimationFrame(() => renderLiveMap());
+  });
+})();
 function renderLiveMap() {
   const svg = $('liveMap'); if (!svg || !$('tab-infos').classList.contains('on')) return;
   mapSkeleton(svg);

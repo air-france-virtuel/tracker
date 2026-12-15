@@ -32,7 +32,6 @@ assert.match(detachedBrief,/\.bw-body\{[^}]*overflow-y:auto/);
 assert.match(detachedBrief,/\.bw-body \.brief\{[^}]*height:auto/);
 assert.doesNotMatch(viewport,/'#briefBody':\s*4/);
 assert.match(viewport,/if \(document\.body\.classList\.contains\('vol'\)\)/);
-const viewport=fs.readFileSync(path.join(root,'renderer/viewport.js'),'utf8');
 const viewportCss=fs.readFileSync(path.join(root,'renderer/viewport.css'),'utf8');
 assert.match(viewport,/if \(tab\) \{[\s\S]*?tab\.querySelectorAll\('\[data-fit-off\]'\)/);
 assert.match(viewportCss,/\.tab\.on>\.body\{overflow-y:auto/);

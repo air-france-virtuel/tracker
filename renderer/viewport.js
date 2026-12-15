@@ -150,10 +150,21 @@
     for (const root of [tab, ...dialogs]) {
       if (!root) continue;
       for (const [selector, limit] of Object.entries(listSizes)) {
+        // Le Planning du jour reste sur une seule page, avec tous ses vols visibles.
+        if (root.id === 'tab-planning' && selector === '#genList .gen-grid') continue;
         root.querySelectorAll(selector).forEach((list) => fitList(list, limit));
       }
     }
-    tab?.querySelectorAll(':scope > .body:not([hidden])').forEach(fitBody);
+    if (tab?.id === 'tab-planning') {
+      const body = tab.querySelector(':scope > .body:not([hidden])');
+      if (body) {
+        body.querySelectorAll('[data-fit-off]').forEach((node) => show(node, true));
+        body.querySelectorAll('.fit-pager').forEach((node) => node.remove());
+        [...body.children].forEach((node) => node.style.removeProperty('--fit-zoom'));
+      }
+    } else {
+      tab?.querySelectorAll(':scope > .body:not([hidden])').forEach(fitBody);
+    }
     dialogs.forEach(fitDialog);
     document.querySelectorAll('.bw-body > .brief').forEach(fitBody);
   }

@@ -147,23 +147,17 @@
     pending = 0;
     const tab = document.querySelector('.tab.on');
     const dialogs = [...document.querySelectorAll('.modal:not([hidden])')];
-    for (const root of [tab, ...dialogs]) {
-      if (!root) continue;
-      for (const [selector, limit] of Object.entries(listSizes)) {
-        // Le Planning du jour reste sur une seule page, avec tous ses vols visibles.
-        if (root.id === 'tab-planning' && selector === '#genList .gen-grid') continue;
-        root.querySelectorAll(selector).forEach((list) => fitList(list, limit));
-      }
+    // Toutes les rubriques du Tracker s'affichent en une seule page.
+    // Les listes restent completes; seuls les dialogues peuvent utiliser leur propre disposition.
+    if (tab) {
+      tab.querySelectorAll('[data-fit-off]').forEach((node) => show(node, true));
+      tab.querySelectorAll('.fit-pager').forEach((node) => node.remove());
+      tab.querySelectorAll('[style*="--fit-zoom"]').forEach((node) => node.style.removeProperty('--fit-zoom'));
     }
-    if (tab?.id === 'tab-planning') {
-      const body = tab.querySelector(':scope > .body:not([hidden])');
-      if (body) {
-        body.querySelectorAll('[data-fit-off]').forEach((node) => show(node, true));
-        body.querySelectorAll('.fit-pager').forEach((node) => node.remove());
-        [...body.children].forEach((node) => node.style.removeProperty('--fit-zoom'));
+    for (const dialog of dialogs) {
+      for (const [selector, limit] of Object.entries(listSizes)) {
+        dialog.querySelectorAll(selector).forEach((list) => fitList(list, limit));
       }
-    } else {
-      tab?.querySelectorAll(':scope > .body:not([hidden])').forEach(fitBody);
     }
     dialogs.forEach(fitDialog);
     // Le briefing de Max affiche toutes ses rubriques sans pagination.

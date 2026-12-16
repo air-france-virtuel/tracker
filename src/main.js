@@ -33,7 +33,9 @@ const VERSION = require('../package.json').version;
 // est notée dans « erreurs.log » au lieu d'afficher une fenêtre d'erreur et de bloquer le tracker.
 // Journal de bugs (journal.log) : à exporter depuis Réglages pour comprendre un problème
 let journal = null;
-const jlog = (kind, text) => { try { if (!journal) journal = new (require('./journal').Journal)(app.getPath('userData'), VERSION); journal.add(kind, text); } catch (e) { /* rien */ } };
+const getJournal = () => journal || (journal = new (require('./journal').Journal)(app.getPath('userData'), VERSION));
+const { runwayDecision, taxiDecision } = require('./diagnostics');
+const jlog = (kind, text) => { try { getJournal().add(kind, text); } catch (e) { /* rien */ } };
 process.on('unhandledRejection', (e) => jlog('erreur', 'promesse : ' + ((e && e.stack) || e)));
 { const ce = console.error.bind(console), cw = console.warn.bind(console);
   console.error = (...a) => { jlog('erreur', a.map((x) => (x && x.stack) || (typeof x === 'object' ? JSON.stringify(x) : x)).join(' ')); ce(...a); };
@@ -611,6 +613,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else app.on('second-instance', () => showMain());
 
 app.whenReady().then(() => {
+  jlog('démarrage', 'Tracker ' + VERSION + ' · ' + process.platform + ' ' + process.arch);
   loadStore();
   checkPendingUpdate();
   refreshFleet();
@@ -1137,9 +1140,9 @@ app.whenReady().then(() => {
     const one = async (ap, metar, kind) => {
       const key = ap.icao + kind;
       const c = pisteCache.get(key);
-      if (!force && c && Date.now() - c.at < 5 * 60000) return c;
+      if (!force && c && Date.now() - c.at < 5 * 60000) { jlog('pistes', runwayDecision(c, true)); return c; }
       const live = await liveNotams(ap.icao);
-      try { const d = await pistes.active(Object.assign({}, ap, { metar }, live ? { notams: live } : {}), kind); d.notamSource = live ? 'live' : 'simbrief'; pisteCache.set(key, d); return d; } catch (e) { return { icao: ap.icao, kind, rwy: null, error: String((e && e.message) || e) }; }
+      try { const d = await pistes.active(Object.assign({}, ap, { metar }, live ? { notams: live } : {}), kind); d.notamSource = live ? 'live' : 'simbrief'; pisteCache.set(key, d); jlog('pistes', runwayDecision(d, false)); return d; } catch (e) { const result = { icao: ap.icao, kind, rwy: null, error: String((e && e.message) || e) }; jlog('pistes', runwayDecision(result, false)); return result; }
     };
     const [dep, arr] = await Promise.all([one(plan.origin, plan.metarDep, 'dep'), one(plan.destination, plan.metarArr, 'arr')]);
     // Partage local des observations de pistes avec ATC (pas une clairance).
@@ -1186,10 +1189,16 @@ app.whenReady().then(() => {
   // opts.to = 'park' : roulage à l'arrivée jusqu'au parking (opts.park = place demandée, ex. « F23 »)
   let taxiRequest = 0;
   handlePilot('roulage:get', async (_e, ap, rwy, pos, opts) => {
+    const finish = (status, r) => { jlog('roulage', taxiDecision(ap, rwy, opts, status, r)); return r; };
+    const routed = (r, result) => finish(r.ok ? r.approx ? 'route-approximative' : 'route-calculée' : 'route-impossible', result);
     const request = ++taxiRequest;
+    if (opts?.preview && taxiGuide) {
+      taxiGuideOut({ id: taxiGuide.id, info: null });
+      taxiGuide = null;
+    }
     const guide = (...args) => request === taxiRequest ? startTaxiGuide(...args) : null;
     try {
-      if (!ap || !ap.icao) return { ok: false, error: 'Charge d’abord ton plan SimBrief.' };
+      if (!ap || !ap.icao) return finish('sans-plan', { ok: false, error: 'Charge d’abord ton plan SimBrief.' });
       const data = await roulage.airport(ap.icao, +ap.lat, +ap.lon);
       if (opts && opts.to === 'park') {
         const base = { ok: true, icao: ap.icao, rwy: '', thr: null, toPark: true, ways: data.ways.map((w) => ({ k: w.k, ref: w.ref, g: w.g })), center: { lat: +ap.lat, lon: +ap.lon } };
@@ -1197,22 +1206,22 @@ app.whenReady().then(() => {
           const park = opts.atc.stand ? roulageMod.findPark(data, opts.atc.stand, null) : roulageMod.findPark(data, opts.park, { lat: +ap.lat, lon: +ap.lon }); // « your gate via … » : place prévue
           if (park) park.gate = park.gate || !!opts.atc.gate;
           base.park = park || null;
-          if (!pos || !isFinite(pos.lat)) return Object.assign(base, { route: null, say: 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’' + (opts.atc.stand ? 'au ' + (opts.atc.gate ? 'gate ' : 'stand ') + opts.atc.stand : 'à ta place') + '.' });
+          if (!pos || !isFinite(pos.lat)) return finish('position-manquante', Object.assign(base, { route: null, say: 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’' + (opts.atc.stand ? 'au ' + (opts.atc.gate ? 'gate ' : 'stand ') + opts.atc.stand : 'à ta place') + '.' }));
           const r = roulageMod.routeVia(data, pos, { via: opts.atc.via, crossings: opts.atc.crossings, park: park || null });
           if (r.ok && !park && opts.atc.stand) r.park = { ref: opts.atc.stand, gate: !!opts.atc.gate };
-          return Object.assign(base, { guide: guide(r), route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, '') : 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’' + (opts.atc.stand ? 'au stand ' + opts.atc.stand : 'à ta place') + '. ' + r.error });
+          return routed(r, Object.assign(base, { guide: guide(r), route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, '') : 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’' + (opts.atc.stand ? 'au stand ' + opts.atc.stand : 'à ta place') + '. ' + r.error }));
         }
         // contrôle sans chemin (« taxi to gate K45 », « taxi to your gate ») : plus court chemin jusqu'à cette place, sinon celle prévue
         const want = (opts.atc && opts.atc.kind === 'arr' && opts.atc.stand) || opts.park;
         const park = roulageMod.findPark(data, want, { lat: +ap.lat, lon: +ap.lon });
         if (park && opts.atc && opts.atc.gate) park.gate = true;
-        if (!park) return Object.assign(base, { route: null, say: opts.park ? 'Je ne trouve pas le parking ' + opts.park + ' sur le plan de ' + ap.icao + '.' : 'OpenStreetMap ne connaît pas les places de parking de ' + ap.icao + '. Voici le plan des taxiways.' });
+        if (!park) return finish('parking-inconnu', Object.assign(base, { route: null, say: opts.park ? 'Je ne trouve pas le parking ' + opts.park + ' sur le plan de ' + ap.icao + '.' : 'OpenStreetMap ne connaît pas les places de parking de ' + ap.icao + '. Voici le plan des taxiways.' }));
         base.park = park;
         if (!pos || !isFinite(pos.lat) || roulageMod.distM(pos, { lat: +ap.lat, lon: +ap.lon }) > 6000) {
-          return Object.assign(base, { route: null, say: 'Une fois posé à ' + ap.icao + ', je te montre le chemin jusqu’' + (park.gate ? 'à la porte ' : 'au parking ') + park.ref + '. En attendant, voici le plan de l’aéroport.' });
+          return finish('position-manquante', Object.assign(base, { route: null, say: 'Une fois posé à ' + ap.icao + ', je te montre le chemin jusqu’' + (park.gate ? 'à la porte ' : 'au parking ') + park.ref + '. En attendant, voici le plan de l’aéroport.' }));
         }
         const r = roulageMod.route(data, pos, null, { park });
-        return Object.assign(base, { guide: guide(r), route: r.ok ? r : null, say: roulageMod.sentence(r, '') });
+        return routed(r, Object.assign(base, { guide: guide(r), route: r.ok ? r : null, say: roulageMod.sentence(r, '') }));
       }
       rwy = String(rwy || '').toUpperCase().replace(/^RWY\s*/, '');
       let thr = null;
@@ -1230,18 +1239,20 @@ app.whenReady().then(() => {
       const base = { ok: true, icao: ap.icao, rwy, thr, ways: data.ways.map((w) => ({ k: w.k, ref: w.ref, g: w.g })), center: { lat: +ap.lat, lon: +ap.lon } };
       if (opts && opts.atc && opts.atc.kind === 'dep' && (opts.atc.via || []).length) { // sans taxiways donnés : plus court chemin (plus bas)
         const said = 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’au point d’arrêt ' + (opts.atc.holding || '') + ' de la piste ' + rwy + '.';
-        if (!pos || !isFinite(pos.lat)) return Object.assign(base, { route: null, atc: opts.atc, say: said });
+        if (!pos || !isFinite(pos.lat)) return finish('position-manquante', Object.assign(base, { route: null, atc: opts.atc, say: said }));
         const r = roulageMod.routeVia(data, pos, { via: opts.atc.via, crossings: opts.atc.crossings, holding: opts.atc.holding, thr });
-        return Object.assign(base, { guide: guide(r, rwy, opts.atc.holding), route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, rwy) : said + ' ' + r.error });
+        return routed(r, Object.assign(base, { guide: guide(r, rwy, opts.atc.holding), route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, rwy) : said + ' ' + r.error }));
       }
-      if (!rwy || !thr) return Object.assign(base, { route: null, say: rwy ? 'Je ne trouve pas la piste ' + rwy + ' sur le plan de ' + ap.icao + '.' : 'Je ne connais pas encore ta piste de départ.' });
+      if (opts?.preview) return finish('aperçu-provisoire', Object.assign(base, { rwy: '', thr: null, route: null,
+        say: 'Aperçu de l’aéroport. Attends la consigne de roulage du contrôle avant de suivre un itinéraire.' }));
+      if (!rwy || !thr) return finish('seuil-inconnu', Object.assign(base, { route: null, say: rwy ? 'Je ne trouve pas la piste ' + rwy + ' sur le plan de ' + ap.icao + '.' : 'Je ne connais pas encore ta piste de départ.' }));
       if (!pos || !isFinite(pos.lat) || roulageMod.distM(pos, { lat: +ap.lat, lon: +ap.lon }) > 6000) {
-        return Object.assign(base, { route: null, say: 'Place l’avion au parking de ' + ap.icao + ' et je te montre le chemin jusqu’à la piste ' + rwy + '.' });
+        return finish('position-manquante', Object.assign(base, { route: null, say: 'Place l’avion au parking de ' + ap.icao + ' et je te montre le chemin jusqu’à la piste ' + rwy + '.' }));
       }
       const r = roulageMod.route(data, pos, thr);
-      return Object.assign(base, { guide: opts?.atc ? guide(r, rwy, opts.atc.holding) : null,
-        atc: opts?.atc || null, route: r.ok ? r : null, say: roulageMod.sentence(r, rwy) });
-    } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+      return routed(r, Object.assign(base, { guide: opts?.atc ? guide(r, rwy, opts.atc.holding) : null,
+        atc: opts?.atc || null, route: r.ok ? r : null, say: roulageMod.sentence(r, rwy) }));
+    } catch (e) { return finish('chargement-en-échec', { ok: false, error: String((e && e.message) || e) }); }
   });
 
   // ---------- synchro BeyondATC : roulage donné par le contrôle ----------
@@ -1577,12 +1588,13 @@ app.whenReady().then(() => {
   }, 30000);
   // export du journal de bugs : un fichier texte à envoyer
   listenPilot('journal:add', (_e, kind, text) => jlog(String(kind || 'écran').slice(0, 20), text));
+  handlePilot('journal:recent', () => ({ text: getJournal().recent() }));
   handlePilot('journal:export', async () => {
     try {
       const st = store.settings || {};
-      const head = 'Simulateur ' + (sim.connected ? 'connecté' : 'non connecté') + (sim.title ? ' · avion : ' + sim.title : '') + ' · vol ' + (flight ? (flight.mode || '') + ' ' + ((flight.plan && flight.plan.origin && flight.plan.origin.icao) || '') + '→' + ((flight.plan && flight.plan.destination && flight.plan.destination.icao) || '') : 'aucun') +
+      const head = 'Simulateur ' + (sim.connected ? 'connecté' : 'non connecté') + ' · vol ' + (flight ? (flight.mode || '') + ' ' + ((flight.plan && flight.plan.origin && flight.plan.origin.icao) || '') + '→' + ((flight.plan && flight.plan.destination && flight.plan.destination.icao) || '') : 'aucun') +
         ' · aide au pilotage ' + (st.autoApproach === true ? 'oui' : 'non') + ' · Max au FCU ' + (st.autoFcu === true ? 'oui' : 'non') + ' · voix ' + (st.maxVoice ? 'oui' : 'non') + ' · BeyondATC ' + (st.batcSync !== false ? 'oui' : 'non');
-      const text = (journal || new (require('./journal').Journal)(app.getPath('userData'), VERSION)).export(head);
+      const text = getJournal().export(head);
       const def = path.join(app.getPath('desktop'), 'journal-tracker-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.txt');
       const r = await dialog.showSaveDialog(win, { title: 'Enregistrer le journal de bugs', defaultPath: def, filters: [{ name: 'Texte', extensions: ['txt'] }] });
       if (r.canceled || !r.filePath) return { ok: false };

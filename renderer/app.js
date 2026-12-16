@@ -135,8 +135,7 @@ async function askMax(q) {
   if (r.action === 'taxi') {
     maxSays(r.text);
     if (/carte/.test(AskMax.norm(q)) && !/(depart|arriv|parking|porte|gate|piste)/.test(AskMax.norm(q)) && S.taxi.data && S.taxi.data.ok) r.side = S.taxi.side || r.side; // « réaffiche la carte » : la même
-    const atc = !r.park && S.batc && S.batc.kind === r.side && Date.now() - S.batc.at < 40 * 60000 ? S.batc : null;
-    const d = await showTaxiMap({ side: r.side, park: r.park, atc });
+    const d = await showTaxiMap({ side: r.side, park: r.park });
     if (d) { maxStop(); maxSays(d.ok ? d.say : d.error); }
     return;
   }
@@ -2207,6 +2206,12 @@ function renderBriefing(pl, auto, quiet) {
   const PS = S.pistes && S.pistes.for === planKey(pl) ? S.pistes : null;
   const CL = S.closed && S.closed.key === planKey(pl) ? S.closed : null;
   const rwDep = (PS && PS.dep && PS.dep.rwy) || pl.origin.rwy, rwArr = arrChoice() || (PS && PS.arr && PS.arr.rwy) || pl.destination.rwy;
+  const safeIcao = (s) => /^[A-Z0-9]{4}$/.test(s || '') ? s : '?';
+  const safeRwy = (s) => /^(?:0[1-9]|[12][0-9]|3[0-6])[LRC]?$/.test(s || '') ? s : '?';
+  const depSource = PS?.dep?.rwy ? 'estimation' : 'simbrief';
+  const arrSource = arrChoice() ? 'choix pilote' : PS?.arr?.rwy ? 'estimation' : 'simbrief';
+  const pisteDecision = 'briefing départ ' + safeIcao(pl.origin.icao) + ' ' + safeRwy(rwDep) + ' (' + depSource + ') · arrivée ' + safeIcao(pl.destination.icao) + ' ' + safeRwy(rwArr) + ' (' + arrSource + ')';
+  if (S.lastPisteDecision !== pisteDecision) { S.lastPisteDecision = pisteDecision; afv.journalAdd('pistes', pisteDecision); }
   const why = (d) => d && d.source === 'trafic' ? 'd’après le trafic réel' : d && d.source === 'vent' ? 'la plus face au vent' : d && d.source === 'sens' ? 'NOTAM / sens de piste' : '';
   const rwTxt = (cur, plan, d) => !cur ? '' : !PS || !d || !d.rwy ? cur + ' (plan SimBrief)' : cur + ' en service' + (why(d) ? ', ' + why(d) : '') + (plan && plan !== cur ? ' · ton plan : ' + plan : '');
   const li = (k, v) => v || v === 0 ? '<div class="li"><span>' + k + '</span><span>' + esc(v) + '</span></div>' : '';
@@ -3134,29 +3139,51 @@ setTimeout(loadAchievements, 2000);
 setTimeout(loadLive, 1500);
 
 // ---------------- carte de roulage de Max ----------------
-S.taxi = { data: null, vb: null, saidFor: '', side: 'dep', park: '', atc: null };
+S.taxi = { data: null, vb: null, saidFor: '', side: 'dep', park: '' };
+S.taxiAuthority = {};
+const taxiCallsign = (value) => String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^TRICOLORE(?=\d)/, 'LAT');
+const taxiPlanKey = (p) => p && !p.demo ? JSON.stringify([planKey(p), taxiCallsign(p.callsign || p.flightNumber), p.generatedAt || '']) : '';
+function rememberTaxi(plan, packet, now = Date.now()) {
+  const callsign = taxiCallsign(plan?.callsign || plan?.flightNumber);
+  if (!taxiPlanKey(plan) || !callsign || callsign !== taxiCallsign(packet?.callsign)) return null;
+  if (packet.kind !== 'arr' && (packet.kind !== 'dep' || !/^\d{2}[LRC]?$/i.test(packet.rwy || ''))) return null;
+  return { ...packet, plan: taxiPlanKey(plan), at: now };
+}
+function currentTaxiAuthority(plan, side, saved, now = Date.now()) {
+  return saved && saved.kind === side && saved.plan === taxiPlanKey(plan) &&
+    now >= saved.at && now - saved.at < 40 * 60000 ? saved : null;
+}
 // side : 'dep' (parking → piste de départ) ou 'arr' (piste d'arrivée → parking, park = place demandée)
 function taxiInfo(side) {
   const p = S.plan; side = side || S.taxi.side || 'dep';
   const ap = p && (side === 'arr' ? p.destination : p.origin); if (!ap || !ap.icao) return null;
-  const atc = S.taxi.atc && S.taxi.atc.kind === side ? S.taxi.atc : null;
-  const rwy = side === 'arr' ? '' : (atc && atc.rwy) || (S.pistes && S.pistes.dep && S.pistes.dep.rwy) || p.origin.rwy || '';
+  const synced = S.store.settings.batcSync !== false;
+  const atc = synced && !S.taxi.park ? currentTaxiAuthority(p, side, S.taxiAuthority[side]) : null;
+  const estimate = !atc && side === 'dep' ? depRunway() : '';
+  const waiting = synced && side === 'dep' && !atc;
+  const rwy = side === 'arr' || waiting ? '' : (atc?.rwy || estimate);
   const T = taxiLiveTelemetry();
   const t = T && T.lat != null ? { lat: T.lat, lon: T.lon } : null;
-  return { side, atc, ap: { icao: ap.icao, lat: ap.lat, lon: ap.lon }, rwy, pos: t };
+  const matched = S.pistes && S.pistes.for === planKey(p) && S.pistes.dep?.rwy;
+  const source = atc ? (atc.from === 'atc-lat' ? 'atc-lat' : 'beyondatc') :
+    side === 'arr' ? 'inconnue' : matched ? 'estimation' : p.origin.rwy ? 'simbrief' : 'inconnue';
+  return { side, atc, ap: { icao: ap.icao, lat: ap.lat, lon: ap.lon }, rwy, estimate, waiting, source, pos: t };
 }
 let taxiRequest = 0;
 async function loadTaxi(o) {
-  const request = ++taxiRequest;
-  if (o && o.side) { S.taxi.side = o.side; S.taxi.park = o.park || ''; S.taxi.atc = o.atc || null; }
+  const request = ++taxiRequest, key = taxiPlanKey(S.plan);
+  if (o && o.side) { S.taxi.side = o.side; S.taxi.park = o.park || ''; }
   const i = taxiInfo();
   $('taxiTitle').textContent = S.taxi.side === 'arr' ? 'Roulage à l’arrivée' : 'Roulage au départ';
   if (!i) { const m = 'Charge d’abord ton plan SimBrief : je trouverai ' + (S.taxi.side === 'arr' ? 'ton aéroport d’arrivée.' : 'ta piste de départ.'); $('taxiSay').textContent = m; $('taxiMap').innerHTML = ''; return { ok: false, error: m }; }
-  $('taxiSub').textContent = i.ap.icao + (i.rwy ? ' · piste ' + i.rwy : S.taxi.park ? ' · parking ' + S.taxi.park : '');
+  $('taxiSub').textContent = i.ap.icao + (i.atc?.rwy ? ' · piste ' + i.atc.rwy : i.estimate ? ' · piste estimée ' + i.estimate : S.taxi.park ? ' · parking ' + S.taxi.park : '');
   $('taxiSay').textContent = 'Je regarde le plan de ' + i.ap.icao + '…';
   $('taxiGuide').hidden = true;
-  const d = await afv.getRoulage(i.ap, i.rwy, i.pos, i.side === 'arr' ? { to: 'park', park: S.taxi.park, atc: i.atc } : i.atc ? { atc: i.atc } : null);
-  if (request !== taxiRequest) return null;
+  const options = { atc: i.atc, source: i.source, preview: i.waiting, estimate: i.estimate };
+  if (i.side === 'arr') Object.assign(options, { to: 'park', park: S.taxi.park });
+  const d = await afv.getRoulage(i.ap, i.rwy, i.pos, options);
+  if (request !== taxiRequest || key !== taxiPlanKey(S.plan)) return null;
+  if (d.ok && i.waiting) d.say = 'Aperçu de l’aéroport. Attends la consigne de roulage du contrôle avant de suivre un itinéraire.';
   S.taxi.data = d; S.taxi.vb = null;
   $('taxiSay').textContent = d.ok ? d.say : d.error;
   if (d.ok && d.park) $('taxiSub').textContent = i.ap.icao + ' · ' + (d.park.gate ? 'porte ' : 'parking ') + d.park.ref;
@@ -3372,18 +3399,19 @@ afv.on('auto:say', (m) => { if (S.paused) return; /* simulateur fermé : Max se 
 // (le chemin exact du contrôle la remplace quand il donne le roulage)
 afv.on('batc:push', async (p) => {
   if (!S.plan || S.plan.demo || S.store.settings.batcSync === false) return;
-  const key = planKey(S.plan) + (p && p.gate ? '-' + p.gate : '');
-  if (S.pushMapKey === key || (S.taxiMax && S.taxi.atc)) return; // déjà affichée, ou roulage du contrôle déjà là
+  const key = taxiPlanKey(S.plan) + (p && p.gate ? '-' + p.gate : '');
+  if (S.pushMapKey === key || currentTaxiAuthority(S.plan, 'dep', S.taxiAuthority.dep)) return;
   S.pushMapKey = key;
   const d = await showTaxiMap({ side: 'dep' });
-  if (d && d.ok) { maxStop(); maxSays('Voici ta carte de roulage jusqu’à la piste ' + (d.rwy || '') + '. Je mettrai le chemin du contrôle dès qu’il te donnera le roulage.'); }
+  if (d && d.ok) { maxStop(); maxSays(d.say); }
 });
 // Synchro BeyondATC : le contrôle vient de donner le roulage → Max ouvre la carte avec ce chemin
-S.batc = null;
 afv.on('batc:taxi', async (t) => {
-  S.batc = Object.assign({ at: Date.now() }, t);
-  if (!S.plan || S.plan.demo) return;
-  const d = await showTaxiMap({ side: t.kind, atc: S.batc });
+  if (S.store.settings.batcSync === false) return;
+  const accepted = rememberTaxi(S.plan, t);
+  if (!accepted) return;
+  S.taxiAuthority[t.kind] = accepted;
+  const d = await showTaxiMap({ side: t.kind });
   if (d) { maxStop(); maxSays(d.ok ? d.say : d.error); }
 });
 // (Max n'annonce plus de chemin « maison » au roulage : il attend le roulage donné par le contrôle)
@@ -3495,7 +3523,21 @@ document.addEventListener('click', async (e) => {
 window.addEventListener('error', (e) => { try { afv.journalAdd('erreur', 'écran : ' + (e.message || '') + ' (' + (e.filename || '').split('/').pop() + ':' + (e.lineno || '') + ')' + (e.error && e.error.stack ? ' ' + e.error.stack : '')); } catch (err) { /* rien */ } });
 window.addEventListener('unhandledrejection', (e) => { try { afv.journalAdd('erreur', 'écran, promesse : ' + ((e.reason && e.reason.stack) || e.reason)); } catch (err) { /* rien */ } });
 { const ce = console.error.bind(console); console.error = (...a) => { try { afv.journalAdd('erreur', 'écran : ' + a.map((x) => (x && x.stack) || (typeof x === 'object' ? JSON.stringify(x) : x)).join(' ')); } catch (err) { /* rien */ } ce(...a); }; }
-$('btnJournal').addEventListener('click', async () => {
-  const r = await afv.journalExport();
-  $('journalMsg').textContent = r && r.ok ? 'Journal enregistré : ' + r.file.split(/[\\/]/).pop() + '. Envoie ce fichier.' : r && r.error ? 'Impossible d’enregistrer le journal : ' + r.error : '';
-});
+async function refreshDiagnosticJournal() {
+  const box = $('journalRecent');
+  try {
+    const r = await afv.journalRecent();
+    box.textContent = r?.text || 'Aucun événement enregistré pour le moment.';
+    box.scrollTop = box.scrollHeight;
+  } catch (e) { box.textContent = 'Impossible de lire le journal.'; }
+}
+async function exportDiagnosticJournal(status) {
+  try {
+    const r = await afv.journalExport();
+    status.textContent = r?.ok ? 'Journal enregistré. Relis-le avant de le partager.' : r?.error ? 'Impossible d’enregistrer le journal.' : '';
+  } catch (e) { status.textContent = 'Impossible d’enregistrer le journal.'; }
+}
+$('btnJournalView').addEventListener('click', () => { $('journalDialog').showModal(); void refreshDiagnosticJournal(); });
+$('journalRefresh').addEventListener('click', refreshDiagnosticJournal);
+$('journalDialogExport').addEventListener('click', () => exportDiagnosticJournal($('journalDialogMsg')));
+$('btnJournal').addEventListener('click', () => exportDiagnosticJournal($('journalMsg')));

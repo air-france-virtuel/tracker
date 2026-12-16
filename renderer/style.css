@@ -539,3 +539,8 @@ h3.caps{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:upperc
 .liv-gone{display:inline-block;margin:2px 10px 2px 0;padding:3px 10px;border-radius:999px;background:#F1F3F7}
 
 #taxiGuide { background: #152C46; color: #fff; font-weight: 700; border-radius: 7px; padding: 9px 12px; }
+
+.journal-dialog { width: min(780px, calc(100vw - 32px)); max-height: 85vh; padding: 18px; border: 1px solid #576880; border-radius: 12px; background: #172332; color: #eef4fa; }
+.journal-dialog::backdrop { background: rgba(0,0,0,.65); }
+.journal-dialog pre { padding: 12px; max-height: min(52vh, 500px); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: #0e1721; border-radius: 6px; font-size: 13px; }
+.journal-dialog .row { flex-wrap: wrap; }

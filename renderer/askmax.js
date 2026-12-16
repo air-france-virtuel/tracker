@@ -242,6 +242,11 @@
     const ap = c.plan ? (side === 'dep' ? c.plan.origin : c.plan.destination) : null;
     const d = c.pistes && c.pistes[side];
     const verb = side === 'dep' ? 'pour décoller de ' : 'pour atterrir à ';
+    if (side === 'dep' && c.atcDeparture?.rwy) {
+      const a = c.atcDeparture;
+      const sid = a.sid ? ' Départ ' + a.sid + '.' : '';
+      return 'Le contrôle a donné la piste ' + a.rwy + ' ' + verb + ((ap && ap.icao) || '') + '.' + sid;
+    }
     if (side === 'arr' && c.arrChoice) return 'Tu as choisi la piste ' + c.arrChoice + ' ' + verb + ((ap && ap.icao) || '') + '.' + (d && d.rwy && d.rwy !== c.arrChoice ? ' La piste en service est la ' + d.rwy + '.' : '') + (c.arrAdv && c.arrAdv.rwy === c.arrChoice.toUpperCase() && c.arrAdv.body ? ' ' + c.arrAdv.body : '');
     if (d && d.rwy) {
       const why = d.source === 'trafic' ? ' : c’est la piste en service d’après le trafic réel' : d.source === 'vent' ? ' : c’est la plus face au vent' : d.source === 'sens' && d.detail ? ' (' + d.detail + ')' : '';

@@ -1296,6 +1296,7 @@ app.whenReady().then(() => {
     const adv = A.adviseDep({ procs, rwy: x.rwy, metar: x.metar, plan: { sid: x.sid, route_points: x.route_points } });
     return { adv, body: A.phraseDep(adv), sim: !!procs };
   });
+  handlePilot('atc:departure', () => store.settings.batcSync === false ? null : require('./paliers').readTrackerDeparture());
   handlePilot('batc:status', () => ({ on: store.settings.batcSync !== false, found: batc.exists(), last: batc.last }));
 
   app.on('will-quit', () => { voiceProc.stop(); });

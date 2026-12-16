@@ -6,7 +6,7 @@ const { parseLine } = require('../src/beyondatc');
 const js = fs.readFileSync(require.resolve('../renderer/app.js'), 'utf8');
 const parts = [
   js.slice(js.indexOf('const planKey = '), js.indexOf('\n', js.indexOf('const planKey = '))),
-  js.slice(js.indexOf('function depRunway()'), js.indexOf('\n', js.indexOf('function depRunway()'))),
+  js.slice(js.indexOf('S.latClearance = null;'), js.indexOf('async function refreshLatClearance()')),
   js.slice(js.indexOf('S.taxi = {'), js.indexOf('function taxiLiveTelemetry()'))
 ].join('\n');
 const first = { callsign: 'LAT5324', generatedAt: 123, origin: { icao: 'EGCC', rwy: '23R', lat: 53.35, lon: -2.27 }, destination: { icao: 'LFPG', rwy: '27R' } };
@@ -14,7 +14,7 @@ const second = { ...first, callsign: 'LAT1234', generatedAt: 124 };
 const fields = {}, inputs = [];
 const S = { plan: first, pistes: { for: 'ancienne-route', dep: { rwy: '23L' } }, store: { settings: {} } };
 const context = {
-  S, Date, $: (k) => fields[k] ||= {},
+  S, Date, MaxDeparture: require('../renderer/departure'), $: (k) => fields[k] ||= {},
   afv: { getRoulage: async (...args) => { inputs.push(args); return { ok: true, say: 'Carte', rwy: args[1] }; } },
   taxiLiveTelemetry: () => ({ lat: 53.35, lon: -2.27 }),
   renderTaxi: () => {}

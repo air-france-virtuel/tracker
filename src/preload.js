@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('afv', {
   genPickDay: (legs) => ipcRenderer.invoke('gen:pickDay', legs),
   getRoulage: (ap, rwy, pos, opts) => ipcRenderer.invoke('roulage:get', ap, rwy, pos, opts),
   showMain: () => ipcRenderer.invoke('app:show'),
+  atcDeparture: () => ipcRenderer.invoke('atc:departure'),
   batcStatus: () => ipcRenderer.invoke('batc:status'),
   launchSim: () => ipcRenderer.invoke('sim:launch'),
   scenesStatus: () => ipcRenderer.invoke('scenes:status'),

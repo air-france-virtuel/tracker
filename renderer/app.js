@@ -129,7 +129,7 @@ async function askMax(q) {
   let vol = null; try { const nx = nextDayLeg(); vol = nx && nx.f; } catch (e) { vol = null; }
   if (/(ferme|clsd|closed|notam|travaux)/.test(AskMax.norm(q)) && S.plan) { try { await loadClosed(S.plan); } catch (e) { /* rien */ } }
   if (S.plan && /(qnh|calage|altimetre|pression|meteo|metar|vent|temperature|pluie|nuage|orage|temps qu|ciel|piste)/.test(AskMax.norm(q))) { try { await Promise.race([refreshBriefWx(S.plan, false), new Promise((r2) => setTimeout(r2, 6000))]); } catch (e) { /* météo du dossier */ } }
-  const r = AskMax.answer(q, { vol, abAdvice: S.abAdvice, atcSid: atcSid(), depAdv: depAdvice(), arrAdv: arrAdvice(), arrChoice: arrChoice(), closed: S.closed && S.plan && S.closed.key === planKey(S.plan) ? S.closed : null, pistes: S.pistes, t: S.lastT, plan: livePlan(), route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
+  const r = AskMax.answer(q, { vol, abAdvice: S.abAdvice, atcSid: atcSid(), atcDeparture: assignedDeparture(S.plan), atcArrival: assignedArrival(S.plan), depAdv: depAdvice(), arrAdv: arrAdvice(), arrChoice: arrChoice(), closed: S.closed && S.plan && S.closed.key === planKey(S.plan) ? S.closed : null, pistes: S.pistes, t: S.lastT, plan: livePlan(), route: S.route, ops: S.ops, tod: S.phase != null && S.phase < 5 ? S.lastTod : null, phase: S.phase, phaseName: S.flight && S.phase != null ? PHASES[S.phase] : '', now: Date.now() });
   S.maxHist = (S.maxHist || []).concat([{ time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), text: 'Toi : ' + q, at: Date.now() }]).slice(-4);
   maxStop();
   if (r.action === 'taxi') {
@@ -255,14 +255,18 @@ function playPhaseAnnouncements(phase) {
 }
 
 // ---------------- conseils de Max ----------------
-function rwy(side) { const ch = side === 'destination' ? arrChoice() : ''; return ch ? 'piste ' + ch : S.plan && S.plan[side] && S.plan[side].rwy ? 'piste ' + S.plan[side].rwy : 'la piste en service'; }
+function rwy(side) {
+  const assigned = side === 'destination' ? assignedArrival(S.plan)?.rwy || arrChoice() : assignedDeparture(S.plan)?.rwy;
+  const r = assigned || S.plan?.[side]?.rwy;
+  return r ? 'piste ' + r : 'piste à confirmer';
+}
 // Autobrake conseillé (mode Automatique du copilote d'approche) : piste d'arrivée retenue + météo réelle à l'arrivée
 S.abAdvice = null;
 async function refreshAutobrake() {
   const pl = S.plan; if (!pl || !pl.destination || pl.demo) return null;
   const key = planKey(pl);
   const PS = S.pistes && S.pistes.for === key ? S.pistes : null;
-  const r = arrChoice() || (PS && PS.arr && PS.arr.rwy) || pl.destination.rwy || '';
+  const r = arrRunway();
   const e = PS && PS.arr && PS.arr.endsInfo ? PS.arr.endsInfo.find((x) => x.ident === r) : null;
   const W = S.briefWx && S.briefWx.key === key && S.briefWx.arr ? S.briefWx.arr.raw : pl.metarArr;
   try { S.abAdvice = await afv.autobrakeAdvice({ metar: W || '', lengthM: e && e.lengthFt ? e.lengthFt * 0.3048 : null, rwyHdg: e ? e.hdg : (/^(\d{2})/.test(r) ? +r.slice(0, 2) * 10 : null) }); } catch (err) { S.abAdvice = null; }
@@ -270,7 +274,7 @@ async function refreshAutobrake() {
 }
 // Approche conseillée à l'arrivée (ILS / RNAV / VOR d'après le simulateur et la météo), STAR vers la piste, QNH réel
 S.arrAdv = null;
-function arrRunway() { const pl = S.plan; if (!pl) return ''; const PS = S.pistes && S.pistes.for === planKey(pl) ? S.pistes : null; return (arrChoice() || (PS && PS.arr && PS.arr.rwy) || pl.destination.rwy || '').toUpperCase(); }
+function arrRunway() { const pl = S.plan; if (!pl) return ''; const PS = S.pistes && S.pistes.for === planKey(pl) ? S.pistes : null; return assignedArrival(pl)?.rwy || (arrChoice() || (PS && PS.arr && PS.arr.rwy) || pl.destination.rwy || '').toUpperCase(); }
 async function refreshArrAdvice(force) {
   const pl = S.plan; if (!pl || !pl.destination || pl.demo) return null;
   const key = planKey(pl), rwy = arrRunway(), metar = livePlan().metarArr || '';
@@ -279,14 +283,54 @@ async function refreshArrAdvice(force) {
   if (!force && A && A.key === key && A.rwy === rwy && A.metar === metar && (A.sim || Date.now() - A.at < 60000)) return A;
   try {
     const r = await afv.approcheConseil({ icao: pl.destination.icao, rwy, metar, star: pl.star, route_points: (pl.route_points || []).map((p) => ({ ident: p.ident })) });
-    if (planKey(S.plan) !== key) return null;
+    if (MaxDeparture.key(S.plan) !== MaxDeparture.key(pl) || arrRunway() !== rwy) return null;
     S.arrAdv = Object.assign({ key, rwy, metar, at: Date.now() }, r);
   } catch (e) { /* pas de réponse : on garde l'ancien conseil */ }
   return S.arrAdv;
 }
 // Départ : SID depuis la piste conseillée (ou celle du plan) et QNH réel
 S.depAdv = null;
-function depRunway() { const pl = S.plan; if (!pl) return ''; const PS = S.pistes && S.pistes.for === planKey(pl) ? S.pistes : null; return ((PS && PS.dep && PS.dep.rwy) || pl.origin.rwy || '').toUpperCase(); }
+S.latClearance = null;
+S.latArrival = null;
+function assignedArrival(pl) {
+  return pl && S.store?.settings?.batcSync !== false && S.latArrival?.key === MaxDeparture.key(pl) ? S.latArrival : null;
+}
+let depRefreshPending = false;
+function assignedDeparture(pl) {
+  if (!pl || S.store?.settings?.batcSync === false) return null;
+  if (S.latClearance && S.latClearance.key === MaxDeparture.key(pl)) return S.latClearance;
+  const taxi = currentTaxiAuthority(pl, 'dep', S.taxiAuthority?.dep);
+  const rwy = MaxDeparture.runway(taxi?.rwy);
+  return rwy ? { rwy, sid: '', source: 'instruction de roulage ATC' } : null;
+}
+function departureChoice(pl) {
+  const assigned = assignedDeparture(pl);
+  if (assigned) return assigned;
+  const ps = S.pistes && S.pistes.for === planKey(pl) ? S.pistes.dep : null;
+  return MaxDeparture.choice(pl, ps, null, null);
+}
+function depRunway() { return S.plan ? departureChoice(S.plan).rwy : ''; }
+async function refreshLatClearance() {
+  const pl = S.plan, key = MaxDeparture.key(pl);
+  if (!key || S.store?.settings?.batcSync === false || depRefreshPending) return;
+  depRefreshPending = true;
+  try {
+    const packet = await afv.atcDeparture();
+    if (key !== MaxDeparture.key(S.plan) || S.store?.settings?.batcSync === false ||
+        packet?.app !== 'ATC' || packet?.schema !== 1) return;
+    const next = MaxDeparture.clearance(pl, packet), arr = MaxDeparture.arrival(pl, packet);
+    const depChanged = JSON.stringify(next) !== JSON.stringify(S.latClearance);
+    const arrChanged = JSON.stringify(arr) !== JSON.stringify(S.latArrival);
+    if (!depChanged && !arrChanged) return;
+    S.latClearance = next;
+    S.latArrival = arr;
+    if (briefVisible()) renderBriefing(S.plan, false, true);
+    if (arrChanged) { refreshArrAdvice(true); refreshAutobrake(); }
+    if (depChanged) refreshDepAdvice(true);
+  } catch (e) { /* La liaison est facultative ; garde la clairance déjà reçue pour ce dossier. */ }
+  finally { depRefreshPending = false; }
+}
+setInterval(() => { if (S.plan && (!S.flight || S.phase == null || S.phase <= 7 || briefVisible())) refreshLatClearance(); }, 2500);
 async function refreshDepAdvice(force) {
   const pl = S.plan; if (!pl || !pl.origin || pl.demo) return null;
   const key = planKey(pl), rwy = depRunway(), metar = livePlan().metarDep || '';
@@ -295,7 +339,7 @@ async function refreshDepAdvice(force) {
   if (!force && A && A.key === key && A.rwy === rwy && A.metar === metar && (A.sim || Date.now() - A.at < 60000)) return A;
   try {
     const r = await afv.departConseil({ icao: pl.origin.icao, rwy, metar, sid: pl.sid, route_points: (pl.route_points || []).map((p) => ({ ident: p.ident })) });
-    if (planKey(S.plan) !== key) return null;
+    if (MaxDeparture.key(S.plan) !== MaxDeparture.key(pl) || depRunway() !== rwy) return null;
     S.depAdv = Object.assign({ key, rwy, metar, at: Date.now() }, r);
   } catch (e) { /* pas de réponse */ }
   return S.depAdv;
@@ -322,7 +366,7 @@ S.arrChoice = null;
 function arrChoice() { return S.arrChoice && S.plan && S.arrChoice.key === planKey(S.plan) ? S.arrChoice.rwy : ''; }
 // En croisière : si la piste en service n'est pas celle du plan, Max demande laquelle prendre
 function askArrRunway(d) {
-  const pl = S.plan; if (!pl || !d || arrChoice()) return;
+  const pl = S.plan; if (!pl || !d || assignedArrival(pl) || arrChoice()) return;
   const plan = (pl.destination.rwy || '').toUpperCase(), cur = (d.rwy || '').toUpperCase();
   if (!cur || !plan || cur === plan) { if (d.say) maxSays(d.say); if (cur || plan) chooseArr(cur || plan, d, true).then((A) => { if (A && A.text) { addAlert('Approche', A.text); maxSays(A.text); } }); return; }
   // piste du plan parallèle à celle en service (ex. 09L et 08R à Roissy, même sens) : pas de question, on garde celle du plan
@@ -339,11 +383,12 @@ function askArrRunway(d) {
 }
 // Piste retenue : Max donne les infos utiles (cap, longueur, vent sur la piste, QNH) et ce qu'il faut changer au MCDU
 async function chooseArr(r, d, quiet) {
-  const pl = S.plan; if (!pl || !r) return;
+  const pl = S.plan; if (!pl || !r || assignedArrival(pl)) return;
   S.arrChoice = { key: planKey(pl), rwy: r };
   refreshAutobrake();
   if (quiet) { const A = await refreshArrAdvice(true); return A && A.rwy === r.toUpperCase() ? A : null; }
   const adv = await refreshArrAdvice(true);
+  if (assignedArrival(pl) || MaxDeparture.key(S.plan) !== MaxDeparture.key(pl)) return;
   const AD = adv && adv.rwy === r.toUpperCase() && adv.body ? adv : null;
   const W = S.briefWx && S.briefWx.key === planKey(pl) && S.briefWx.arr ? S.briefWx.arr.raw : pl.metarArr;
   const met = decodeMetar(W);
@@ -404,17 +449,17 @@ function adviceFor(p) {
     return ['Embarquement. Sans plan SimBrief, je ne peux pas te donner les infos du vol.', '', 'Décollage.', 'Montée.', 'Croisière.', 'Descente.', 'Approche.', 'Atterrissage.', 'Au parking : ton rapport de vol est enregistré.'][p] || 'Prêt quand tu l’es.';
   }
   switch (p) {
-    case 0: return 'Embarquement à ' + dep + '. Départ ' + rwy('origin') + (pl.sid ? ', SID ' + pl.sid : '') + (wDep ? ', ' + wDep : '') + '.' +
+    case 0: return 'Embarquement à ' + dep + '. Départ ' + rwy('origin') + (assignedDeparture(pl) ? (assignedDeparture(pl).sid ? ', SID ' + assignedDeparture(pl).sid : '') : pl.sid ? ', SID SimBrief ' + pl.sid : '') + (wDep ? ', ' + wDep : '') + '.' +
       (pl.fuelPlanKg ? ' Carburant prévu : ' + fmt(pl.fuelPlanKg / 1000, 1) + ' tonnes.' : '') + (pl.zfwKg ? ' Masse sans carburant : ' + fmt(pl.zfwKg / 1000, 1) + ' tonnes.' : '');
     case 1: return ''; // roulage : plus d'annonce (« Roulage vers la piste 27L, départ ERIX7A »)
-    case 2: return 'Décollage ' + rwy('origin') + (pl.sid ? ', SID ' + pl.sid : '') + '. Monte aux niveaux que te donne le contrôle, croisière prévue à ' + fl + '.';
+    case 2: return 'Décollage ' + rwy('origin') + (assignedDeparture(pl) ? (assignedDeparture(pl).sid ? ', SID ' + assignedDeparture(pl).sid : '') : pl.sid ? ', SID SimBrief ' + pl.sid : '') + '. Monte aux niveaux que te donne le contrôle, croisière prévue à ' + fl + '.';
     case 3: return 'Montée : suis les niveaux donnés par le contrôle, croisière prévue à ' + fl + '.' + (pl.climbProfile ? ' Profil de montée : ' + sayProfile(pl.climbProfile) + '.' : '') +
       (pl.transAlt ? ' Altitude de transition à ' + dep + ' : ' + ft(pl.transAlt) + ', passe en standard.' : '') + steps;
     case 4: return 'Croisière à ' + fl + (pl.cruiseProfile ? ', ' + pl.cruiseProfile.replace(/^CI\s*/i, 'cost index ') : '') + '.';
-    case 5: return 'Descente vers ' + arr + (pl.star ? ', STAR ' + pl.star : '') + ', ' + rwy('destination') + (wArr ? ', ' + wArr : '') + '.' +
+    case 5: return 'Descente vers ' + arr + (assignedArrival(pl)?.star ? ', STAR ' + assignedArrival(pl).star : !assignedArrival(pl) && pl.star ? ', STAR SimBrief ' + pl.star : '') + ', ' + rwy('destination') + (wArr ? ', ' + wArr : '') + '.' +
       (pl.descentProfile ? ' Profil de descente : ' + sayProfile(pl.descentProfile) + '.' : '') + (pl.transLevel ? ' Niveau de transition à ' + arr + ' : ' + ft(pl.transLevel) + ', passe au QNH.' : '');
     case 6: return 'Approche ' + rwy('destination') + ' à ' + arr + '.' + (pl.alternate && pl.alternate.icao ? ' Dégagement prévu : ' + pl.alternate.icao + '.' : '');
-    case 7: return 'Atterrissage ' + rwy('destination') + ' à ' + arr + '.';
+    case 7: return 'Atterrissage à ' + arr + '.';
     case 8: return landingVerdict(S.lastLanding);
     default: return 'Prêt quand tu l’es.';
   }
@@ -2190,6 +2235,7 @@ const closedTxt = (c) => !c ? '' : (c.source === 'live' ? '' : '(dossier SimBrie
 function showBriefing(pl, auto) {
   if (!pl) return;
   renderBriefing(pl, auto);
+  refreshLatClearance();
   loadClosed(pl).then((c) => { if (c && briefVisible()) renderBriefing(S.plan, false, true); });
   refreshAutobrake().then((a) => { if (a && briefVisible()) renderBriefing(S.plan, false, true); });
   Promise.all([refreshDepAdvice(false), refreshArrAdvice(false)]).then(() => { if (briefVisible()) renderBriefing(S.plan, false, true); }).catch(() => {}); // SID / STAR pour la piste en service
@@ -2205,25 +2251,26 @@ function renderBriefing(pl, auto, quiet) {
   // pistes : celles en service maintenant si on les connaît, sinon celles du plan
   const PS = S.pistes && S.pistes.for === planKey(pl) ? S.pistes : null;
   const CL = S.closed && S.closed.key === planKey(pl) ? S.closed : null;
-  const rwDep = (PS && PS.dep && PS.dep.rwy) || pl.origin.rwy, rwArr = arrChoice() || (PS && PS.arr && PS.arr.rwy) || pl.destination.rwy;
+  const departure = departureChoice(pl);
+  const arrival = assignedArrival(pl);
+  const rwDep = departure.rwy, rwArr = arrival?.rwy || arrChoice() || (PS && PS.arr && PS.arr.rwy) || pl.destination.rwy;
   const safeIcao = (s) => /^[A-Z0-9]{4}$/.test(s || '') ? s : '?';
   const safeRwy = (s) => /^(?:0[1-9]|[12][0-9]|3[0-6])[LRC]?$/.test(s || '') ? s : '?';
-  const depSource = PS?.dep?.rwy ? 'estimation' : 'simbrief';
-  const arrSource = arrChoice() ? 'choix pilote' : PS?.arr?.rwy ? 'estimation' : 'simbrief';
+  const depSource = departure.source;
+  const arrSource = arrival ? MaxDeparture.arrivalLabel(arrival) : arrChoice() ? 'choix pilote' : PS?.arr?.rwy ? 'estimation' : 'simbrief';
   const pisteDecision = 'briefing départ ' + safeIcao(pl.origin.icao) + ' ' + safeRwy(rwDep) + ' (' + depSource + ') · arrivée ' + safeIcao(pl.destination.icao) + ' ' + safeRwy(rwArr) + ' (' + arrSource + ')';
   if (S.lastPisteDecision !== pisteDecision) { S.lastPisteDecision = pisteDecision; afv.journalAdd('pistes', pisteDecision); }
   const why = (d) => d && d.source === 'trafic' ? 'd’après le trafic réel' : d && d.source === 'vent' ? 'la plus face au vent' : d && d.source === 'sens' ? 'NOTAM / sens de piste' : '';
   const rwTxt = (cur, plan, d) => !cur ? '' : !PS || !d || !d.rwy ? cur + ' (plan SimBrief)' : cur + ' en service' + (why(d) ? ', ' + why(d) : '') + (plan && plan !== cur ? ' · ton plan : ' + plan : '');
   const li = (k, v) => v || v === 0 ? '<div class="li"><span>' + k + '</span><span>' + esc(v) + '</span></div>' : '';
   // SID et STAR : celle donnée par le contrôle (BeyondATC), sinon celle conseillée pour la piste en service, sinon celle du plan
-  const sidTxt = (p, rw) => {
-    const atc = atcSid(), A = depAdvice(), adv = A && A.adv && A.adv.sid ? A.adv.sid.name : '';
-    if (atc) return atc + ' (donnée par le contrôle' + (p.sid && p.sid.toUpperCase() !== atc ? ', ton plan : ' + p.sid : '') + ')';
-    if (adv && (!p.sid || adv.toUpperCase() !== p.sid.toUpperCase())) return adv + ' (pour la piste ' + rw + (p.sid ? ', ton plan : ' + p.sid : '') + ')';
-    return p.sid ? p.sid + ' (plan SimBrief)' : '';
-  };
+  const depPiste = !rwDep ? '' : departure.source === 'estimation' ? rwDep + ' (estimation · ' + (why(PS?.dep) || 'piste en service') + ')' :
+    rwDep + ' (' + (departure.source === 'simbrief' ? 'plan SimBrief' : departure.source) + ')';
+  const sidTxt = p => MaxDeparture.sidLabel(p, departure, atcSid(), depAdvice()?.adv?.sid?.name);
   const starTxt = (p, rw) => {
-    const A = S.arrAdv && S.arrAdv.key === planKey(p) ? S.arrAdv : null, adv = A && A.adv && A.adv.star ? A.adv.star.name : '';
+    if (arrival?.star) return arrival.star + ' (annoncée par l’ATC LAT)';
+    if (arrival && MaxDeparture.runway(p.destination.rwy) !== arrival.rwy) return 'Non annoncée pour cette piste';
+    const A = S.arrAdv && S.arrAdv.key === planKey(p) && S.arrAdv.rwy === rw ? S.arrAdv : null, adv = A && A.adv && A.adv.star ? A.adv.star.name : '';
     if (adv && (!p.star || adv.toUpperCase() !== p.star.toUpperCase())) return adv + ' (pour la piste ' + (A.rwy || rw) + (p.star ? ', ton plan : ' + p.star : '') + ')';
     return p.star ? p.star + ' (plan SimBrief)' : '';
   };
@@ -2246,11 +2293,11 @@ function renderBriefing(pl, auto, quiet) {
   if (!tips.length) tips.push('METAR sans difficulté particulière.');
   // arrivée : sur quelle piste atterrir, et quelle approche choisir (ILS, RNAV, VOR…) d'après le simulateur et la météo
   {
-    const A = S.arrAdv && S.arrAdv.key === planKey(pl) && S.arrAdv.adv ? S.arrAdv : null, ad = A ? A.adv : null;
+    const A = S.arrAdv && S.arrAdv.key === planKey(pl) && S.arrAdv.rwy === rwArr && S.arrAdv.adv ? S.arrAdv : null, ad = A ? A.adv : null;
     const rw = (ad && ad.rwy) || rwArr;
     const WHY = { ILS: 'la plus précise : elle te guide en latéral et en vertical jusqu’aux minimums les plus bas', RNAV: 'guidage GPS, latéral et vertical avec le profil du FMS', VOR: 'approche classique, sans guidage vertical : surveille bien ta pente', NDB: 'approche classique, la moins précise', LOC: 'guidage latéral seulement' };
     if (rw) {
-      let t = 'Arrivée : atterris piste ' + rw + (PS && PS.arr && PS.arr.rwy === rw ? ' (en service' + (why(PS.arr) ? ', ' + why(PS.arr) : '') + ')' : arrChoice() === rw ? ' (ton choix)' : ' (plan SimBrief)') + '.';
+      let t = arrival ? 'Arrivée : piste ' + rw + ' (' + MaxDeparture.arrivalLabel(arrival) + ').' : 'Arrivée : piste indicative ' + rw + (PS && PS.arr && PS.arr.rwy === rw ? ' (en service' + (why(PS.arr) ? ', ' + why(PS.arr) : '') + ')' : arrChoice() === rw ? ' (ton choix)' : ' (plan SimBrief)') + '.';
       if (ad && ad.approach) {
         t += ' Approche conseillée : ' + ad.approach.label + (WHY[ad.approach.kind] ? ', ' + WHY[ad.approach.kind] : '') + '.';
         { // BARO d'approche calculé par Max : altitude de la piste (simulateur), sinon de l'aéroport (SimBrief), + hauteur de décision du type d'approche
@@ -2287,16 +2334,18 @@ function renderBriefing(pl, auto, quiet) {
   $('briefBody').innerHTML = liveSec +
     '<div class="sec"><h4>Le vol</h4>' + li('Indicatif', pl.callsign) + li('Appareil', [pl.aircraft, pl.registration].filter(Boolean).join(' · ')) + li('Passagers', pl.pax) + li('Masse sans carburant', t(pl.zfwKg)) + li('Masse au décollage', t(pl.towKg)) + li('Cost index', pl.costIndex) + '</div>' +
     '<div class="sec"><h4>Route et carburant</h4>' + li('Croisière', fl) + li('Paliers', steps) + li('Distance', pl.distanceNm ? fmt(pl.distanceNm) + ' NM' : '') + li('Temps de vol', ete) + li('Vent en route', wind) + li('Carburant au départ', t(pl.fuelPlanKg)) + '</div>' +
-    '<div class="sec"><h4>Départ · ' + esc(pl.origin.icao) + '</h4>' + li('Aéroport', pl.origin.name) + li('Météo', src(W && W.dep)) + li('Piste', rwTxt(rwDep, pl.origin.rwy, PS && PS.dep)) + li('SID', sidTxt(pl, rwDep)) + li('Pistes fermées (NOTAM)', closedTxt(CL && CL.dep)) + li('Vent', dep.windTxt) + li('Sur la piste', windOnRunway(dep, rwDep)) + li('Visibilité', dep.visTxt) + li('Nuages', dep.cloudTxt) + li('Temps présent', dep.wxTxt) + li('Température', dep.temp != null ? dep.temp + ' °C' : '') + li('Pression', dep.qnh) + '</div>' +
-    '<div class="sec"><h4>Arrivée · ' + esc(pl.destination.icao) + '</h4>' + li('Aéroport', pl.destination.name) + li('Météo', src(W && W.arr)) + li('Piste', arrChoice() ? arrChoice() + ' (ton choix' + (PS && PS.arr && PS.arr.rwy && PS.arr.rwy !== arrChoice() ? ', en service : ' + PS.arr.rwy : '') + (pl.destination.rwy && pl.destination.rwy !== arrChoice() ? ', plan SimBrief : ' + pl.destination.rwy : '') + ')' : rwTxt(rwArr, pl.destination.rwy, PS && PS.arr)) + li('STAR', starTxt(pl, rwArr)) + li('Pistes fermées (NOTAM)', closedTxt(CL && CL.arr)) + li('Autobrake conseillé', S.abAdvice ? (S.abAdvice.level === 'MED' ? 'MEDIUM' : 'LOW') + ' (' + S.abAdvice.why + ')' : '') + li('Vent', arr.windTxt) + li('Sur la piste', windOnRunway(arr, rwArr)) + li('Visibilité', arr.visTxt) + li('Nuages', arr.cloudTxt) + li('Temps présent', arr.wxTxt) + li('Température', arr.temp != null ? arr.temp + ' °C' : '') + li('Pression', arr.qnh) + '</div>' +
+    '<div class="sec"><h4>Départ · ' + esc(pl.origin.icao) + '</h4>' + li('Aéroport', pl.origin.name) + li('Météo', src(W && W.dep)) + li('Piste', depPiste) + li('SID', sidTxt(pl)) +
+      li('Estimation', assignedDeparture(pl) && PS?.dep?.rwy && PS.dep.rwy !== rwDep ? PS.dep.rwy + ' (' + (why(PS.dep) || 'piste en service') + ')' : '') + li('Pistes fermées (NOTAM)', closedTxt(CL && CL.dep)) + li('Vent', dep.windTxt) + li('Sur la piste', windOnRunway(dep, rwDep)) + li('Visibilité', dep.visTxt) + li('Nuages', dep.cloudTxt) + li('Temps présent', dep.wxTxt) + li('Température', dep.temp != null ? dep.temp + ' °C' : '') + li('Pression', dep.qnh) + '</div>' +
+    '<div class="sec"><h4>Arrivée · ' + esc(pl.destination.icao) + '</h4>' + li('Aéroport', pl.destination.name) + li('Météo', src(W && W.arr)) + li('Piste', arrival ? rwArr + ' (' + MaxDeparture.arrivalLabel(arrival) + ')' : arrChoice() ? arrChoice() + ' (ton choix' + (PS && PS.arr && PS.arr.rwy && PS.arr.rwy !== arrChoice() ? ', en service : ' + PS.arr.rwy : '') + (pl.destination.rwy && pl.destination.rwy !== arrChoice() ? ', plan SimBrief : ' + pl.destination.rwy : '') + ')' : rwTxt(rwArr, pl.destination.rwy, PS && PS.arr)) + li('STAR', starTxt(pl, rwArr)) + li('Pistes fermées (NOTAM)', closedTxt(CL && CL.arr)) + li('Autobrake conseillé', S.abAdvice ? (S.abAdvice.level === 'MED' ? 'MEDIUM' : 'LOW') + ' (' + S.abAdvice.why + ')' : '') + li('Vent', arr.windTxt) + li('Sur la piste', windOnRunway(arr, rwArr)) + li('Visibilité', arr.visTxt) + li('Nuages', arr.cloudTxt) + li('Temps présent', arr.wxTxt) + li('Température', arr.temp != null ? arr.temp + ' °C' : '') + li('Pression', arr.qnh) + '</div>' +
     (pl.alternate && pl.alternate.icao ? '<div class="sec full"><h4>Dégagement · ' + esc(pl.alternate.icao) + '</h4>' + li('Aéroport', pl.alternate.name) + li('Météo', [alt.windTxt, alt.visTxt, alt.cloudTxt, alt.wxTxt].filter(Boolean).join(' · ')) + li('Pistes fermées (NOTAM)', closedTxt(CL && CL.altn)) + li('Source', src(W && W.alt)) + '</div>' : '') +
     '<div class="sec full"><h4>Le conseil de Max</h4><div class="say">' + tips.map(esc).join('<br>') + '</div></div>';
   // texte lu par Max
   const say = ['Briefing du vol ' + (pl.callsign || '') + ', de ' + (pl.origin.name || pl.origin.icao) + ' vers ' + (pl.destination.name || pl.destination.icao) + '.'];
-  if (rwDep) say.push('Départ piste ' + rwDep + (PS && PS.dep && PS.dep.rwy ? ' en service' : '') + (dep.windTxt ? ', vent ' + dep.windTxt.replace('du ', 'du ').replace(' · ', ' pour ') : '') + (dep.qnh ? ', ' + dep.qnh : '') + '.');
+  if (rwDep) say.push('Départ piste ' + rwDep + (assignedDeparture(pl) ? ' selon le contrôle' : departure.source === 'estimation' ? ' estimée' : ' selon SimBrief') + (dep.windTxt ? ', vent ' + dep.windTxt.replace('du ', 'du ').replace(' · ', ' pour ') : '') + (dep.qnh ? ', ' + dep.qnh : '') + '.');
+  if (departure.source === 'clairance ATC LAT' && departure.sid) say.push('Départ ' + departure.sid + ' selon la clairance.');
   if (fl) say.push('Croisière ' + fl + (ete ? ', ' + ete.replace(' h ', ' heure ').replace(/ 0(\d)$/, ' $1') + ' minutes de vol' : '') + '.');
   if (steps) say.push('Paliers prévus : ' + steps + '.');
-  if (rwArr) say.push('Arrivée piste ' + rwArr + (PS && PS.arr && PS.arr.rwy ? ' en service' : '') + (arr.windTxt ? ', vent ' + arr.windTxt.replace(' · ', ' pour ') : '') + (arr.qnh ? ', ' + arr.qnh : '') + '.');
+  if (rwArr) say.push('Arrivée piste ' + rwArr + (arrival ? ' selon le contrôle' : ' à confirmer par le contrôle') + (arr.windTxt ? ', vent ' + arr.windTxt.replace(' · ', ' pour ') : '') + (arr.qnh ? ', ' + arr.qnh : '') + '.');
   if (pl.alternate && pl.alternate.icao) say.push('Dégagement ' + (pl.alternate.name || pl.alternate.icao) + '.');
   if (pl.fuelPlanKg) say.push('Carburant au départ ' + fmt(pl.fuelPlanKg / 1000, 1) + ' tonnes.');
   say.push(tips[0] + ' Bon vol commandant !');
@@ -3411,6 +3460,7 @@ afv.on('batc:taxi', async (t) => {
   const accepted = rememberTaxi(S.plan, t);
   if (!accepted) return;
   S.taxiAuthority[t.kind] = accepted;
+  if (t.kind === 'dep' && briefVisible()) renderBriefing(S.plan, false, true);
   const d = await showTaxiMap({ side: t.kind });
   if (d) { maxStop(); maxSays(d.ok ? d.say : d.error); }
 });

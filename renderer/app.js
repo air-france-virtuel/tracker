@@ -3303,9 +3303,17 @@ function taxiMarkup(d, vb, widthPx, opts) {
   for (const w of d.ways.filter((x) => x.k !== 'rwy')) h += '<path d="' + line(w.g) + '" stroke="' + (w.k === 'lane' ? '#D9DFEA' : '#C9D2E3') + '" stroke-width="' + (w.k === 'lane' ? 10 : 18) + '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
   if (r) {
     const rp = r.path.map((q) => P(q.lat, q.lon).join(' '));
-    h += '<polyline points="' + rp.join(' ') + '" stroke="#fff" stroke-width="' + Math.max(14, px * 9) + '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
-    h += '<polyline points="' + rp.join(' ') + '" stroke="' + routeColor + '" stroke-width="' + Math.max(8, px * 5) +
-      '" fill="none" stroke-linecap="round" stroke-linejoin="round"' + (exact ? '' : ' stroke-dasharray="' + 16 * px + ' ' + 9 * px + '"') + '/>';
+    // Le SVG est partagé avec Max, qui recadre la même scène en mode Suivi.
+    // Les largeurs d'aperçu en mètres gonflaient les tirets au zoom et masquaient les voies.
+    const tracé = ' points="' + rp.join(' ') + '" fill="none" vector-effect="non-scaling-stroke" stroke-linejoin="round"';
+    if (exact) {
+      h += '<polyline class="taxi-route-halo"' + tracé + ' stroke="#fff" stroke-width="7" stroke-linecap="round"/>';
+      h += '<polyline class="taxi-route-confirmed"' + tracé + ' stroke="' + routeColor + '" stroke-width="4" stroke-linecap="round"/>';
+    } else {
+      const dash = ' stroke-linecap="butt" stroke-dasharray="9 6"';
+      h += '<polyline class="taxi-route-halo"' + tracé + ' stroke="#fff" stroke-width="5"' + dash + '/>';
+      h += '<polyline class="taxi-route-indicative"' + tracé + ' stroke="' + routeColor + '" stroke-width="3"' + dash + '/>';
+    }
     // Les flèches indiquent le sens du chemin.
     const q = r.path.map((p) => P(p.lat, p.lon).map(Number)), aw = Math.max(5, px * 3.2);
     const step = Math.max(75, px * 22);

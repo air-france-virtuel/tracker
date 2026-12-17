@@ -3,6 +3,7 @@
 const { app, BrowserWindow } = require('electron');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const { traceFixture } = require('./taxi-trace-fixture');
 
 const timeout = setTimeout(() => {
   console.error('Délai dépassé pendant le test de la carte Electron');
@@ -65,6 +66,36 @@ app.whenReady().then(async () => {
   assert.equal(view.follow, 'true');
   assert.ok(view.mapHeight >= Math.max(100, view.height * 0.39) && view.fits, JSON.stringify(view));
   assert.match(view.source, /BeyondATC/);
+  const trace = await run(`(() => {
+    window.taxiTest.fire('taxi:data', {
+      key: 2, sub: 'LFPG · piste 09R', vb: [-1700,-1280,3400,2560],
+      me: [0,0], heading: 90, lw: 10, unreliable: true, source: 'ATC LAT',
+      legs: ['G4','TF3','TF1','E'], svg: ${JSON.stringify(traceFixture())}
+    });
+    const details = () => {
+      const t = document.querySelector('.taxi-route-indicative');
+      const style = getComputedStyle(t);
+      const m = t.getScreenCTM();
+      return { stroke: style.strokeWidth, dash: style.strokeDasharray, effect: style.vectorEffect,
+        zoom: Math.hypot(m.a,m.b), points: t.getAttribute('points') };
+    };
+    const suivi=details();
+    document.getElementById('tmOverview').click();
+    const ensemble=details();
+    return { suivi, ensemble, label: document.getElementById('tmPathName').textContent,
+      caution: document.getElementById('tmThen').textContent,
+      turnHidden: document.getElementById('tmTurn').hasAttribute('hidden') };
+  })()`);
+  assert.ok(trace.suivi.zoom > trace.ensemble.zoom * 3, JSON.stringify(trace));
+  for (const render of [trace.suivi,trace.ensemble]) {
+    assert.equal(render.stroke,'3px');
+    assert.equal(render.dash,'9px, 6px');
+    assert.equal(render.effect,'non-scaling-stroke');
+  }
+  assert.equal(trace.suivi.points,trace.ensemble.points);
+  assert.equal(trace.label,'Tracé indicatif');
+  assert.match(trace.caution,/contrôle/);
+  assert.equal(trace.turnHidden,true);
   console.log('Carte de roulage compacte : consigne, collision de libellés, vue d’ensemble et recentrage OK');
   clearTimeout(timeout);
   app.exit(0);

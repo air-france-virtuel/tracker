@@ -57,6 +57,24 @@
       "description": "La livrée « Oiseau » de l’A320, sur le 777-300ER : fuselage blanc, logo et titre « Les Ailes Tricolores », rubans bleu et rouge en vague, dérive tricolore, vagues sur les moteurs.",
       "requires": "PMDG 777-300ER (MSFS 2024), moteurs GE90",
       "size": 29427414
+    },
+    {
+      "id": "lat-a359-prestige-fatri",
+      "name": "Les Ailes Tricolores – Prestige · F-ATRI",
+      "aircraft": "iniBuilds A350-900 V2",
+      "type": "A359",
+      "engine": "Trent XWB-84",
+      "reg": "F-ATRI",
+      "version": "1.2.1",
+      "folder": "lat-a359-v2-prestige",
+      "parts": [
+        "https://raw.githubusercontent.com/tedchalosse/tracker/1e29f643e4ff2d0e82f0b9ebe0dd26ad0a836f8c/lat-a359-prestige-1.2.1.zip.001",
+        "https://raw.githubusercontent.com/tedchalosse/tracker/1e29f643e4ff2d0e82f0b9ebe0dd26ad0a836f8c/lat-a359-prestige-1.2.1.zip.002"
+      ],
+      "image": "https://raw.githubusercontent.com/tedchalosse/tracker/1e29f643e4ff2d0e82f0b9ebe0dd26ad0a836f8c/lat-a359-prestige-1.2.1.webp",
+      "description": "Livrée Prestige 4K bleu nuit aux rubans tricolores, avec l’écusson ailé près du cockpit.",
+      "requires": "Airbus A350-900 iniBuilds V2 pour MSFS 2024",
+      "size": 18367788
     }
   ]
 }

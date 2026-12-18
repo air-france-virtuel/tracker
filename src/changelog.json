@@ -1,4 +1,5 @@
 [
+  {"version":"1.2.1-test.14","date":"2026-12-18","added":["Livrées : Prestige 4K F-ATRI 1.2.1 pour l’Airbus A350-900 iniBuilds V2 avec aperçu et installation dans Community."],"fixed":[],"removed":[]},
   {"version":"1.2.1-test.13","date":"2026-12-18","added":[],"fixed":["Un raccord nommé, ajouté par la carte mais absent de la clairance, rend le tracé indicatif même sur une très courte distance. Il ne déclenche plus de guidage ni d’ordre de roulage."],"removed":[]},
   {"version":"1.2.1-test.12","date":"2026-12-17","added":[],"fixed":["Le tracé de roulage indicatif conserve un trait fin et des tirets nets en mode Suivre et en vue d’ensemble. La route et le statut indicatif sont inchangés."],"removed":[]},
   {"version":"1.2.1-test.11","date":"2026-12-16","added":[],"fixed":["Max donne la priorité à la piste et à la procédure annoncées par l’ATC LAT du même vol, au départ comme à l’arrivée. Au toucher, il ne déduit plus une piste réelle à partir de la piste prévue."],"removed":[]},

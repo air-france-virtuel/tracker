@@ -216,9 +216,16 @@ function routeVia(data, start, o) {
     }
   }
   if (!best) return { ok: false, error: 'Je ne trouve pas de chemin par ' + (o.via || []).join(', ') + ' sur le plan OpenStreetMap.' };
-  const steps = []; let offM = 0, offRwy = false;
-  for (let k = best.k; prev.has(k); k = prev.get(k).k) { const st = prev.get(k); steps.push({ node: st.e.to, e: st.e }); if (st.off) offM += st.e.k === 'rwy' ? 0 : st.e.w / 15; if (st.off && st.e.k === 'rwy') offRwy = true; }
+  const steps = [];
+  for (let k = best.k; prev.has(k); k = prev.get(k).k) {
+    const st = prev.get(k);
+    steps.push({ node: st.e.to, e: st.e, off: st.off });
+  }
   steps.reverse();
+  // Même un raccord nommé de quelques mètres peut donner un ordre non autorisé.
+  // Garder le trajet visible à titre indicatif, sans guidage tour par tour.
+  const unconfirmed = [...new Set(steps.filter(st => st.off && st.e.k !== 'rwy').map(st => st.e.ref))];
+  const offRwy = steps.some(st => st.off && st.e.k === 'rwy');
   const { lenM, legs } = legsOf(G, s.id, steps);
   const path = [G.pos.get(s.id)].concat(steps.map((st) => G.pos.get(st.node)));
   const names = segNames(steps);
@@ -231,7 +238,7 @@ function routeVia(data, start, o) {
   }
   return {
     missing, ok: true, path, names, lengthM: Math.round(lenM), legs: o.via.slice(), crossings: (o.crossings || []).map((c) => 'piste ' + c).concat(legs.filter((l) => l.rwy && !(o.crossings || []).some((c) => l.name.includes(c))).map((l) => l.name)),
-    start: G.pos.get(s.id), startGap: Math.round(s.d), end: G.pos.get(end.id), holding, thr: o.thr || null, park: o.park || null, atc: true, approx: offM > 80 || offRwy || matched < n
+    start: G.pos.get(s.id), startGap: Math.round(s.d), end: G.pos.get(end.id), holding, thr: o.thr || null, park: o.park || null, atc: true, unconfirmed, approx: unconfirmed.length > 0 || offRwy || matched < n
   };
 }
 
@@ -241,7 +248,8 @@ function sentence(r, rwy) {
   if (r.atc) {
     const to = r.park ? (r.park.gate ? 'à la porte ' : 'au parking ') + r.park.ref : r.holding ? 'au point d’arrêt ' + (r.holding !== 'point d’arrêt' ? r.holding + ' ' : '') + 'de la piste ' + rwy : 'à la piste ' + rwy;
     const clearance = 'Roulage donné par le contrôle : via ' + r.legs.join(', ') + ' jusqu’' + to + '.';
-    if (r.approx || r.missing?.length) return clearance + ' Le tracé est indicatif, vérifie les voies données par le contrôle.';
+    if (r.approx || r.missing?.length) return clearance + ' Le tracé est indicatif, vérifie les voies données par le contrôle.' +
+      (r.unconfirmed?.length ? ' Raccord non confirmé : ' + r.unconfirmed.slice(0,4).join(', ') + '.' : '');
     return clearance + ' Je te l’ai tracé sur la carte, environ ' + (r.lengthM >= 1000 ? (r.lengthM / 1000).toFixed(1).replace('.', ',') + ' km' : r.lengthM + ' mètres') + '.' +
       (r.crossings.length ? ' Attention : tu traverses ' + r.crossings.join(', ') + ', attends l’autorisation.' : '') +
       ''; // (taxiways absents du plan OpenStreetMap : plus signalés, à la demande de la direction)

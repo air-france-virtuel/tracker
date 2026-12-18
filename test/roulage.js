@@ -64,3 +64,28 @@ console.log('roulage du contrôle : OK');
   assert(route.ok && !route.approx && !route.missing.length, 'la voie composée reste sur le tracé');
   assert(route.legs.includes('LINK 28'));
 }
+
+// Bordeaux 23, reproduit sans inventer la géométrie de la scène installée :
+// le dernier raccord U de 22 m est dans la carte, pas dans la clairance.
+{
+  const p = i => [44.83 + i * .0002, -.70];
+  const links = ['W2','W1','P1','A','U'];
+  const arr = p(5), data = {
+    ways: links.map((ref,i)=>({n:[i,i+1],g:[p(i),p(i+1)],ref,k:'taxi'})),
+    holds: [{id:5,ref:'H23',lat:arr[0],lon:arr[1]}]
+  };
+  const threshold = {ident:'23',lat:arr[0],lon:arr[1]};
+  const order = {via:links.slice(0,-1),holding:'H23',thr:threshold};
+  const here = {lat:p(0)[0],lon:p(0)[1]};
+  const r = R.routeVia(data,here,order);
+  assert.ok(r.ok && r.approx && !r.missing.length);
+  assert.deepStrictEqual(r.unconfirmed,['U']);
+  assert.deepStrictEqual(r.legs,['W2','W1','P1','A']);
+  assert.match(R.sentence(r,'23'),/indicatif.*non confirmé : U/);
+  const withU = R.routeVia(data,here,{...order,via:links});
+  assert.ok(withU.ok && !withU.approx);
+  assert.deepStrictEqual(withU.unconfirmed,[]);
+  data.ways[4].ref='';
+  const linkOnly = R.routeVia(data,here,order);
+  assert.ok(linkOnly.ok && !linkOnly.approx, 'les raccords anonymes restent permis');
+}

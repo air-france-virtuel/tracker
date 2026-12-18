@@ -1841,7 +1841,7 @@ S.plan2 = { cat: 'tous', data: null };
 const hm = (min) => min == null ? '—' : Math.floor(min / 60) + ' h ' + String(min % 60).padStart(2, '0');
 // Avions de la compagnie : un par livrée (catalogue de la rubrique « Livrées »), ex. F-HLAT, A320 « Ruban »
 S.plan2.company = [];
-const TYPE_LABEL = { A320: 'A320', B77W: '777-300ER' };
+const TYPE_LABEL = { A320: 'A320', B77W: '777-300ER', A359: 'A350-900' };
 const LONG_HAUL = ['B77W', 'B772', 'B789', 'A359', 'A332'];
 // Avions de la compagnie et leur livrée : celle choisie par la direction dans le Hangar, sinon la livrée par défaut du catalogue
 const planeTypeOf = (l) => l.type || ((/\b(A3\d\d)\b/.exec(l.aircraft || '') || [])[1]) || (/777-300/.test(l.aircraft || '') ? 'B77W' : 'A320');
@@ -1886,7 +1886,7 @@ const companyPlane = (reg) => (S.plan2.company || []).find((c) => c.reg === reg)
 // Max ne lit pas l'immatriculation à voix haute : il dit « cet A320 » ou « ce 777 »
 function sayPlane(reg, type, cap) {
   const t = String(type || (companyPlane(reg) || {}).type || ((S.store.fleet || []).find((a) => a.reg === reg) || {}).type || '').toUpperCase();
-  const w = /77/.test(t) ? 'ce 777' : /A?32/.test(t) || !t ? 'cet A320' : 'cet avion';
+  const w = /A35/.test(t) ? 'cet A350' : /77/.test(t) ? 'ce 777' : /A?32/.test(t) || !t ? 'cet A320' : 'cet avion';
   return cap ? w[0].toUpperCase() + w.slice(1) : w;
 }
 // vols que notre avion peut reprendre : exactement le même modèle (notre A320 « classique » : ni A319, ni A321, ni A320neo)
@@ -1954,7 +1954,7 @@ function planSimbrief(f) {
 // Max propose des vols au hasard au départ de l'aéroport où se trouve l'avion (règle du hangar).
 S.gen = { cat: null, from: null, seed: 0, res: null, flight: null, msg: '', busy: false, mode: 'vol', day: null, dayRes: null };
 const GEN_CAT = { court: ['Court-courrier', 'moins de 1 500 km'], moyen: ['Moyen-courrier', '1 500 à 4 000 km'], long: ['Long-courrier', 'plus de 4 000 km'] };
-const GEN_CATS = { A320: ['court', 'moyen'], B77W: ['moyen', 'long'] };
+const GEN_CATS = { A320: ['court', 'moyen'], B77W: ['moyen', 'long'], A359: ['long', 'moyen'] };
 async function loadPlanning(refresh) {
   if (!S.plan2.company.length) await loadCompanyFleet();
   if (!S.gen.airports) { try { const g = await afv.genGet(); S.gen.flight = g.flight; S.gen.day = g.day; S.gen.known = true; S.gen.airports = g.airports; S.gen.hub = g.hub; S.gen.hubName = g.hubName; } catch (e) { /* rien */ } }
@@ -1978,7 +1978,7 @@ function regCat(p) {
 // Discord : la rotation du jour de chaque avion de la compagnie, refaite par le tracker
 let fleetSent = '';
 function sendFleet() {
-  const list = (S.plan2.company || []).map((x) => { const h = hangarState(x.reg); return { reg: x.reg, type: x.type, cat: regCat(x), from: (h && h.location) || 'LFPG', seed: S.gen.seed || 0 }; }); // même graine que Planning du jour : mêmes rotations
+  const list = (S.plan2.company || []).filter(x => x.type !== 'A359').map((x) => { const h = hangarState(x.reg); return { reg: x.reg, type: x.type, cat: regCat(x), from: (h && h.location) || 'LFPG', seed: S.gen.seed || 0 }; }); // même graine que Planning du jour : mêmes rotations
   const k = JSON.stringify(list); if (!list.length || k === fleetSent) return;
   fleetSent = k; afv.genFleet(list).catch(() => { fleetSent = ''; });
 }
@@ -2001,6 +2001,8 @@ async function dayRollover() {
   if (S.flight || S.gen.busy || S.gen.rolling) return;
   let g; try { g = await afv.genGet(); } catch (e) { return; }
   if (!g || !g.day || !g.dayDate || g.dayDate >= g.today || g.day.every((x) => x.doneAt)) return;
+  // Une rotation A350 qui traverse minuit garde son retour tant que son créneau est actif.
+  if (g.day.some(f => f.type === 'A359' && !f.doneAt && Number.isFinite(f.arrEst) && Date.now() <= f.arrEst + 2 * 3600000)) return;
   S.gen.rolling = true;
   try {
     try { await loadBookings(true); } catch (e) { /* réservations indisponibles */ }
@@ -2028,12 +2030,12 @@ function renderPlanning() {
     const state = b && !b.mine ? (b.maint ? '🔧 En maintenance jusqu’à ' + hLocal(b.until) : '✈ Piloté par ' + esc(b.pseudo)) : b && b.mine ? '✈ Réservé pour toi' : st && st.k !== 'ok' ? esc(st.t) : '● Disponible';
     return '<button class="gen-plane' + (cur && cur.reg === p.reg ? ' on' : '') + '" data-genreg="' + esc(p.reg) + '" aria-pressed="' + !!(cur && cur.reg === p.reg) + '">' +
       (p.image ? '<span class="img" style="background-image:url(\'' + esc(p.image) + '\')"></span>' : '') +
-      '<span class="bd"><b>' + esc(p.reg) + '</b><span>' + esc(p.type === 'B77W' ? 'Boeing 777-300ER' : 'Airbus A320') + (p.name ? ' · ' + esc(p.name.replace(/^Les Ailes Tricolores\s*[–-]\s*/, 'livrée ')) : '') + '</span><span class="muted small">📍 ' + esc(h ? h.location : '—') + ' · ' + state + '</span></span></button>';
+      '<span class="bd"><b>' + esc(p.reg) + '</b><span>' + esc(({ A320: 'Airbus A320', B77W: 'Boeing 777-300ER', A359: 'Airbus A350-900' }[p.type] || p.label || p.type)) + (p.name ? ' · ' + esc(p.name.replace(/^Les Ailes Tricolores\s*[–-]\s*/, 'livrée ')) : '') + '</span><span class="muted small">📍 ' + esc(h ? h.location : '—') + ' · ' + state + '</span></span></button>';
   }).join('') : '<div class="muted">Chargement de la flotte…</div>';
   const cats = GEN_CATS[cur && cur.type] || ['court', 'moyen'];
   $('genCats').innerHTML = ['court', 'moyen', 'long'].map((c) => {
     const ok = cats.includes(c);
-    return '<button class="gen-cat' + (S.gen.cat === c ? ' on' : '') + '" data-gencat="' + c + '"' + (ok ? '' : ' disabled title="' + (c === 'long' ? 'Trop loin pour l’A320' : 'Pas de 777 sur les vols courts') + '"') + ' aria-pressed="' + (S.gen.cat === c) + '"><b>' + GEN_CAT[c][0] + '</b><span>' + GEN_CAT[c][1] + '</span></button>';
+    return '<button class="gen-cat' + (S.gen.cat === c ? ' on' : '') + '" data-gencat="' + c + '"' + (ok ? '' : ' disabled title="' + 'Catégorie indisponible pour cet avion' + '"') + ' aria-pressed="' + (S.gen.cat === c) + '"><b>' + GEN_CAT[c][0] + '</b><span>' + GEN_CAT[c][1] + '</span></button>';
   }).join('');
   const from = genFromOf(cur), h = cur && hangarState(cur.reg);
   const opts = Object.keys(S.gen.airports || {}).sort().map((k) => '<option value="' + k + '"' + (k === from ? ' selected' : '') + '>' + k + ' – ' + esc(apName(k)) + '</option>').join('');

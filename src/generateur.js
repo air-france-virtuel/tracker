@@ -7,7 +7,8 @@ const H = require('./horaires');
 // ce que chaque avion de la compagnie peut faire (pas de 777 sur un Paris-Lyon, pas d'A320 sur un Paris-Tokyo)
 const TYPES = {
   A320: { label: 'Airbus A320', cats: ['court', 'moyen'], maxKm: 5200, kmh: 780, taxi: 25 },
-  B77W: { label: 'Boeing 777-300ER', cats: ['moyen', 'long'], maxKm: 13500, kmh: 880, taxi: 35 }
+  A359: { label: 'Airbus A350-900', cats: ['long', 'moyen'], maxKm: 13700, kmh: 885, taxi: 35, wide: true },
+  B77W: { label: 'Boeing 777-300ER', cats: ['moyen', 'long'], maxKm: 13500, kmh: 880, taxi: 35, wide: true }
 };
 // aéroports qui reçoivent des gros-porteurs : le 777 ne va que là (pas de 777 à Toulon ou à Brest)
 const WIDE = new Set(('LFPG LFPO LFMN LFBO LFML LFLL LFBD EGLL EHAM EDDF EDDM LEMD LEBL LIRF LIMC LSGG LSZH EBBR LPPT LOWW EKCH ENGM ESSA EPWA LGAV LEPA LMML GMMN DTTA DAAG ' +
@@ -24,10 +25,11 @@ const hash = (s) => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0
 
 // numéro de vol : celui du programme si la ligne existe, sinon un numéro fixe pour cette ligne
 // (LAT5xxx court-courrier, LAT6xxx moyen-courrier, LAT8xxx long-courrier)
-function flightNumber(from, to, cat, program) {
+function flightNumber(from, to, cat, program, type) {
+  const h = hash(from + to);
+  if (type === 'A359') return 'LAT' + (cat === 'long' ? 9 : 7) + String(h % 1000).padStart(3, '0');
   const p = (program || []).find((f) => f.from === from && f.to === to);
   if (p) return p.number;
-  const h = hash(from + to);
   return 'LAT' + (cat === 'long' ? 8 : cat === 'moyen' ? 6 : 5) + String(h % 1000).padStart(3, '0');
 }
 
@@ -60,7 +62,7 @@ function generate(opts) {
   const [lo, hi] = CAT_KM[cat];
   const cands = Object.entries(airports).filter(([icao]) => icao !== from)
     .map(([icao, a]) => ({ icao, a, d: lat.km(dep, a) }))
-    .filter((x) => x.d >= lo && x.d < hi && x.d <= spec.maxKm && (type !== 'B77W' || WIDE.has(x.icao)));
+    .filter((x) => x.d >= lo && x.d < hi && x.d <= spec.maxKm && (!spec.wide || (WIDE.has(x.icao) && (type !== 'A359' || WIDE.has(from)))));
   // tirage sans remise ; les grandes villes un peu plus souvent que les autres
   // le jour entre dans le tirage : d'un jour à l'autre, on ne retombe pas sur les mêmes vols
   const today = new Date(opts.now || Date.now()).toISOString().slice(0, 10);
@@ -79,7 +81,7 @@ function generate(opts) {
     const block = prog && prog.block ? prog.block : blockMin(d, type); // durée du programme si la ligne existe (vents compris)
     const depAt = opts.noHours ? slot : H.earliest(from, icao, slot, block, cat, opts.maxWait);
     if (depAt == null) continue;
-    let number = flightNumber(from, icao, cat, opts.program);
+    let number = flightNumber(from, icao, cat, opts.program, type);
     while (used.has(number)) number = number.slice(0, 4) + String((+number.slice(4) + 1) % 1000).padStart(3, '0');
     used.add(number);
     flights.push(leg(number, from, icao, dep, a, d, cat, type, spec.label, block, depAt));
@@ -101,13 +103,13 @@ function hubLeg(opts, type, from, t, used) {
   if (!hub || hub === from || !A || !B) return null;
   const spec = TYPES[type] || TYPES.A320;
   const d = lat.km(A, B);
-  if (d > spec.maxKm) return null;
+  if (d > spec.maxKm || (type === 'A359' && (!WIDE.has(from) || !WIDE.has(hub) || !spec.cats.includes(catOf(d))))) return null;
   const cat = catOf(d);
   const prog = (opts.program || []).find((f) => f.from === from && f.to === hub);
   const block = prog && prog.block ? prog.block : blockMin(d, type);
   const depAt = H.earliest(from, hub, t, block, cat, 12 * 60);
   if (depAt == null) return null;
-  let number = flightNumber(from, hub, cat, opts.program);
+  let number = flightNumber(from, hub, cat, opts.program, type);
   while (used && used.has(number)) number = number.slice(0, 4) + String((+number.slice(4) + 1) % 1000).padStart(3, '0');
   if (used) used.add(number);
   return Object.assign(leg(number, from, hub, A, B, d, cat, type, spec.label, block, depAt), { toHub: true });
@@ -124,6 +126,7 @@ function day(opts) {
   const back = opts.hub ? hubLeg(opts, type0, from0, nextSlot(opts.now || Date.now()), used) : null;
   const base = generate(Object.assign({}, opts, { count: 60, noHours: true, keepOrder: true, from: back ? back.to : opts.from }));
   if (!base.ok) return base;
+  if (!base.flights.length && !back) return { ok: false, error: 'Aucune destination disponible pour cet avion et ce type de vol depuis ' + base.from + '.' };
   const cat = base.cat;
   // c'est la compagnie qui fixe la rotation, comme dans la réalité : en court-courrier 2, 4 ou 6 vols (le plus souvent 4)
   const pick = rng([base.from, base.type, cat, opts.seed || 0, 'rotation'].join('|'))();
@@ -140,11 +143,14 @@ function day(opts) {
   const A0 = airports[base.from];
   const DUTY = 13 * 3600000;
   const done = new Set();
-  const num = (from, to) => { let n = flightNumber(from, to, cat, opts.program); while (used.has(n)) n = n.slice(0, 4) + String((+n.slice(4) + 1) % 1000).padStart(3, '0'); return n; };
+  const num = (from, to) => { let n = flightNumber(from, to, cat, opts.program, base.type); while (used.has(n)) n = n.slice(0, 4) + String((+n.slice(4) + 1) % 1000).padStart(3, '0'); return n; };
   const blockOf = (from, to, d) => { const p = (opts.program || []).find((x) => x.from === from && x.to === to); return p && p.block ? p.block : blockMin(d, base.type); };
   const out = back ? [back] : [];
   let t = back ? back.arrEst + TURN[cat] * 60000 : base.flights[0].depEst; // prochain créneau (dans 1 h, ou après le retour au hub)
   const want = legs + out.length;
+  // Le serveur réserve un avion 24 h maximum. Garde une marge de 2 h après l’arrivée.
+  const endLimit = (opts.now || Date.now()) + 22 * 3600000;
+  const turn = base.type === 'A359' && cat === 'long' ? 120 : TURN[cat];
   if (back && cat === 'long') return finish(); // après un retour au hub, pas de long-courrier en plus le même jour
   // aller-retour par aller-retour : la destination doit être ouverte à l'arrivée, puis au départ du retour, et la base au retour ;
   // pas plus de 1 h 30 d'attente en plus de l'escale entre deux vols, ni plus de 13 h de service en court-courrier
@@ -155,8 +161,9 @@ function day(opts) {
       const bOut = blockOf(base.from, f.to, f.distKm), bBack = blockOf(f.to, base.from, f.distKm);
       const d1 = H.earliest(base.from, f.to, t, bOut, cat, out.length ? 90 : null);
       if (d1 == null) continue;
-      const d2 = H.earliest(f.to, base.from, d1 + (bOut + TURN[cat]) * 60000, bBack, cat, cat === 'long' ? 12 * 60 : 90);
+      const d2 = H.earliest(f.to, base.from, d1 + (bOut + turn) * 60000, bBack, cat, cat === 'long' ? 12 * 60 : 90);
       if (d2 == null) continue;
+      if (base.type === 'A359' && d2 + bBack * 60000 > endLimit) continue;
       if ((cat === 'court' || back) && out.length && d2 + bBack * 60000 - out[0].depEst > DUTY) continue;
       ok = { f, bOut, bBack, d1, d2 }; break;
     }
@@ -167,11 +174,11 @@ function day(opts) {
     out.push(leg(n1, base.from, ok.f.to, A0, B, ok.f.distKm, cat, base.type, ok.f.model, ok.bOut, ok.d1));
     const n2 = num(ok.f.to, base.from); used.add(n2);
     out.push(leg(n2, ok.f.to, base.from, B, A0, ok.f.distKm, cat, base.type, ok.f.model, ok.bBack, ok.d2));
-    t = ok.d2 + (ok.bBack + TURN[cat]) * 60000;
+    t = ok.d2 + (ok.bBack + turn) * 60000;
   }
   return finish();
   function finish() {
-    if (!out.length) return { ok: false, error: 'Aucune rotation possible pour le moment : les aéroports sont fermés. Réessaie plus tard.' };
+    if (!out.length) return { ok: false, error: 'Aucune rotation possible dans le créneau. Essaie un vol seul ou une autre catégorie.' };
     const last = out[out.length - 1];
     return { ok: true, from: base.from, fromName: base.fromName, type: base.type, cat, cats: base.cats, legs: out, hub: opts.hub || null, toHub: !!back,
       blockTotal: out.reduce((a2, f) => a2 + f.blockMin, 0), start: out[0].depEst, end: last.arrEst };

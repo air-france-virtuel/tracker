@@ -1004,6 +1004,7 @@ app.whenReady().then(() => {
   function discordDayList() {
     if (store.settings.discordFlights === false) return { list: [], label: '' };
     const mine = Array.isArray(store.genDay) ? store.genDay.filter((f) => !f.doneAt) : store.genFlight && !store.genFlight.doneAt ? [store.genFlight] : [];
+    if (mine.some(f => f.type === 'A359')) return { list: [], label: '' }; // planning A350 de test : pas d’annonce Discord
     const myReg = mine.length ? mine[0].reg || '' : '';
     const myCat = CAT_NAME[(mine[0] || {}).cat] ? ' · ' + CAT_NAME[mine[0].cat] : '';
     if (genShown && genShown.flights.length) {
@@ -1021,6 +1022,7 @@ app.whenReady().then(() => {
     clearTimeout(dayTimer);
     dayTimer = setTimeout(async () => {
       if (store.settings.chat === false) return;
+      if ((store.genFlight || {}).type === 'A359' || (store.genDay || []).some(f => f.type === 'A359')) return;
       const d = discordDayList();
       const key = JSON.stringify([d.label, d.list.map((f) => [f.number, f.from, f.to, f.depEst, f.reg, f.grp])]);
       if (key === daySent) return; // rien n'a changé : pas de nouveau message

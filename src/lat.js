@@ -15,7 +15,7 @@ const category = (distKm, blockMin) => {
   const d = distKm != null ? distKm : (blockMin || 0) * 11;
   return d < 1500 ? 'court' : d < 4000 ? 'moyen' : 'long';
 };
-const MODEL = { A320: 'A320', B77W: '777-300ER' };
+const MODEL = { A320: 'A320', B77W: '777-300ER', A359: 'A350-900' };
 const dayKey = (t) => new Date(t).toISOString().slice(0, 10);
 // jour ISO : 1 = lundi … 7 = dimanche
 const isoDay = (t) => { const d = new Date(t).getUTCDay(); return d === 0 ? 7 : d; };

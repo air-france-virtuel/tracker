@@ -55,3 +55,22 @@ for (let s = 0; s < 60; s++) { const d = g.day({ type: 'A320', cat: 'court', fro
 assert.ok(seen.has(4) && seen.size >= 2, 'rotations variées');
 assert.strictEqual(g.day({ type: 'A320', cat: 'moyen', from: 'LFPG', now, seed: 3 }).legs.length, 2);
 console.log('rotation imposée : OK');
+
+const f350 = g.generate({ type: 'A359', from: 'LFPG', now, program: prog });
+assert.strictEqual(f350.type, 'A359');
+assert.strictEqual(f350.cat, 'long');
+assert.strictEqual(f350.flights.length, 6);
+assert.ok(f350.flights.every(f => f.type === 'A359' && /^LAT9\d{3}$/.test(f.number) && f.distKm >= 4000 && g.WIDE.has(f.to) && H.legOk(f.from, f.to, f.depEst, f.blockMin, f.cat)));
+const r350 = g.day({ type: 'A359', cat: 'long', from: 'LFPG', now, program: prog });
+assert.ok(r350.ok && r350.legs.length === 2);
+assert.strictEqual(r350.legs[1].to, 'LFPG');
+assert.ok(r350.legs[1].depEst - r350.legs[0].arrEst >= 120 * 60000);
+assert.ok(r350.end <= now + 22 * 3600000);
+assert.strictEqual(g.generate({ type: 'A359', cat: 'court', from: 'LFPG', now }).cat, 'long');
+assert.ok(g.generate({ type: 'A359', cat: 'moyen', from: 'LFPG', now }).flights.every(f => /^LAT7\d{3}$/.test(f.number)));
+const small350 = { LFPG: A.LFPG, TEST: { lat: 48.05, lon: -4.08, name: 'Terrain non compatible' } };
+assert.strictEqual(g.generate({ type: 'A359', from: 'TEST', now, airports: small350 }).flights.length, 0);
+assert.strictEqual(g.day({ type: 'A359', from: 'TEST', now, airports: small350 }).ok, false);
+assert.strictEqual(g.hubLeg({ hub: 'LFPG', airports: small350 }, 'A359', 'TEST', now), null);
+assert.ok(require('../src/data/livrees.json').livrees.some(l => l.reg === 'F-ATRI' && l.type === 'A359'));
+console.log('Planning A350-900 F-ATRI : modèle, numérotation, horaires et rotation réservables OK');

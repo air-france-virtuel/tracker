@@ -62,4 +62,5 @@ async function advisory(event, plan, zulu, sync, fenix, read = local) {
   const when = event.type === 'stepSoon' && event.minutes > 0 ? ' dans environ ' + Math.max(1, Math.round(event.minutes)) + ' min' : '';
   return { text: 'SimBrief prévoit un palier à ' + event.ident + when + '. Seule la clairance du contrôle fait foi.', voice: event.type === 'stepSoon' };
 }
-module.exports = { advisory, visibleStep, readTrackerDeparture: () => local(47820, "/tracker/departure") };
+module.exports = { advisory, visibleStep, readTrackerDeparture: () => local(47820, "/tracker/departure"),
+  readTrackerTaxiArrival: () => local(47820, "/tracker/taxi-arrival") };

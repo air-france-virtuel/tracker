@@ -1201,6 +1201,11 @@ app.whenReady().then(() => {
     const guide = (...args) => request === taxiRequest ? startTaxiGuide(...args) : null;
     try {
       if (!ap || !ap.icao) return finish('sans-plan', { ok: false, error: 'Charge d’abord ton plan SimBrief.' });
+      if (opts?.to === 'park' && opts.atc?.from === 'atc-lat' && opts.atc.stand && opts.ofp && store.settings.batcSync !== false) {
+        const d = await require('./paliers').readTrackerTaxiArrival();
+        const scene = require('./arrival-taxi').sceneArrivalRoute(d, opts.ofp, opts.atc.stand, ap, pos);
+        if (scene) return finish('route-scène-msfs', { ...scene, atc: opts.atc, guide: guide(scene.route) });
+      }
       const data = await roulage.airport(ap.icao, +ap.lat, +ap.lon);
       if (opts && opts.to === 'park') {
         const base = { ok: true, icao: ap.icao, rwy: '', thr: null, toPark: true, ways: data.ways.map((w) => ({ k: w.k, ref: w.ref, g: w.g })), center: { lat: +ap.lat, lon: +ap.lon } };
@@ -1211,7 +1216,11 @@ app.whenReady().then(() => {
           if (!pos || !isFinite(pos.lat)) return finish('position-manquante', Object.assign(base, { route: null, say: 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’' + (opts.atc.stand ? 'au ' + (opts.atc.gate ? 'gate ' : 'stand ') + opts.atc.stand : 'à ta place') + '.' }));
           const r = roulageMod.routeVia(data, pos, { via: opts.atc.via, crossings: opts.atc.crossings, park: park || null });
           if (r.ok && !park && opts.atc.stand) r.park = { ref: opts.atc.stand, gate: !!opts.atc.gate };
-          return routed(r, Object.assign(base, { guide: guide(r), route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, '') : 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’' + (opts.atc.stand ? 'au stand ' + opts.atc.stand : 'à ta place') + '. ' + r.error }));
+          // Un point OSM ou le bout d’une voie ne prouve pas l’emplacement du poste de la scène.
+          if (r.ok) r.approx = true;
+          return routed(r, Object.assign(base, { guide: guide(r), route: r.ok ? r : null, atc: opts.atc,
+            say: 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + '. ' +
+              (r.ok ? 'Tracé indicatif jusqu’aux environs du poste ; suis le marquage de ta scène.' : r.error) }));
         }
         // contrôle sans chemin (« taxi to gate K45 », « taxi to your gate ») : plus court chemin jusqu'à cette place, sinon celle prévue
         const want = (opts.atc && opts.atc.kind === 'arr' && opts.atc.stand) || opts.park;
@@ -1223,7 +1232,9 @@ app.whenReady().then(() => {
           return finish('position-manquante', Object.assign(base, { route: null, say: 'Une fois posé à ' + ap.icao + ', je te montre le chemin jusqu’' + (park.gate ? 'à la porte ' : 'au parking ') + park.ref + '. En attendant, voici le plan de l’aéroport.' }));
         }
         const r = roulageMod.route(data, pos, null, { park });
-        return routed(r, Object.assign(base, { guide: guide(r), route: r.ok ? r : null, say: roulageMod.sentence(r, '') }));
+        if (r.ok) r.approx = true;
+        return routed(r, Object.assign(base, { guide: guide(r), route: r.ok ? r : null, atc: opts.atc || null,
+          say: r.ok ? 'Tracé indicatif vers le poste ' + park.ref + ' (OpenStreetMap). Confirme ta place sur le marquage de ta scène.' : r.error }));
       }
       rwy = String(rwy || '').toUpperCase().replace(/^RWY\s*/, '');
       let thr = null;

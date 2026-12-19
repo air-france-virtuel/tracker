@@ -8,7 +8,7 @@ const P = (x, y) => ({ lat: O.lat + y / ky, lon: O.lon + x / kx });
 // vers le nord sur A (400 m), petit raccord, à gauche sur B (300 m vers l'ouest), traversée de la piste 09, puis à droite sur C vers le nord, porte A12 à droite
 const path = [P(0, 0), P(0, 200), P(0, 400), P(-30, 420), P(-200, 420), P(-330, 420), P(-360, 420), P(-360, 470), P(-360, 700)];
 const names = ['A', 'A', '', 'B', 'B', 'piste 09', 'C', 'C'];
-const g = new TaxiGuide({ path, names, park: Object.assign(P(-330, 700), { ref: 'A12', gate: true }) });
+const g = new TaxiGuide({ path, names, sceneStand: true, standLinked: true, park: Object.assign(P(-330, 700), { ref: 'A12', gate: true }) });
 assert.deepStrictEqual(g.man.map((m) => m.text), ['tourne à gauche sur B', 'piste 09 : arrête-toi avant et attends l’autorisation de traverser', 'tourne à droite sur C']);
 const said = [];
 const go = (x, y, gs) => { const r = g.update(Object.assign(P(x, y), { gs: gs == null ? 15 : gs })); said.push(...r); return r; };
@@ -21,7 +21,12 @@ const r = go(-240, 420);
 assert.ok(/piste 09 : arrête-toi avant.*puis tourne à droite sur C/.test(r[0]), r.join(' | '));
 go(-360, 500);
 assert.ok(/^Ta porte A12 est dans 150 mètres, sur ta droite\.$/.test(go(-360, 560)[0]), said.join(' | '));
-assert.ok(/Tu es arrivé à la porte A12/.test(go(-360, 690)[0]));
+go(-360, 690);
+assert.equal(g.done, false);
+g.update({ ...P(-330,700), gs:6, onGround:true });
+assert.equal(g.done, false);
+assert.deepEqual(g.update({ ...P(-330,700), gs:0, onGround:true }), []);
+assert.match(g.update({ ...P(-330,700), gs:0, onGround:true }).join(' '), /Tu es arrivé à la porte A12/);
 assert.ok(g.done);
 // écart du chemin
 const g2 = new TaxiGuide({ path, names, park: null }); g2.update(Object.assign(P(0, 10), { gs: 10 }));
@@ -59,3 +64,32 @@ dep.update({ ...P(70,560), gs: 0 });
 assert.strictEqual(dep.nextInfo().arrived, true);
 assert.match(dep.nextInfo().text, /Point d’arrêt G.*26R/);
 assert.match(dep.nextInfo().detail, /clairance de la tour/);
+
+{
+  const { sceneArrivalRoute } = require('../src/arrival-taxi');
+  const ap = { ...O, icao:'LFBD' };
+  const brief = { callsign:'LAT351', origin:{ icao:'LFPG' }, destination:ap, generatedAt:123 };
+  // Fixture B10 : graph ends before the real scene stand. OSM disagrees on the location.
+  const scene = { app:'ATC', schema:1, source:'msfs', callsign:'LAT351', origin:'LFPG', dest:'LFBD', generatedAt:123,
+    stand:'B10', gate:true, standPos:P(70,200), standLinked:false,
+    points:[P(0,0),P(0,100),P(0,200)], names:['B','S3'], ways:[] };
+  assert.equal(sceneArrivalRoute(scene,{...brief,generatedAt:124},'B10',ap,P(0,0)), null);
+  assert.equal(sceneArrivalRoute(scene,brief,'B11',ap,P(0,0)), null);
+  assert.equal(sceneArrivalRoute({...scene,standLinked:true},brief,'B10',ap,P(0,0)), null);
+  const view = sceneArrivalRoute(scene,brief,'B10',ap,P(0,0));
+  assert.deepStrictEqual(view.route.end,P(0,200));
+  assert.deepStrictEqual(view.park,{...P(70,200),ref:'B10',asked:true,gate:true});
+  const OSM = new TaxiGuide({ path: scene.points, names: scene.names, park:{...P(0,200),ref:'B10'} });
+  const sceneGuide = new TaxiGuide(view.route);
+  for (const guide of [OSM,sceneGuide]) {
+    guide.update({ ...P(0,10), onGround:true, gs:12 });
+    guide.update({ ...P(0,195), onGround:true, gs:0 });
+    assert.equal(guide.nextInfo().accessReached,true);
+    assert.equal(guide.nextInfo().arrived,undefined);
+  }
+  assert.deepEqual(sceneGuide.update({ ...P(70,200), onGround:false, gs:0 }),[]);
+  assert.deepEqual(sceneGuide.update({ ...P(70,200), onGround:true, gs:3 }),[]);
+  assert.deepEqual(sceneGuide.update({ ...P(70,200), onGround:true, gs:0 }),[]);
+  assert.match(sceneGuide.update({ ...P(70,200), onGround:true, gs:0 }).join(' '),/Tu es arrivé à la porte B10/);
+  assert.equal(sceneGuide.nextInfo().arrived,true);
+}

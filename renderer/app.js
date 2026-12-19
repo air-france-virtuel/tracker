@@ -3231,13 +3231,17 @@ async function loadTaxi(o) {
   $('taxiSay').textContent = 'Je regarde le plan de ' + i.ap.icao + '…';
   $('taxiGuide').hidden = true;
   const options = { atc: i.atc, source: i.source, preview: i.waiting, estimate: i.estimate };
-  if (i.side === 'arr') Object.assign(options, { to: 'park', park: S.taxi.park });
+  if (i.side === 'arr') Object.assign(options, { to: 'park', park: S.taxi.park, ofp: {
+    callsign: S.plan.callsign, origin: { icao: S.plan.origin.icao },
+    destination: { icao: S.plan.destination.icao }, generatedAt: S.plan.generatedAt
+  } });
   const d = await afv.getRoulage(i.ap, i.rwy, i.pos, options);
   if (request !== taxiRequest || key !== taxiPlanKey(S.plan)) return null;
   if (d.ok && i.waiting) d.say = 'Aperçu de l’aéroport. Attends la consigne de roulage du contrôle avant de suivre un itinéraire.';
   S.taxi.data = d; S.taxi.vb = null;
   $('taxiSay').textContent = d.ok ? d.say : d.error;
-  if (d.ok && d.park) $('taxiSub').textContent = i.ap.icao + ' · ' + (d.park.gate ? 'porte ' : 'parking ') + d.park.ref;
+  if (d.ok && d.park) $('taxiSub').textContent = i.ap.icao + ' · ' + (d.park.gate ? 'porte ' : 'parking ') + d.park.ref +
+    (d.source === 'msfs' ? ' · scène MSFS' : ' · emplacement indicatif');
   renderTaxi();
   return d;
 }
@@ -3267,7 +3271,7 @@ function taxiFit(d, ratio) {
   const P = taxiProj(d), r = d.route;
   {
     // cadrage : le chemin (avec de la marge), sinon tout l'aéroport
-    const pts = r ? r.path.map((p) => P(p.lat, p.lon)).concat(d.thr ? [P(d.thr.lat, d.thr.lon)] : [], d.park ? [P(d.park.lat, d.park.lon)] : []) : d.ways.flatMap((w) => w.g.map((g) => P(g[0], g[1])));
+    const pts = r ? r.path.map((p) => P(p.lat, p.lon)).concat(d.thr ? [P(d.thr.lat, d.thr.lon)] : [], Number.isFinite(d.park?.lat) && Number.isFinite(d.park?.lon) ? [P(d.park.lat, d.park.lon)] : []) : d.ways.flatMap((w) => w.g.map((g) => P(g[0], g[1])));
     if (!pts.length) return [-150, -150 * ratio, 300, 300 * ratio];
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const [x,y] of pts) {
@@ -3350,7 +3354,8 @@ function taxiMarkup(d, vb, widthPx, opts) {
   }
   if (r?.end) {
     const [x,y] = P(r.end.lat,r.end.lon).map(Number);
-    const name = d.toPark ? (d.park?.ref || d.atc?.stand || 'Parking') :
+    const parking = d.park?.ref || d.atc?.stand || 'Parking';
+    const name = d.toPark ? (r.sceneStand && r.standLinked ? parking : 'Accès · ' + parking) :
       (d.atc?.holding || (r.holding === 'point d’arrêt' ? '' : r.holding) || 'Arrêt') + ' · ' + (d.rwy || 'piste');
     taxiLabel(name, x, y - fs * 1.6, 'target');
   }
@@ -3375,6 +3380,11 @@ function taxiMarkup(d, vb, widthPx, opts) {
   }
   if (r) {
     const [ex, ey] = P(r.end.lat, r.end.lon); h += '<rect x="' + (+ex - fs * 0.6) + '" y="' + (+ey - fs * 0.6) + '" width="' + (fs * 1.2) + '" height="' + (fs * 1.2) + '" fill="#E0A800" stroke="#0A1E4A" stroke-width="' + (px) + '" transform="rotate(45 ' + ex + ' ' + ey + ')"/>';
+  }
+  if (r?.sceneStand && !r.standLinked && Number.isFinite(d.park?.lat) && Number.isFinite(d.park?.lon)) {
+    const [ex, ey] = P(d.park.lat, d.park.lon).map(Number);
+    h += '<circle cx="' + ex + '" cy="' + ey + '" r="' + (fs * 0.6) + '" fill="#fff" stroke="#253E59" stroke-width="' + px + '"/>';
+    taxiLabel(d.park.ref + ' · scène', ex, ey + fs * 1.6, 'target');
   }
   // La position du pilote provient de la télémétrie, y compris avant le suivi du vol.
   if (own) {
@@ -3424,10 +3434,14 @@ function taxiForMax() {
 // pendant le roulage : l'avion avance sur la carte de Max ; elle se ferme au décollage ou une fois au parking
 setInterval(() => {
   const m = S.taxiMax; if (!m) return;
-  const d = S.taxi.data, r = d && d.route, t = S.lastT;
+  const d = S.taxi.data;
   let done = false;
   if (m.side === 'dep' && S.phase != null && S.phase >= 2) done = true;
-  if (m.side === 'arr' && (S.phase === 8 || (r && t && t.lat != null && taxiDist(t, r.end) < 35 && (t.gs || 0) < 2))) done = true;
+  if (m.side === 'arr' && d?.guide?.info?.arrived) {
+    // Laisser le temps de lire « arrivé », et ne jamais fermer sur la seule fin du tracé.
+    m.arrivedAt ??= Date.now();
+    done = Date.now() - m.arrivedAt >= 5000;
+  }
   if (!S.flight && Date.now() - m.key > 20 * 60000) done = true;
   if (done) { S.taxiMax = null; pushMax(); return; }
   if (S.maxWin) pushMax();

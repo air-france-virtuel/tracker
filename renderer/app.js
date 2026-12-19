@@ -3251,6 +3251,7 @@ async function loadTaxi(o) {
   if (d.ok && i.waiting) d.say = 'Aperçu de l’aéroport. Attends la consigne de roulage du contrôle avant de suivre un itinéraire.';
   S.taxi.data = d; S.taxi.vb = null;
   $('taxiSay').textContent = d.ok ? d.say : d.error;
+  $('taxiMapSource').textContent = d.source === 'msfs' ? 'Plan : scène MSFS.' : 'Plan : © contributeurs OpenStreetMap.';
   if (d.ok && d.park) $('taxiSub').textContent = i.ap.icao + ' · ' + (d.park.gate ? 'porte ' : 'parking ') + d.park.ref +
     (d.source === 'msfs' ? ' · scène MSFS' : ' · emplacement indicatif');
   renderTaxi();
@@ -3439,6 +3440,7 @@ function taxiForMax() {
     guide: d.guide, turnPoint: d.guide?.info?.point ? taxiProj(d)(d.guide.info.point.lat, d.guide.info.point.lon).map(Number) : null,
     unreliable,
     preview: !d.atc, source: d.atc?.from === 'atc-lat' ? 'ATC LAT' : d.atc ? 'BeyondATC' : '',
+    mapSource: d.source === 'msfs' ? 'Scène MSFS' : '© OpenStreetMap',
     lw: m.vb[2] / TAXI_MAX_W, // mètres par pixel prévus pour les étiquettes (la fenêtre les garde à taille constante)
     svg: m.svg };
 }

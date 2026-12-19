@@ -80,7 +80,7 @@ function taxiShow(t) {
   if (!t.guide || tm.guide?.id !== t.guide.id) tm.guide = t.guide;
   $('tmT').textContent = t.title || 'Carte de roulage';
   $('tmS').textContent = t.sub || '';
-  $('tmSource').textContent = [t.source, '© OpenStreetMap'].filter(Boolean).join(' · ');
+  $('tmSource').textContent = [t.source, t.mapSource === 'Scène MSFS' ? t.mapSource : '© OpenStreetMap'].filter(Boolean).join(' · ');
   $('tmPathName').textContent = t.unreliable ? 'Tracé indicatif' : t.preview ? 'Aperçu' : 'Trajet';
   $('tmPathKey').style.background = t.unreliable ? '#9A580B' : '#B50F32';
   $('tmFollow').disabled = !tm.me;

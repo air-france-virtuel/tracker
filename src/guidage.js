@@ -29,13 +29,17 @@ class TaxiGuide {
     this.names = (r && r.names) || [];
     this.legs = r?.legs || [];
     this.park = r?.park || null;
+    this.sceneStand = r?.sceneStand === true && Number.isFinite(this.park?.lat) && Number.isFinite(this.park?.lon);
+    this.standLinked = this.sceneStand && r?.standLinked === true;
+    this.accessReached = false;
+    this.stopSamples = 0;
     this.runway = r?.runway || '';
     this.holding = r?.holding || '';
     this.offRoute = false;
     this.along = [0];
     for (let i = 1; i < this.path.length; i++) this.along.push(this.along[i - 1] + distM(this.path[i - 1], this.path[i]));
     this.total = this.along[this.along.length - 1] || 0;
-    this.key = JSON.stringify([this.path, this.names, this.runway, this.holding, this.park?.ref]);
+    this.key = JSON.stringify([this.path, this.names, this.runway, this.holding, this.park, this.sceneStand, this.standLinked]);
     this.sections = this.runs();
     this.visual = this.maneuvers();
     this.man = this.visual.filter(m => !m.turn.straight || m.rwy);
@@ -96,6 +100,19 @@ class TaxiGuide {
   update(t) {
     if (this.done || !this.path.length || !Number.isFinite(t?.lat) || !Number.isFinite(t.lon)) return [];
     const out = [];
+    if (!this.runway) {
+      const confirmed = this.sceneStand && t.onGround === true && Number.isFinite(t.gs) &&
+        t.gs >= 0 && t.gs < 1 && distM(t, this.park) <= 15;
+      this.stopSamples = confirmed ? this.stopSamples + 1 : 0;
+      if (this.stopSamples >= 2) {
+        this.done = true;
+        this.offRoute = false;
+        return ['Tu es arrivé ' + this.dest() + '.'];
+      }
+      // Après la dernière voie, l'avion suit le marquage à vue : l'écart de cette voie
+      // n'est pas une erreur. La position du vrai poste est vérifiée indépendamment.
+      if (this.accessReached) return out;
+    }
     const pr = this.project(t); if (!pr) return [];
     const now = Date.now();
     if (pr.d > (this.offRoute ? 35 : 50)) {
@@ -113,8 +130,9 @@ class TaxiGuide {
     if (!this.started) {
       this.started = true;
       const first = this.sections.find(run => run.end >= this.s);
-      if (first && first.name && !/^piste/.test(first.name)) out.push('Je te guide jusqu’' + this.dest() + '. Roule sur ' + first.name + '.');
-      else out.push('Je te guide jusqu’' + this.dest() + '.');
+      const destination = this.runway || this.standLinked ? this.dest() : 'aux environs ' + (this.park ? 'du poste ' + this.park.ref : 'du parking');
+      if (first && first.name && !/^piste/.test(first.name)) out.push('Je te guide jusqu’' + destination + '. Roule sur ' + first.name + '.');
+      else out.push('Je te guide jusqu’' + destination + '.');
     }
     // prochain virage pas encore annoncé
     const next = this.man.find((m) => m.at > this.s - 10 && !this.said.has(m.at));
@@ -131,11 +149,15 @@ class TaxiGuide {
     const left = this.total - this.s;
     if (!this.said.has('gate') && left <= Math.max(150, lead) && left > 40) {
       this.said.add('gate');
-      out.push((this.runway ? this.target() : this.park ? (this.park.gate ? 'Ta porte ' : 'Ta place ') + this.park.ref + ' est' : 'Le parking est') + ' dans ' + meters(left) + this.side() + '.');
+      out.push((this.runway ? this.target() : this.standLinked ? (this.park.gate ? 'Ta porte ' : 'Ta place ') + this.park.ref + ' est' : 'La fin du tracé est') +
+        ' dans ' + meters(left) + (this.runway || this.standLinked ? this.side() : '') + '.');
     }
-    if (left <= 25 || (left < 60 && (t.gs || 0) < 2)) {
+    if (this.runway && (left <= 25 || (left < 60 && (t.gs || 0) < 2))) {
       this.done = true;
-      out.push(this.runway ? 'Point d’arrêt de la piste ' + this.runway + '. Attends la clairance de la tour.' : 'Tu es arrivé ' + this.dest() + '. Avance doucement jusqu’au marquage.');
+      out.push('Point d’arrêt de la piste ' + this.runway + '. Attends la clairance de la tour.');
+    } else if (!this.runway && !this.standLinked && distM(t, this.path[this.path.length - 1]) <= 20) {
+      this.accessReached = true;
+      out.push('Fin du tracé près du poste. Suis le marquage au sol jusqu’à ta place.');
     }
     return out;
   }
@@ -144,6 +166,7 @@ class TaxiGuide {
     if (!this.path.length) return null;
     if (this.offRoute) return { text: 'Hors du tracé', detail: 'Vérifie la clairance et les panneaux', offRoute: true };
     if (this.done) return { text: this.runway ? this.target() : 'Tu es arrivé ' + this.dest(), detail: this.runway ? 'Attends la clairance de la tour' : '', arrived: true };
+    if (this.accessReached) return { text: 'Fin du tracé près du poste', detail: 'Suis le marquage au sol', accessReached: true };
     const m = this.visual.find(x => x.at > this.s - 7);
     let legIndex = -1, current = '';
     for (const run of this.sections) {
@@ -154,7 +177,7 @@ class TaxiGuide {
     const active = legIndex >= 0 && current === this.legs[legIndex] ? legIndex : -1;
     const left = Math.max(0, Math.round(this.total - this.s));
     const r10 = d => Math.max(0, Math.round(d / 10) * 10);
-    if (!m) return { text: this.target() + this.side(), dist: r10(left), current, active, hold: !!this.runway, gate: !this.runway, left };
+    if (!m) return { text: (!this.runway && !this.standLinked ? 'Vers le poste' : this.target() + this.side()), dist: r10(left), current, active, hold: !!this.runway, gate: !this.runway, left };
     return { text: cap(m.text), dist: r10(m.at - this.s), current, active, next: m.name,
       side: m.turn.side || '', point: m.point, rwy: m.rwy, straight: !!m.turn.straight, left };
   }

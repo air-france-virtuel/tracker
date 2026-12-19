@@ -1,4 +1,5 @@
 [
+  {"version":"1.2.1-test.16","date":"2026-12-19","added":[],"fixed":["Max affiche la piste annoncée par l’ATC LAT, sa source et la raison d’un changement. Une ancienne piste retirée n’est plus réaffichée comme piste prévue."],"removed":[]},
   {"version":"1.2.1-test.14","date":"2026-12-18","added":["Livrées : Prestige 4K F-ATRI 1.2.1 pour l’Airbus A350-900 iniBuilds V2 avec aperçu et installation dans Community."],"fixed":[],"removed":[]},
   {"version":"1.2.1-test.13","date":"2026-12-18","added":[],"fixed":["Un raccord nommé, ajouté par la carte mais absent de la clairance, rend le tracé indicatif même sur une très courte distance. Il ne déclenche plus de guidage ni d’ordre de roulage."],"removed":[]},
   {"version":"1.2.1-test.12","date":"2026-12-17","added":[],"fixed":["Le tracé de roulage indicatif conserve un trait fin et des tirets nets en mode Suivre et en vue d’ensemble. La route et le statut indicatif sont inchangés."],"removed":[]},

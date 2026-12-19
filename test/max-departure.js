@@ -25,3 +25,19 @@ assert.equal(D.arrivalLabel(arr), 'annoncée par l’ATC LAT');
 assert.match(answer('quelle piste à l’arrivée', { plan: p, pistes: { arr: { rwy: '26L' } }, arrChoice: '26L', atcArrival: arr }).text, /27R.*BIBA9W/);
 assert.equal(D.arrival({ ...p, generatedAt: p.generatedAt + 1 }, ap), null);
 assert.equal(D.arrival(p, { ...ap, arrival: { ...ap.arrival, status: 'estimate' } }), null);
+
+{
+  const flight = {callsign:'LAT1812', origin:{icao:'LFPG'}, destination:{icao:'RJTT'}, generatedAt:1797663000000};
+  const base = {callsign:'LAT1812', origin:'LFPG', dest:'RJTT', generatedAt:flight.generatedAt};
+  const api = require('../renderer/departure');
+  const msg = {app:'ATC', schema:1, arrival:{...base,rwy:'34L', status:'expected', source:'observed',
+    previous:'34R', reason:'runway_unavailable'}};
+  const result = api.arrival(flight,msg);
+  assert.equal(result.rwy,'34L');
+  assert.match(api.arrivalLabel(result),/trafic réel/);
+  assert.equal(result.previous,'34R');
+  assert.equal(result.reason,'piste précédente indisponible');
+  const retired = {app:'ATC', schema:1, arrival:null, arrivalUnavailable:{...base, rwy:'34R'}};
+  assert.equal(api.arrivalUnavailable(flight,retired).rwy,'34R');
+  assert.equal(api.arrivalUnavailable({...flight,generatedAt:1},retired),null);
+}

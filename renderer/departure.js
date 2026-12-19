@@ -10,24 +10,31 @@
     return p && !p.demo && cs(p.callsign || p.flightNumber) && p.origin?.icao && p.destination?.icao ?
       JSON.stringify([cs(p.callsign || p.flightNumber), code(p.origin.icao), code(p.destination.icao), Number(p.generatedAt) || 0]) : '';
   }
+  const runwaySources = { observed: 'trafic réel', simbrief: 'SimBrief', manual: 'choix manuel' };
+  const changeReasons = { pilot_request: 'demande du pilote', runway_unavailable: 'piste précédente indisponible', atc_update: 'nouvelle consigne ATC' };
   function assignment(plan, packet, field) {
     const d = packet?.[field];
     if (!d || packet.app !== 'ATC' || packet.schema !== 1 || !key(plan)) return null;
     const k = key({ callsign: d.callsign, origin: { icao: d.origin }, destination: { icao: d.dest }, generatedAt: d.generatedAt });
     const rwy = runway(d.rwy);
     if (!rwy || k !== key(plan)) return null;
+    if (field === 'arrivalUnavailable') return { key: k, rwy };
+    const provenance = Object.hasOwn(runwaySources, d.source) ? runwaySources[d.source] : '';
     if (field === 'arrival') {
       if (!['expected', 'approach', 'landing'].includes(d.status)) return null;
       const star = code(d.star);
-      return { key: k, rwy, star: /^[A-Z0-9]{2,9}$/.test(star) ? star : '', status: d.status };
+      return { key: k, rwy, star: /^[A-Z0-9]{2,9}$/.test(star) ? star : '', status: d.status, ...(provenance ? {provenance} : {}),
+        ...(runway(d.previous) && Object.hasOwn(changeReasons, d.reason) ? {previous: runway(d.previous), reason: changeReasons[d.reason]} : {}) };
     }
     const sid = code(d.sid);
-    return { key: k, rwy, sid: /^[A-Z0-9]{2,9}$/.test(sid) ? sid : '', source: 'clairance ATC LAT' };
+    return { key: k, rwy, sid: /^[A-Z0-9]{2,9}$/.test(sid) ? sid : '', source: 'clairance ATC LAT', ...(provenance ? {provenance} : {}) };
   }
   const clearance = (plan, packet) => assignment(plan, packet, 'departure');
   const arrival = (plan, packet) => assignment(plan, packet, 'arrival');
-  const arrivalLabel = a => a?.status === 'landing' ? 'atterrissage autorisé par l’ATC LAT' :
-    a?.status === 'approach' ? 'approche autorisée par l’ATC LAT' : 'annoncée par l’ATC LAT';
+  const arrivalUnavailable = (plan, packet) => assignment(plan, packet, 'arrivalUnavailable');
+  const arrivalLabel = a => (a?.status === 'landing' ? 'atterrissage autorisé par l’ATC LAT' :
+    a?.status === 'approach' ? 'approche autorisée par l’ATC LAT' : 'annoncée par l’ATC LAT') +
+    (a?.provenance ? ' · ' + a.provenance : '');
   function choice(plan, estimate, received, taxi) {
     if (received && received.key === key(plan)) return received;
     const taxiRwy = runway(taxi?.rwy);
@@ -45,7 +52,7 @@
     if (!sid) return '';
     return sid + (selection.rwy && planned !== selection.rwy ? ' (plan SimBrief, piste ' + (planned || 'non indiquée') + ')' : ' (plan SimBrief)');
   }
-  const api = { key, runway, clearance, arrival, arrivalLabel, choice, sidLabel };
+  const api = { key, runway, clearance, arrival, arrivalUnavailable, arrivalLabel, choice, sidLabel };
   if (typeof module !== 'undefined') module.exports = api;
   else root.MaxDeparture = api;
 }(globalThis));
